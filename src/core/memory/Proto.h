@@ -133,6 +133,11 @@ namespace proto {
         bool has_viewangles() const { return m_has_bits.test(0x4u); }
         msg_qangle* mutable_viewangles() { m_has_bits.set(0x4u); return impl_ptr<msg_qangle>(m_viewangles); }
 
+        float forwardmove() const { return m_forwardmove; }
+        void set_forwardmove(float v) { m_has_bits.set(0x40u); m_forwardmove = v; }
+        float leftmove() const { return m_leftmove; }
+        void set_leftmove(float v) { m_has_bits.set(0x80u); m_leftmove = v; }
+
         repeated_ptr_field<subtick_move_step>* mutable_subtick_moves() { return &m_subtick_moves; }
         int subtick_moves_size() const { return m_subtick_moves.size(); }
         subtick_move_step* mutable_subtick_moves(int i) { return m_subtick_moves.mutable_at(i); }

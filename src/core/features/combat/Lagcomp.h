@@ -30,6 +30,10 @@ namespace Lagcomp {
         bool valid = false;
         bool wasValid = false;
         bool isApplied = false;
+
+        // Yaw delta the resolver has already applied to `bones`, so repeated
+        // resolution of the same record does not stack rotations.
+        float resolvedYawDelta = 0.0f;
     };
 
     struct RenderSnapshot {

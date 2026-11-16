@@ -11,7 +11,9 @@
 #include "../features/combat/Lagcomp.h"
 #include "../features/combat/legit/triggerbot/Triggerbot.h"
 #include "../features/combat/legit/aim/Aim.h"
-#include "../features/combat/rage/Rage.h"
+#include "../features/visuals/grenade/Grenade.h"
+#include "../features/visuals/grenade/GrenadeHelper.h"
+#include "../features/movement/Movement.h"
 #include "../../render/Renderer.h"
 #include "../../render/Style.h"
 #include <ShlObj.h>
@@ -23,21 +25,6 @@
 #pragma comment(lib, "shell32.lib")
 
 namespace ConfigManager {
-
-    static const char* kRageGroupKeys[] = { "pistol", "smg", "rifle", "shotgun", "sniper", "lmg" };
-
-    struct RageGroupData {
-        bool enabled = false;
-        bool autoShoot = true;
-        bool silent = true;
-        bool noSpread = false;
-        bool autowall = false;
-        bool teamCheck = true;
-        bool backtrack = true;
-        int minDamage = 1;
-        int pointscale = 50;
-        uint32_t hitboxes = 0x1F;
-    };
 
     struct ChamsData {
         bool enabled = false;
@@ -97,9 +84,28 @@ namespace ConfigManager {
         float thickness = 1.5f;
     };
 
+    struct MovementData {
+        bool bhop = false;
+        bool autoStrafe = false;
+        bool airStrafe = false;
+        bool quickPeek = false;
+        int quickPeekMode = 0;
+        int quickPeekKey = 'C';
+        float quickPeekColor[4] = { 0.659f, 0.333f, 0.969f, 0.90f };
+    };
+
     struct MiscData {
         bool removalsFlash = false;
         bool removalsSmoke = false;
+
+        bool grenadeEnabled = true;
+        bool grenadeBounces = true;
+        bool grenadeLanding = true;
+        bool grenadeAura = true;
+        float grenadeColor[4] = { 0.36f, 0.85f, 0.55f, 0.95f };
+        float grenadeSmokeColor[4] = { 0.86f, 0.88f, 0.94f, 0.95f };
+        float grenadeFireColor[4] = { 1.00f, 0.47f, 0.14f, 0.95f };
+        float grenadeThickness = 2.0f;
 
         bool bombTimerEnabled = false;
         bool bombTimerDefuse = true;
@@ -134,6 +140,21 @@ namespace ConfigManager {
 
         int menuKey = VK_DELETE;
         float accent[3] = { 0.659f, 0.333f, 0.969f };
+    };
+
+    struct HelperData {
+        bool enabled = false;
+        bool visible = true;
+        float radius = 28.0f;
+        float thickness = 2.0f;
+        float textSize = 13.0f;
+        int addKey = VK_F4;
+        int deleteKey = VK_F6;
+        bool filter[4] = { true, true, true, true };
+        float circleColor[4] = { 0.30f, 0.55f, 1.00f, 0.75f };
+        float activeColor[4] = { 0.20f, 1.00f, 0.45f, 0.95f };
+        float lineColor[4] = { 1.00f, 1.00f, 1.00f, 0.65f };
+        float textColor[4] = { 1.00f, 1.00f, 1.00f, 0.95f };
     };
 
     static std::string g_directory;
@@ -177,29 +198,6 @@ namespace ConfigManager {
     static int ParseInt(const std::string& s, int fallback) {
         try { return std::stoi(s); }
         catch (...) { return fallback; }
-    }
-
-    static bool TryParseRageKey(const std::string& key, const std::string& val, RageGroupData* groups) {
-        for (int i = 0; i < (int)Rage::Group::Count; i++) {
-            const std::string prefix = std::string("rage.") + kRageGroupKeys[i] + ".";
-            if (key.rfind(prefix, 0) != 0) continue;
-
-            const std::string suffix = key.substr(prefix.size());
-            auto& rg = groups[i];
-
-            if (suffix == "enabled") rg.enabled = ParseBool(val);
-            else if (suffix == "auto_shoot") rg.autoShoot = ParseBool(val);
-            else if (suffix == "silent") rg.silent = ParseBool(val);
-            else if (suffix == "no_spread") rg.noSpread = ParseBool(val);
-            else if (suffix == "autowall") rg.autowall = ParseBool(val);
-            else if (suffix == "team_check") rg.teamCheck = ParseBool(val);
-            else if (suffix == "backtrack") rg.backtrack = ParseBool(val);
-            else if (suffix == "pointscale") rg.pointscale = ParseInt(val, rg.pointscale);
-            else if (suffix == "min_damage") rg.minDamage = ParseInt(val, rg.minDamage);
-            else if (suffix == "hitboxes") rg.hitboxes = (uint32_t)ParseInt(val, (int)rg.hitboxes);
-            return true;
-        }
-        return false;
     }
 
     static void ParseChamsKey(const std::string& key, const std::string& val, ChamsData& d) {
@@ -328,6 +326,24 @@ namespace ConfigManager {
         else if (key == "world.skybox_enabled") d.skyboxEnabled = ParseBool(val);
         else if (key == "world.skybox_index") d.skyboxIndex = ParseInt(val, d.skyboxIndex);
 
+        else if (key == "grenade.enabled") d.grenadeEnabled = ParseBool(val);
+        else if (key == "grenade.bounces") d.grenadeBounces = ParseBool(val);
+        else if (key == "grenade.landing") d.grenadeLanding = ParseBool(val);
+        else if (key == "grenade.aura") d.grenadeAura = ParseBool(val);
+        else if (key == "grenade.color_r") d.grenadeColor[0] = ParseFloat(val, d.grenadeColor[0]);
+        else if (key == "grenade.color_g") d.grenadeColor[1] = ParseFloat(val, d.grenadeColor[1]);
+        else if (key == "grenade.color_b") d.grenadeColor[2] = ParseFloat(val, d.grenadeColor[2]);
+        else if (key == "grenade.color_a") d.grenadeColor[3] = ParseFloat(val, d.grenadeColor[3]);
+        else if (key == "grenade.smoke_color_r") d.grenadeSmokeColor[0] = ParseFloat(val, d.grenadeSmokeColor[0]);
+        else if (key == "grenade.smoke_color_g") d.grenadeSmokeColor[1] = ParseFloat(val, d.grenadeSmokeColor[1]);
+        else if (key == "grenade.smoke_color_b") d.grenadeSmokeColor[2] = ParseFloat(val, d.grenadeSmokeColor[2]);
+        else if (key == "grenade.smoke_color_a") d.grenadeSmokeColor[3] = ParseFloat(val, d.grenadeSmokeColor[3]);
+        else if (key == "grenade.fire_color_r") d.grenadeFireColor[0] = ParseFloat(val, d.grenadeFireColor[0]);
+        else if (key == "grenade.fire_color_g") d.grenadeFireColor[1] = ParseFloat(val, d.grenadeFireColor[1]);
+        else if (key == "grenade.fire_color_b") d.grenadeFireColor[2] = ParseFloat(val, d.grenadeFireColor[2]);
+        else if (key == "grenade.fire_color_a") d.grenadeFireColor[3] = ParseFloat(val, d.grenadeFireColor[3]);
+        else if (key == "grenade.thickness") d.grenadeThickness = ParseFloat(val, d.grenadeThickness);
+
         else if (key == "thirdperson.enabled") d.thirdPersonEnabled = ParseBool(val);
         else if (key == "thirdperson.key") d.thirdPersonKey = ParseInt(val, d.thirdPersonKey);
         else if (key == "thirdperson.distance") d.thirdPersonDistance = ParseFloat(val, d.thirdPersonDistance);
@@ -353,6 +369,55 @@ namespace ConfigManager {
         else if (key == "menu.accent_r") d.accent[0] = ParseFloat(val, d.accent[0]);
         else if (key == "menu.accent_g") d.accent[1] = ParseFloat(val, d.accent[1]);
         else if (key == "menu.accent_b") d.accent[2] = ParseFloat(val, d.accent[2]);
+        else return false;
+
+        return true;
+    }
+
+    static bool ParseHelperKey(const std::string& key, const std::string& val, HelperData& d) {
+        if (key == "helper.enabled") d.enabled = ParseBool(val);
+        else if (key == "helper.visible") d.visible = ParseBool(val);
+        else if (key == "helper.radius") d.radius = ParseFloat(val, d.radius);
+        else if (key == "helper.thickness") d.thickness = ParseFloat(val, d.thickness);
+        else if (key == "helper.text_size") d.textSize = ParseFloat(val, d.textSize);
+        else if (key == "helper.add_key") d.addKey = ParseInt(val, d.addKey);
+        else if (key == "helper.delete_key") d.deleteKey = ParseInt(val, d.deleteKey);
+        else if (key == "helper.filter_smoke") d.filter[0] = ParseBool(val);
+        else if (key == "helper.filter_molotov") d.filter[1] = ParseBool(val);
+        else if (key == "helper.filter_frag") d.filter[2] = ParseBool(val);
+        else if (key == "helper.filter_flash") d.filter[3] = ParseBool(val);
+        else if (key == "helper.circle_color_r") d.circleColor[0] = ParseFloat(val, d.circleColor[0]);
+        else if (key == "helper.circle_color_g") d.circleColor[1] = ParseFloat(val, d.circleColor[1]);
+        else if (key == "helper.circle_color_b") d.circleColor[2] = ParseFloat(val, d.circleColor[2]);
+        else if (key == "helper.circle_color_a") d.circleColor[3] = ParseFloat(val, d.circleColor[3]);
+        else if (key == "helper.active_color_r") d.activeColor[0] = ParseFloat(val, d.activeColor[0]);
+        else if (key == "helper.active_color_g") d.activeColor[1] = ParseFloat(val, d.activeColor[1]);
+        else if (key == "helper.active_color_b") d.activeColor[2] = ParseFloat(val, d.activeColor[2]);
+        else if (key == "helper.active_color_a") d.activeColor[3] = ParseFloat(val, d.activeColor[3]);
+        else if (key == "helper.line_color_r") d.lineColor[0] = ParseFloat(val, d.lineColor[0]);
+        else if (key == "helper.line_color_g") d.lineColor[1] = ParseFloat(val, d.lineColor[1]);
+        else if (key == "helper.line_color_b") d.lineColor[2] = ParseFloat(val, d.lineColor[2]);
+        else if (key == "helper.line_color_a") d.lineColor[3] = ParseFloat(val, d.lineColor[3]);
+        else if (key == "helper.text_color_r") d.textColor[0] = ParseFloat(val, d.textColor[0]);
+        else if (key == "helper.text_color_g") d.textColor[1] = ParseFloat(val, d.textColor[1]);
+        else if (key == "helper.text_color_b") d.textColor[2] = ParseFloat(val, d.textColor[2]);
+        else if (key == "helper.text_color_a") d.textColor[3] = ParseFloat(val, d.textColor[3]);
+        else return false;
+
+        return true;
+    }
+
+    static bool ParseMovementKey(const std::string& key, const std::string& val, MovementData& d) {
+        if (key == "movement.bhop") d.bhop = ParseBool(val);
+        else if (key == "movement.auto_strafe") d.autoStrafe = ParseBool(val);
+        else if (key == "movement.air_strafe") d.airStrafe = ParseBool(val);
+        else if (key == "movement.quick_peek") d.quickPeek = ParseBool(val);
+        else if (key == "movement.quick_peek_mode") d.quickPeekMode = ParseInt(val, d.quickPeekMode);
+        else if (key == "movement.quick_peek_key") d.quickPeekKey = ParseInt(val, d.quickPeekKey);
+        else if (key == "movement.quick_peek_color_r") d.quickPeekColor[0] = ParseFloat(val, d.quickPeekColor[0]);
+        else if (key == "movement.quick_peek_color_g") d.quickPeekColor[1] = ParseFloat(val, d.quickPeekColor[1]);
+        else if (key == "movement.quick_peek_color_b") d.quickPeekColor[2] = ParseFloat(val, d.quickPeekColor[2]);
+        else if (key == "movement.quick_peek_color_a") d.quickPeekColor[3] = ParseFloat(val, d.quickPeekColor[3]);
         else return false;
 
         return true;
@@ -531,6 +596,27 @@ namespace ConfigManager {
         f << "world.skybox_enabled=" << (Skybox::IsEnabled() ? 1 : 0) << "\n";
         f << "world.skybox_index=" << Skybox::GetSelectedIndex() << "\n";
 
+        f << "grenade.enabled=" << (Grenade::IsEnabled() ? 1 : 0) << "\n";
+        f << "grenade.bounces=" << (Grenade::IsShowBounces() ? 1 : 0) << "\n";
+        f << "grenade.landing=" << (Grenade::IsShowLanding() ? 1 : 0) << "\n";
+        f << "grenade.aura=" << (Grenade::IsShowAura() ? 1 : 0) << "\n";
+        const float* gc = Grenade::GetColor();
+        f << "grenade.color_r=" << gc[0] << "\n";
+        f << "grenade.color_g=" << gc[1] << "\n";
+        f << "grenade.color_b=" << gc[2] << "\n";
+        f << "grenade.color_a=" << gc[3] << "\n";
+        const float* gsc = Grenade::GetSmokeColor();
+        f << "grenade.smoke_color_r=" << gsc[0] << "\n";
+        f << "grenade.smoke_color_g=" << gsc[1] << "\n";
+        f << "grenade.smoke_color_b=" << gsc[2] << "\n";
+        f << "grenade.smoke_color_a=" << gsc[3] << "\n";
+        const float* gfc = Grenade::GetFireColor();
+        f << "grenade.fire_color_r=" << gfc[0] << "\n";
+        f << "grenade.fire_color_g=" << gfc[1] << "\n";
+        f << "grenade.fire_color_b=" << gfc[2] << "\n";
+        f << "grenade.fire_color_a=" << gfc[3] << "\n";
+        f << "grenade.thickness=" << Grenade::GetThickness() << "\n";
+
         f << "thirdperson.enabled=" << (ThirdPerson::IsEnabled() ? 1 : 0) << "\n";
         f << "thirdperson.key=" << ThirdPerson::GetKey() << "\n";
         f << "thirdperson.distance=" << ThirdPerson::GetDistance() << "\n";
@@ -552,20 +638,50 @@ namespace ConfigManager {
         f << "aim.humanize=" << (Aim::IsHumanize() ? 1 : 0) << "\n";
         f << "aim.priority=" << Aim::GetPriority() << "\n";
 
-        for (int i = 0; i < (int)Rage::Group::Count; i++) {
-            const Rage::Group g = (Rage::Group)i;
-            const std::string prefix = std::string("rage.") + kRageGroupKeys[i] + ".";
+        f << "movement.bhop=" << (Movement::IsBhop() ? 1 : 0) << "\n";
+        f << "movement.auto_strafe=" << (Movement::IsAutoStrafe() ? 1 : 0) << "\n";
+        f << "movement.air_strafe=" << (Movement::IsAirStrafe() ? 1 : 0) << "\n";
+        f << "movement.quick_peek=" << (Movement::IsQuickPeek() ? 1 : 0) << "\n";
+        f << "movement.quick_peek_mode=" << Movement::GetQuickPeekMode() << "\n";
+        f << "movement.quick_peek_key=" << Movement::GetQuickPeekKey() << "\n";
+        const float* qpc = Movement::GetQuickPeekColor();
+        f << "movement.quick_peek_color_r=" << qpc[0] << "\n";
+        f << "movement.quick_peek_color_g=" << qpc[1] << "\n";
+        f << "movement.quick_peek_color_b=" << qpc[2] << "\n";
+        f << "movement.quick_peek_color_a=" << qpc[3] << "\n";
 
-            f << prefix << "enabled=" << (Rage::IsEnabled(g) ? 1 : 0) << "\n";
-            f << prefix << "auto_shoot=" << (Rage::IsAutoShoot(g) ? 1 : 0) << "\n";
-            f << prefix << "silent=" << (Rage::IsSilent(g) ? 1 : 0) << "\n";
-            f << prefix << "no_spread=" << (Rage::IsNoSpread(g) ? 1 : 0) << "\n";
-            f << prefix << "autowall=" << (Rage::IsAutowall(g) ? 1 : 0) << "\n";
-            f << prefix << "team_check=" << (Rage::IsTeamCheck(g) ? 1 : 0) << "\n";
-            f << prefix << "backtrack=" << (Rage::IsBacktrack(g) ? 1 : 0) << "\n";
-            f << prefix << "pointscale=" << Rage::GetPointscale(g) << "\n";
-            f << prefix << "min_damage=" << Rage::GetMinDamage(g) << "\n";
-            f << prefix << "hitboxes=" << (unsigned int)Rage::GetHitboxes(g) << "\n";
+        {
+            f << "helper.enabled=" << (GrenadeHelper::IsEnabled() ? 1 : 0) << "\n";
+            f << "helper.visible=" << (GrenadeHelper::IsVisible() ? 1 : 0) << "\n";
+            f << "helper.radius=" << GrenadeHelper::GetCircleRadius() << "\n";
+            f << "helper.thickness=" << GrenadeHelper::GetCircleThickness() << "\n";
+            f << "helper.text_size=" << GrenadeHelper::GetTextSize() << "\n";
+            f << "helper.add_key=" << GrenadeHelper::GetAddKey() << "\n";
+            f << "helper.delete_key=" << GrenadeHelper::GetDeleteKey() << "\n";
+            f << "helper.filter_smoke=" << (GrenadeHelper::GetFilter(0) ? 1 : 0) << "\n";
+            f << "helper.filter_molotov=" << (GrenadeHelper::GetFilter(1) ? 1 : 0) << "\n";
+            f << "helper.filter_frag=" << (GrenadeHelper::GetFilter(2) ? 1 : 0) << "\n";
+            f << "helper.filter_flash=" << (GrenadeHelper::GetFilter(3) ? 1 : 0) << "\n";
+            const float* hcc = GrenadeHelper::GetCircleColor();
+            f << "helper.circle_color_r=" << hcc[0] << "\n";
+            f << "helper.circle_color_g=" << hcc[1] << "\n";
+            f << "helper.circle_color_b=" << hcc[2] << "\n";
+            f << "helper.circle_color_a=" << hcc[3] << "\n";
+            const float* hac = GrenadeHelper::GetActiveColor();
+            f << "helper.active_color_r=" << hac[0] << "\n";
+            f << "helper.active_color_g=" << hac[1] << "\n";
+            f << "helper.active_color_b=" << hac[2] << "\n";
+            f << "helper.active_color_a=" << hac[3] << "\n";
+            const float* hlc = GrenadeHelper::GetLineColor();
+            f << "helper.line_color_r=" << hlc[0] << "\n";
+            f << "helper.line_color_g=" << hlc[1] << "\n";
+            f << "helper.line_color_b=" << hlc[2] << "\n";
+            f << "helper.line_color_a=" << hlc[3] << "\n";
+            const float* htc = GrenadeHelper::GetTextColor();
+            f << "helper.text_color_r=" << htc[0] << "\n";
+            f << "helper.text_color_g=" << htc[1] << "\n";
+            f << "helper.text_color_b=" << htc[2] << "\n";
+            f << "helper.text_color_a=" << htc[3] << "\n";
         }
 
         f << "menu.key=" << Renderer::GetMenuKey() << "\n";
@@ -586,7 +702,8 @@ namespace ConfigManager {
         BacktrackData backtrackData;
         MiscData misc;
         int lagcompMaxTicks = Lagcomp::GetMaxTicks();
-        RageGroupData rageGroups[(int)Rage::Group::Count];
+        MovementData movement;
+        HelperData helperData;
 
         std::string line;
         while (std::getline(f, line)) {
@@ -614,8 +731,11 @@ namespace ConfigManager {
             else if (key.rfind("backtrack.", 0) == 0) {
                 ParseBacktrackKey(key, val, backtrackData);
             }
-            else if (TryParseRageKey(key, val, rageGroups)) {
-                continue;
+            else if (key.rfind("movement.", 0) == 0) {
+                ParseMovementKey(key, val, movement);
+            }
+            else if (key.rfind("helper.", 0) == 0) {
+                ParseHelperKey(key, val, helperData);
             }
             else {
                 ParseMiscKey(key, val, misc);
@@ -689,6 +809,15 @@ namespace ConfigManager {
         Skybox::SetEnabled(misc.skyboxEnabled);
         Skybox::SetSelectedIndex(misc.skyboxIndex);
 
+        Grenade::SetEnabled(misc.grenadeEnabled);
+        Grenade::SetShowBounces(misc.grenadeBounces);
+        Grenade::SetShowLanding(misc.grenadeLanding);
+        Grenade::SetShowAura(misc.grenadeAura);
+        Grenade::SetColor(misc.grenadeColor);
+        Grenade::SetSmokeColor(misc.grenadeSmokeColor);
+        Grenade::SetFireColor(misc.grenadeFireColor);
+        Grenade::SetThickness(misc.grenadeThickness);
+
         ThirdPerson::SetEnabled(misc.thirdPersonEnabled);
         ThirdPerson::SetKey(misc.thirdPersonKey);
         ThirdPerson::SetDistance(misc.thirdPersonDistance);
@@ -710,21 +839,28 @@ namespace ConfigManager {
         Aim::SetHumanize(misc.aimHumanize);
         Aim::SetPriority(misc.aimPriority);
 
-        for (int i = 0; i < (int)Rage::Group::Count; i++) {
-            const Rage::Group g = (Rage::Group)i;
-            const auto& rg = rageGroups[i];
+        Movement::SetBhop(movement.bhop);
+        Movement::SetAutoStrafe(movement.autoStrafe);
+        Movement::SetAirStrafe(movement.airStrafe);
+        Movement::SetQuickPeekMode(movement.quickPeekMode);
+        Movement::SetQuickPeekKey(movement.quickPeekKey);
+        Movement::SetQuickPeekColor(movement.quickPeekColor);
+        Movement::SetQuickPeek(movement.quickPeek);
 
-            Rage::SetEnabled(g, rg.enabled);
-            Rage::SetAutoShoot(g, rg.autoShoot);
-            Rage::SetSilent(g, rg.silent);
-            Rage::SetNoSpread(g, rg.noSpread);
-            Rage::SetAutowall(g, rg.autowall);
-            Rage::SetTeamCheck(g, rg.teamCheck);
-            Rage::SetBacktrack(g, rg.backtrack);
-            Rage::SetPointscale(g, rg.pointscale);
-            Rage::SetMinDamage(g, rg.minDamage);
-            Rage::SetHitboxes(g, rg.hitboxes);
+        GrenadeHelper::SetEnabled(helperData.enabled);
+        GrenadeHelper::SetVisible(helperData.visible);
+        GrenadeHelper::SetCircleRadius(helperData.radius);
+        GrenadeHelper::SetCircleThickness(helperData.thickness);
+        GrenadeHelper::SetTextSize(helperData.textSize);
+        GrenadeHelper::SetAddKey(helperData.addKey);
+        GrenadeHelper::SetDeleteKey(helperData.deleteKey);
+        for (int i = 0; i < 4; ++i) {
+            GrenadeHelper::SetFilter(i, helperData.filter[i]);
         }
+        GrenadeHelper::SetCircleColor(helperData.circleColor);
+        GrenadeHelper::SetActiveColor(helperData.activeColor);
+        GrenadeHelper::SetLineColor(helperData.lineColor);
+        GrenadeHelper::SetTextColor(helperData.textColor);
 
         Renderer::SetMenuKey(misc.menuKey);
         Style::SetAccent(misc.accent[0], misc.accent[1], misc.accent[2]);

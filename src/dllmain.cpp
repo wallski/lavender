@@ -19,7 +19,9 @@
 #include "core/features/visuals/thirdperson/ThirdPerson.h"
 #include "core/features/combat/CombatShared.h"
 #include "core/features/combat/Lagcomp.h"
-#include "core/features/combat/rage/Rage.h"
+#include "core/features/visuals/grenade/Grenade.h"
+#include "core/features/visuals/grenade/GrenadeHelper.h"
+#include "core/features/movement/Movement.h"
 #include "core/features/combat/legit/triggerbot/Triggerbot.h"
 #include "core/features/combat/legit/aim/Aim.h"
 #include "render/Renderer.h"
@@ -198,7 +200,8 @@ void MainThread(HMODULE hModule) {
     ThirdPerson::Initialize();
 
     Triggerbot::Initialize();
-    Rage::Initialize();
+    Movement::Initialize();
+    GrenadeHelper::Initialize();
 
     PresentHook::Initialize();
     std::this_thread::sleep_for(std::chrono::milliseconds(2500));
@@ -221,8 +224,10 @@ void MainThread(HMODULE hModule) {
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }
 
-    Rage::Shutdown();
     Triggerbot::Shutdown();
+    Movement::Shutdown();
+    Grenade::Shutdown();
+    GrenadeHelper::Shutdown();
     ThirdPerson::Shutdown();
     CreateMoveHook::Shutdown();
     InputHelper::Shutdown();

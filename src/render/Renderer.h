@@ -8,6 +8,7 @@ namespace Renderer {
     void RenderFrame();
     bool IsMenuOpen();
     void ToggleMenu();
+    void SetMenuOpen(bool open);
     void RequestUnload();
     bool ShouldUnload();
     int  GetMenuKey();

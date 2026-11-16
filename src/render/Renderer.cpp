@@ -12,7 +12,9 @@
 #include "../core/features/visuals/backtrack/Backtrack.h"
 #include "../core/features/combat/CombatShared.h"
 #include "../core/features/combat/Lagcomp.h"
-#include "../core/features/combat/rage/Rage.h"
+#include "../core/features/visuals/grenade/Grenade.h"
+#include "../core/features/visuals/grenade/GrenadeHelper.h"
+#include "../core/features/movement/Movement.h"
 #include "../core/features/combat/legit/triggerbot/Triggerbot.h"
 #include "../core/features/combat/legit/aim/Aim.h"
 #include "../core/systems/systems.hpp"
@@ -270,7 +272,6 @@ namespace Renderer {
 
         Triggerbot::Tick();
         Aim::Tick();
-        Rage::Tick();
 
         if (!g_renderTarget) return;
 
@@ -281,6 +282,9 @@ namespace Renderer {
         Esp::Render();
         Backtrack::Render();
         BombTimer::Render();
+        Grenade::Render();
+        GrenadeHelper::Render();
+        Movement::Render();
 
         float targetAlpha = (g_menuOpen && !g_unloadRequested) ? 1.0f : 0.0f;
         float dt = ImGui::GetIO().DeltaTime;
@@ -294,6 +298,8 @@ namespace Renderer {
         else {
             Menu::Draw(g_alpha);
         }
+
+        GrenadeHelper::DrawPopups();
 
         ImGui::Render();
 
@@ -325,6 +331,7 @@ namespace Renderer {
 
     bool IsMenuOpen() { return g_menuOpen; }
     void ToggleMenu() { g_menuOpen = !g_menuOpen; }
+    void SetMenuOpen(bool open) { g_menuOpen = open; }
     void RequestUnload() { g_unloadRequested = true; }
     bool ShouldUnload() { return g_readyToUnload; }
     int  GetMenuKey() { return Menu::GetMenuKey(); }

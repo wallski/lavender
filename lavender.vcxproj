@@ -190,21 +190,20 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\core\features\combat\Lagcomp.cpp" />
-    <ClCompile Include="src\core\features\combat\Penetration.cpp" />
-    <ClCompile Include="src\core\features\combat\rage\NoSpread.cpp" />
-    <ClCompile Include="src\core\features\combat\rage\Rage.cpp" />
-    <ClCompile Include="src\core\features\combat\rage\Resolver.cpp" />
     <ClCompile Include="src\core\features\visuals\backtrack\Backtrack.cpp" />
     <ClCompile Include="src\core\features\visuals\bombtimer\BombTimer.cpp" />
     <ClCompile Include="src\config\OffsetConfig.cpp" />
     <ClCompile Include="src\core\config\ConfigManager.cpp" />
     <ClCompile Include="src\core\cvar\CVar.cpp" />
     <ClCompile Include="src\core\features\combat\CombatShared.cpp" />
+    <ClCompile Include="src\core\features\movement\Movement.cpp" />
     <ClCompile Include="src\core\features\combat\legit\aim\Aim.cpp" />
     <ClCompile Include="src\core\features\combat\legit\triggerbot\Triggerbot.cpp" />
     <ClCompile Include="src\core\features\visuals\chams\Chams.cpp" />
     <ClCompile Include="src\core\features\visuals\chams\Materials.cpp" />
     <ClCompile Include="src\core\features\visuals\esp\Esp.cpp" />
+    <ClCompile Include="src\core\features\visuals\grenade\Grenade.cpp" />
+    <ClCompile Include="src\core\features\visuals\grenade\GrenadeHelper.cpp" />
     <ClCompile Include="src\core\features\visuals\removals\Removals.cpp" />
     <ClCompile Include="src\core\features\visuals\skybox\Skybox.cpp" />
     <ClCompile Include="src\core\features\visuals\thirdperson\ThirdPerson.cpp" />
@@ -289,10 +288,6 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\core\features\combat\Lagcomp.h" />
-    <ClInclude Include="src\core\features\combat\Penetration.h" />
-    <ClInclude Include="src\core\features\combat\rage\NoSpread.h" />
-    <ClInclude Include="src\core\features\combat\rage\Rage.h" />
-    <ClInclude Include="src\core\features\combat\rage\Resolver.h" />
     <ClInclude Include="src\core\features\visuals\backtrack\Backtrack.h" />
     <ClInclude Include="src\core\features\visuals\bombtimer\BombTimer.h" />
     <ClInclude Include="src\config\OffsetConfig.h" />
@@ -300,12 +295,16 @@
     <ClInclude Include="src\config\GeneratedOffsets.h" />
     <ClInclude Include="src\core\cvar\CVar.h" />
     <ClInclude Include="src\core\features\combat\CombatShared.h" />
+    <ClInclude Include="src\core\features\movement\Movement.h" />
     <ClInclude Include="src\core\features\combat\legit\aim\Aim.h" />
     <ClInclude Include="src\core\features\combat\legit\triggerbot\Triggerbot.h" />
     <ClInclude Include="src\core\features\combat\legit\triggerbot\UsercmdLayout.h" />
     <ClInclude Include="src\core\features\visuals\chams\Chams.h" />
     <ClInclude Include="src\core\features\visuals\chams\Materials.h" />
     <ClInclude Include="src\core\features\visuals\esp\Esp.h" />
+    <ClInclude Include="src\core\features\visuals\grenade\Grenade.h" />
+    <ClInclude Include="src\core\features\visuals\grenade\GrenadeHelper.h" />
+    <ClInclude Include="src\core\features\visuals\grenade\GrenadeSpotsBuiltin.h" />
     <ClInclude Include="src\core\features\visuals\removals\Removals.h" />
     <ClInclude Include="src\core\features\visuals\skybox\Skybox.h" />
     <ClInclude Include="src\core\features\visuals\thirdperson\ThirdPerson.h" />

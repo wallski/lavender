@@ -15,7 +15,9 @@
 #include "../core/features/visuals/backtrack/Backtrack.h"
 #include "../core/features/combat/legit/triggerbot/Triggerbot.h"
 #include "../core/features/combat/legit/aim/Aim.h"
-#include "../core/features/combat/rage/Rage.h"
+#include "../core/features/visuals/grenade/Grenade.h"
+#include "../core/features/visuals/grenade/GrenadeHelper.h"
+#include "../core/features/movement/Movement.h"
 #include "../core/features/combat/Lagcomp.h"
 #include "../core/config/ConfigManager.h"
 
@@ -24,14 +26,14 @@ namespace Menu {
     static int g_activeTab = 0;
     static int g_legitSubTab = 0;
     static int g_visualsSubTab = 0;
-    static int g_rageSubTab = 0;
+    static int g_worldSubTab = 0;
     static int g_menuKey = VK_DELETE;
     static char g_configNameBuf[64] = "default";
     static std::string g_pendingDelete;
 
     static const char* kLegitSubTabs[] = { "Aim", "Trigger" };
     static const char* kVisualsSubTabs[] = { "Chams", "ESP", "Info", "Backtrack" };
-    static const char* kRageSubTabs[] = { "Pistol", "SMG", "Rifle", "Shotgun", "Sniper", "LMG" };
+    static const char* kWorldSubTabs[] = { "Effects", "Grenades" };
 
     static const char* kMaterialNames[] = {
         "None", "Matte", "Flat", "Glow", "Outlines", "Bloom"
@@ -42,6 +44,8 @@ namespace Menu {
     };
 
     static const char* kAimPriorityNames[] = { "Crosshair", "Lowest HP", "Distance" };
+
+    static const char* kPeekModeNames[] = { "Toggle", "Hold" };
 
     static const char* kBarPositionNames[] = { "Left", "Top", "Bottom" };
     static const char* kNamePositionNames[] = { "Above", "Below" };
@@ -117,81 +121,6 @@ namespace Menu {
             ImGui::GetColorU32(Style::Border), 1.0f);
 
         ImGui::Dummy(ImVec2(0, 8));
-    }
-
-    static void DrawRageWeaponCard(Rage::Group g) {
-        bool enabled = Rage::IsEnabled(g);
-        bool autoShoot = Rage::IsAutoShoot(g);
-        bool silent = Rage::IsSilent(g);
-        bool noSpread = Rage::IsNoSpread(g);
-        bool autowall = Rage::IsAutowall(g);
-        bool teamCheck = Rage::IsTeamCheck(g);
-        bool backtrack = Rage::IsBacktrack(g);
-        int pointscale = Rage::GetPointscale(g);
-        int minDamage = Rage::GetMinDamage(g);
-
-        Widgets::BeginCard("WEAPON", 9);
-
-        if (Widgets::Toggle("Enabled", &enabled)) {
-            Rage::SetEnabled(g, enabled);
-        }
-        if (Widgets::Toggle("Auto shoot", &autoShoot)) {
-            Rage::SetAutoShoot(g, autoShoot);
-        }
-        if (Widgets::Toggle("Silent", &silent)) {
-            Rage::SetSilent(g, silent);
-        }
-        if (Widgets::Toggle("No spread", &noSpread)) {
-            Rage::SetNoSpread(g, noSpread);
-        }
-        if (Widgets::Toggle("Autowall", &autowall)) {
-            Rage::SetAutowall(g, autowall);
-        }
-        if (Widgets::Toggle("Team check", &teamCheck)) {
-            Rage::SetTeamCheck(g, teamCheck);
-        }
-        if (Widgets::Toggle("Backtrack", &backtrack)) {
-            Rage::SetBacktrack(g, backtrack);
-        }
-        if (Widgets::SliderInt("Point scale", &pointscale, 0, 100)) {
-            Rage::SetPointscale(g, pointscale);
-        }
-        if (Widgets::SliderInt("Min damage", &minDamage, 1, 130)) {
-            Rage::SetMinDamage(g, minDamage);
-        }
-
-        Widgets::EndCard();
-    }
-
-    static void DrawRageHitboxCard(Rage::Group g) {
-        uint32_t hitboxes = Rage::GetHitboxes(g);
-
-        Widgets::BeginCard("HITBOXES", 1);
-        DrawHitboxDropdown("##rage_hb", &hitboxes, [g](uint32_t mask) { Rage::SetHitboxes(g, mask); });
-        Widgets::EndCard();
-    }
-
-    static void DrawRageSubTab(Rage::Group g) {
-        const float totalW = ImGui::GetContentRegionAvail().x;
-        const float gap = 10.0f;
-        const float colW = (totalW - gap) * 0.5f;
-
-        ImGui::BeginChild("##rage_col_left", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-        DrawRageWeaponCard(g);
-        ImGui::EndChild();
-
-        ImGui::SameLine(0, gap);
-
-        ImGui::BeginChild("##rage_col_right", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-        DrawRageHitboxCard(g);
-        ImGui::EndChild();
-    }
-
-    static void DrawRageTab() {
-        DrawSubTabBar(kRageSubTabs, IM_ARRAYSIZE(kRageSubTabs), &g_rageSubTab);
-        DrawRageSubTab((Rage::Group)g_rageSubTab);
     }
 
     static void DrawAimCard() {
@@ -686,7 +615,71 @@ namespace Menu {
         }
     }
 
-    static void DrawWorldTab() {
+    static void DrawGrenadeCard() {
+        bool enabled = Grenade::IsEnabled();
+        bool bounces = Grenade::IsShowBounces();
+        bool landing = Grenade::IsShowLanding();
+        bool aura = Grenade::IsShowAura();
+        float thickness = Grenade::GetThickness();
+        float color[4];
+        float smokeColor[4];
+        float fireColor[4];
+        memcpy(color, Grenade::GetColor(), sizeof(color));
+        memcpy(smokeColor, Grenade::GetSmokeColor(), sizeof(smokeColor));
+        memcpy(fireColor, Grenade::GetFireColor(), sizeof(fireColor));
+
+        Widgets::BeginCard("GRENADE TRAJECTORY", 8);
+
+        if (Widgets::Toggle("Enabled", &enabled)) {
+            Grenade::SetEnabled(enabled);
+        }
+        if (Widgets::Toggle("Show bounces", &bounces)) {
+            Grenade::SetShowBounces(bounces);
+        }
+        if (Widgets::Toggle("Show landing", &landing)) {
+            Grenade::SetShowLanding(landing);
+        }
+        if (Widgets::Toggle("Show smoke/fire area", &aura)) {
+            Grenade::SetShowAura(aura);
+        }
+        if (Widgets::ColorPicker("Trajectory color", color)) {
+            Grenade::SetColor(color);
+        }
+        if (Widgets::ColorPicker("Smoke color", smokeColor)) {
+            Grenade::SetSmokeColor(smokeColor);
+        }
+        if (Widgets::ColorPicker("Fire color", fireColor)) {
+            Grenade::SetFireColor(fireColor);
+        }
+        if (Widgets::SliderFloat("Thickness", &thickness, 1.0f, 5.0f, "%.1f")) {
+            Grenade::SetThickness(thickness);
+        }
+
+        Widgets::EndCard();
+    }
+
+    static void DrawRemovalsCard() {
+        bool flash = Removals::IsFlashEnabled();
+        bool smoke = Removals::IsSmokeEnabled();
+
+        Widgets::BeginCard("REMOVALS", 2);
+        if (Widgets::Toggle("Remove flash", &flash)) {
+            Removals::SetFlashEnabled(flash);
+        }
+        if (Widgets::Toggle("Remove smoke", &smoke)) {
+            Removals::SetSmokeEnabled(smoke);
+        }
+        Widgets::EndCard();
+    }
+
+    static void DrawWorldEffectsTab() {
+        const float totalW = ImGui::GetContentRegionAvail().x;
+        const float gap = 10.0f;
+        const float colW = (totalW - gap) * 0.5f;
+
+        ImGui::BeginChild("##world_col_left", ImVec2(colW, 0), false,
+            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+
         bool enabled = Skybox::IsEnabled();
         int sel = Skybox::GetSelectedIndex();
         const auto& entries = Skybox::GetEntries();
@@ -696,18 +689,34 @@ namespace Menu {
         for (const auto& e : entries) names.push_back(e.name.c_str());
 
         Widgets::BeginCard("SKYBOX", 2);
-
         if (Widgets::Toggle("Custom skybox", &enabled)) {
             Skybox::SetEnabled(enabled);
         }
-
         if (!names.empty()) {
             if (ImGui::Combo("Sky", &sel, names.data(), (int)names.size())) {
                 Skybox::SetSelectedIndex(sel);
             }
         }
-
         Widgets::EndCard();
+
+        DrawRemovalsCard();
+        ImGui::EndChild();
+
+        ImGui::SameLine(0, gap);
+
+        ImGui::BeginChild("##world_col_right", ImVec2(colW, 0), false,
+            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        DrawGrenadeCard();
+        ImGui::EndChild();
+    }
+
+    static void DrawWorldTab() {
+        DrawSubTabBar(kWorldSubTabs, IM_ARRAYSIZE(kWorldSubTabs), &g_worldSubTab);
+
+        switch (g_worldSubTab) {
+        case 0: DrawWorldEffectsTab(); break;
+        case 1: GrenadeHelper::DrawMenu(); break;
+        }
     }
 
     static void DrawFovCircleCard() {
@@ -793,6 +802,51 @@ namespace Menu {
         Widgets::EndCard();
     }
 
+    static void DrawMovementCard() {
+        bool bhop = Movement::IsBhop();
+        bool autoStrafe = Movement::IsAutoStrafe();
+        bool airStrafe = Movement::IsAirStrafe();
+
+        Widgets::BeginCard("MOVEMENT", 3);
+
+        if (Widgets::Toggle("Bunny hop", &bhop)) {
+            Movement::SetBhop(bhop);
+        }
+        if (Widgets::Toggle("Auto strafer", &autoStrafe)) {
+            Movement::SetAutoStrafe(autoStrafe);
+        }
+        if (Widgets::Toggle("Air strafer", &airStrafe)) {
+            Movement::SetAirStrafe(airStrafe);
+        }
+
+        Widgets::EndCard();
+    }
+
+    static void DrawQuickPeekCard() {
+        bool enabled = Movement::IsQuickPeek();
+        int mode = Movement::GetQuickPeekMode();
+        int key = Movement::GetQuickPeekKey();
+        float color[4];
+        memcpy(color, Movement::GetQuickPeekColor(), sizeof(color));
+
+        Widgets::BeginCard("QUICK PEEK", 4);
+
+        if (Widgets::Toggle("Enabled", &enabled)) {
+            Movement::SetQuickPeek(enabled);
+        }
+        if (ImGui::Combo("Activation", &mode, kPeekModeNames, IM_ARRAYSIZE(kPeekModeNames))) {
+            Movement::SetQuickPeekMode(mode);
+        }
+        if (Widgets::Keybind("Peek key", &key)) {
+            Movement::SetQuickPeekKey(key);
+        }
+        if (Widgets::ColorPicker("Marker color", color)) {
+            Movement::SetQuickPeekColor(color);
+        }
+
+        Widgets::EndCard();
+    }
+
     static void DrawMiscTab() {
         const float totalW = ImGui::GetContentRegionAvail().x;
         const float gap = 10.0f;
@@ -801,28 +855,8 @@ namespace Menu {
         ImGui::BeginChild("##misc_col_left", ImVec2(colW, 0), false,
             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
-        float current[4] = { Style::Accent.x, Style::Accent.y, Style::Accent.z, 1.0f };
-
-        Widgets::BeginCard("MENU", 2);
-        Widgets::Keybind("Menu key", &g_menuKey);
-        if (Widgets::ColorPicker("Accent color", current)) {
-            Style::SetAccent(current[0], current[1], current[2]);
-            Style::Apply();
-        }
-        Widgets::EndCard();
-
-        bool flash = Removals::IsFlashEnabled();
-        bool smoke = Removals::IsSmokeEnabled();
-
-        Widgets::BeginCard("REMOVALS", 2);
-        if (Widgets::Toggle("Remove flash", &flash)) {
-            Removals::SetFlashEnabled(flash);
-        }
-        if (Widgets::Toggle("Remove smoke", &smoke)) {
-            Removals::SetSmokeEnabled(smoke);
-        }
-        Widgets::EndCard();
-
+        DrawMovementCard();
+        DrawQuickPeekCard();
         DrawThirdPersonCard();
 
         ImGui::EndChild();
@@ -838,10 +872,24 @@ namespace Menu {
         ImGui::EndChild();
     }
 
+    static void DrawMenuCard() {
+        float current[4] = { Style::Accent.x, Style::Accent.y, Style::Accent.z, 1.0f };
+
+        Widgets::BeginCard("MENU", 2);
+        Widgets::Keybind("Menu key", &g_menuKey);
+        if (Widgets::ColorPicker("Accent color", current)) {
+            Style::SetAccent(current[0], current[1], current[2]);
+            Style::Apply();
+        }
+        Widgets::EndCard();
+    }
+
     static void DrawConfigTab() {
         const float sideMargin = 20.0f;
         const float totalW = ImGui::GetContentRegionAvail().x;
         const float innerW = totalW - sideMargin * 2;
+
+        DrawMenuCard();
 
         ImGui::Dummy(ImVec2(0, 8));
 
@@ -1001,10 +1049,10 @@ namespace Menu {
             ImGui::PopFont();
             ImGui::Dummy(ImVec2(0, 16));
 
-            const char* titles[] = { "Rage", "Legit", "Visuals", "World", "Misc", "Config" };
-            const char* subtitles[] = { "combat ragebot", "aim assist", "visual effects", "world effects", "miscellaneous", "settings" };
+            const char* titles[] = { "Legit", "Visuals", "World", "Misc", "Config" };
+            const char* subtitles[] = { "aim assist", "visual effects", "world effects", "movement & utility", "settings" };
 
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < 5; i++) {
                 Widgets::SidebarItem(titles[i], subtitles[i], &g_activeTab, i);
             }
         }
@@ -1017,12 +1065,11 @@ namespace Menu {
         {
             ImGui::Dummy(ImVec2(0, 6));
             switch (g_activeTab) {
-            case 0: DrawRageTab();    break;
-            case 1: DrawLegitTab();   break;
-            case 2: DrawVisualsTab(); break;
-            case 3: DrawWorldTab();   break;
-            case 4: DrawMiscTab();    break;
-            case 5: DrawConfigTab();  break;
+            case 0: DrawLegitTab();   break;
+            case 1: DrawVisualsTab(); break;
+            case 2: DrawWorldTab();   break;
+            case 3: DrawMiscTab();    break;
+            case 4: DrawConfigTab();  break;
             }
         }
         ImGui::EndChild();
