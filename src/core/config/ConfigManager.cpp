@@ -127,8 +127,10 @@ namespace ConfigManager {
         uint32_t aimHitboxes = 1;
         float aimFov = 5.0f;
         int aimSmooth = 3;
-        bool aimOnAccuracy = false;
-        float aimAccuracySpeed = 5.0f;
+        bool aimMultiPoint = true;
+        float aimMultiPointScale = 35.0f;
+        bool aimHumanize = true;
+        int aimPriority = 0;
 
         int menuKey = VK_DELETE;
         float accent[3] = { 0.659f, 0.333f, 0.969f };
@@ -342,8 +344,10 @@ namespace ConfigManager {
         else if (key == "aim.hitboxes") d.aimHitboxes = (uint32_t)ParseInt(val, (int)d.aimHitboxes);
         else if (key == "aim.fov") d.aimFov = ParseFloat(val, d.aimFov);
         else if (key == "aim.smooth") d.aimSmooth = ParseInt(val, d.aimSmooth);
-        else if (key == "aim.on_accuracy") d.aimOnAccuracy = ParseBool(val);
-        else if (key == "aim.accuracy_speed") d.aimAccuracySpeed = ParseFloat(val, d.aimAccuracySpeed);
+        else if (key == "aim.multipoint") d.aimMultiPoint = ParseBool(val);
+        else if (key == "aim.multipoint_scale") d.aimMultiPointScale = ParseFloat(val, d.aimMultiPointScale);
+        else if (key == "aim.humanize") d.aimHumanize = ParseBool(val);
+        else if (key == "aim.priority") d.aimPriority = ParseInt(val, d.aimPriority);
 
         else if (key == "menu.key") d.menuKey = ParseInt(val, d.menuKey);
         else if (key == "menu.accent_r") d.accent[0] = ParseFloat(val, d.accent[0]);
@@ -543,8 +547,10 @@ namespace ConfigManager {
         f << "aim.hitboxes=" << (unsigned int)Aim::GetHitboxes() << "\n";
         f << "aim.fov=" << Aim::GetFov() << "\n";
         f << "aim.smooth=" << Aim::GetSmooth() << "\n";
-        f << "aim.on_accuracy=" << (Aim::IsOnAccuracy() ? 1 : 0) << "\n";
-        f << "aim.accuracy_speed=" << Aim::GetAccuracySpeed() << "\n";
+        f << "aim.multipoint=" << (Aim::IsMultiPoint() ? 1 : 0) << "\n";
+        f << "aim.multipoint_scale=" << Aim::GetMultiPointScale() << "\n";
+        f << "aim.humanize=" << (Aim::IsHumanize() ? 1 : 0) << "\n";
+        f << "aim.priority=" << Aim::GetPriority() << "\n";
 
         for (int i = 0; i < (int)Rage::Group::Count; i++) {
             const Rage::Group g = (Rage::Group)i;
@@ -699,8 +705,10 @@ namespace ConfigManager {
         Aim::SetHitboxes(misc.aimHitboxes);
         Aim::SetFov(misc.aimFov);
         Aim::SetSmooth(misc.aimSmooth);
-        Aim::SetOnAccuracy(misc.aimOnAccuracy);
-        Aim::SetAccuracySpeed(misc.aimAccuracySpeed);
+        Aim::SetMultiPoint(misc.aimMultiPoint);
+        Aim::SetMultiPointScale(misc.aimMultiPointScale);
+        Aim::SetHumanize(misc.aimHumanize);
+        Aim::SetPriority(misc.aimPriority);
 
         for (int i = 0; i < (int)Rage::Group::Count; i++) {
             const Rage::Group g = (Rage::Group)i;

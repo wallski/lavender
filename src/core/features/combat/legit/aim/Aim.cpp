@@ -1,7 +1,6 @@
 #include "pch.h"
 #include "Aim.h"
 #include "../../CombatShared.h"
-#include "../triggerbot/Triggerbot.h"
 #include "../../../../../config/OffsetConfig.h"
 #include "../../../../../render/Renderer.h"
 #include "../../../../../core/systems/Tracing.h"
@@ -16,19 +15,51 @@ namespace Aim {
     static volatile LONG g_hitboxes = 0x01;
     static float g_fov = 5.0f;
     static volatile LONG g_smooth = 3;
-    static volatile LONG g_onAccuracy = 0;
-    static float g_accuracySpeed = 5.0f;
+    static volatile LONG g_multiPoint = 1;
+    static float g_multiPointScale = 35.0f;
+    static volatile LONG g_humanize = 1;
+    static volatile LONG g_priority = Priority_Crosshair;
 
-    static std::atomic<bool> g_onTargetNow{ false };
-    static ULONGLONG g_nextFire = 0;
-    static constexpr ULONGLONG kFireCooldownMs = 75;
-    static constexpr float kTightAngleDeg = 1.5f;
+    // Time of the previous Tick() so smoothing can be frame-rate independent.
+    static ULONGLONG g_lastTickMs = 0;
 
     static constexpr uint32_t HB_HEAD = 1u << 0;
     static constexpr uint32_t HB_NECK = 1u << 1;
     static constexpr uint32_t HB_CHEST = 1u << 2;
     static constexpr uint32_t HB_STOMACH = 1u << 3;
     static constexpr uint32_t HB_PELVIS = 1u << 4;
+
+    // Approximate hitbox capsule radii (world units) so multipoint offsets stay
+    // inside the model instead of floating next to it.
+    static constexpr float kHeadRadius = 3.2f;
+    static constexpr float kNeckRadius = 2.5f;
+    static constexpr float kChestRadius = 8.0f;
+    static constexpr float kStomachRadius = 7.0f;
+    static constexpr float kPelvisRadius = 7.0f;
+
+    static constexpr ULONGLONG kMultiPointRerollMs = 350;
+
+    struct Part {
+        uint32_t mask;
+        const Vec3* pos;
+        float radius;
+    };
+
+    // Held multipoint offset, in camera right/up units (-1..1).
+    static float g_mpU = 0.0f;
+    static float g_mpV = 0.0f;
+    static ULONGLONG g_mpNextRoll = 0;
+
+    static std::atomic<uint32_t> g_rng{ 0x2545F491u };
+
+    static float Rand01() {
+        uint32_t x = g_rng.load(std::memory_order_relaxed);
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        g_rng.store(x, std::memory_order_relaxed);
+        return (float)(x & 0xFFFFFFu) / (float)0x1000000u;
+    }
 
     static bool IsGameFocused() {
         HWND fg = GetForegroundWindow();
@@ -66,15 +97,6 @@ namespace Aim {
         }
     }
 
-    static bool PickBone(const CombatShared::Enemy& e, uint32_t mask, Vec3& out) {
-        if ((mask & HB_HEAD) && e.headPos.Length() > 1.0f) { out = e.headPos; return true; }
-        if ((mask & HB_NECK) && e.neckPos.Length() > 1.0f) { out = e.neckPos; return true; }
-        if ((mask & HB_CHEST) && e.chestPos.Length() > 1.0f) { out = e.chestPos; return true; }
-        if ((mask & HB_STOMACH) && e.stomachPos.Length() > 1.0f) { out = e.stomachPos; return true; }
-        if ((mask & HB_PELVIS) && e.pelvisPos.Length() > 1.0f) { out = e.pelvisPos; return true; }
-        return false;
-    }
-
     static bool IsClearToBone(uintptr_t localPawn, uintptr_t targetPawn, const Vec3& bonePos) {
         Vec3 eye;
         if (!CombatShared::GetEyePosition(localPawn, eye)) return false;
@@ -90,79 +112,31 @@ namespace Aim {
         return false;
     }
 
-    static bool IsOnGroundAndSlow(uintptr_t localPawn, float threshold) {
-        uint32_t flags = 0;
-        __try {
-            flags = *reinterpret_cast<uint32_t*>(localPawn + OffsetConfig::fields.m_fFlags);
-        }
-        __except (EXCEPTION_EXECUTE_HANDLER) {
-            return false;
-        }
-
-        if ((flags & 1) == 0) return false;
-
-        Vec3 vel{};
-        __try {
-            vel = *reinterpret_cast<Vec3*>(localPawn + OffsetConfig::fields.m_vecAbsVelocity);
-        }
-        __except (EXCEPTION_EXECUTE_HANDLER) {
-            return false;
-        }
-
-        const float hSpeed = std::sqrt(vel.x * vel.x + vel.y * vel.y);
-        return hSpeed <= threshold;
-    }
-
-    static bool OnCreateMoveFireCheck() {
-        if (g_enabled == 0 || g_onAccuracy == 0) return false;
-        if (!g_onTargetNow.load()) return false;
-        if (Renderer::IsMenuOpen()) return false;
-        if ((GetAsyncKeyState(g_key) & 0x8000) == 0) return false;
-
-        uintptr_t localPawn = CombatShared::GetLocalPawn();
-        if (!localPawn) return false;
-
-        if (!IsOnGroundAndSlow(localPawn, g_accuracySpeed)) return false;
-
-        ULONGLONG now = GetTickCount64();
-        if (now < g_nextFire) return false;
-        g_nextFire = now + kFireCooldownMs;
-
-        return true;
-    }
-
-    void Initialize() {
-        Triggerbot::SetExternalFireCheck(&OnCreateMoveFireCheck);
-    }
-
-    void Shutdown() {
-        Triggerbot::SetExternalFireCheck(nullptr);
+    static void RollMultiPoint(float scale) {
+        const float theta = Rand01() * 6.2831853f;
+        const float radius = std::sqrt(Rand01()) * scale;
+        g_mpU = std::cos(theta) * radius;
+        g_mpV = std::sin(theta) * radius;
+        g_mpNextRoll = GetTickCount64() + kMultiPointRerollMs;
     }
 
     void Tick() {
-        if (g_enabled == 0) {
-            g_onTargetNow.store(false);
-            return;
-        }
-        if (Renderer::IsMenuOpen()) {
-            g_onTargetNow.store(false);
-            return;
-        }
-        if (!IsGameFocused()) {
-            g_onTargetNow.store(false);
-            return;
-        }
+        if (g_enabled == 0) return;
 
-        if ((GetAsyncKeyState(g_key) & 0x8000) == 0) {
-            g_onTargetNow.store(false);
-            return;
-        }
+        // Frame-rate independent step. dt is measured between Tick() calls so
+        // smoothing feels identical at 60 / 144 / 240 fps.
+        const ULONGLONG nowMs = GetTickCount64();
+        float dt = 1.0f / 60.0f;
+        if (g_lastTickMs != 0) dt = (float)(nowMs - g_lastTickMs) / 1000.0f;
+        g_lastTickMs = nowMs;
+        if (dt <= 0.0f || dt > 0.1f) dt = 1.0f / 60.0f;
+
+        if (Renderer::IsMenuOpen()) return;
+        if (!IsGameFocused()) return;
+        if ((GetAsyncKeyState(g_key) & 0x8000) == 0) return;
 
         uintptr_t localPawn = CombatShared::GetLocalPawn();
-        if (!localPawn) {
-            g_onTargetNow.store(false);
-            return;
-        }
+        if (!localPawn) return;
 
         Vec3 localEye;
         if (!CombatShared::GetEyePosition(localPawn, localEye)) return;
@@ -171,72 +145,170 @@ namespace Aim {
         if (!ReadViewAngles(currentAngles)) return;
 
         const auto enemies = CombatShared::GetEnemiesCached();
-        if (enemies.empty()) {
-            g_onTargetNow.store(false);
-            return;
-        }
+        if (enemies.empty()) return;
 
         const uint32_t mask = (uint32_t)g_hitboxes;
         const float maxFov = g_fov;
-        const int teamCheck = g_teamCheck;
+        const bool teamCheck = (g_teamCheck != 0);
         const int localTeam = ReadLocalTeam(localPawn);
+        const int priority = g_priority;
 
-        const CombatShared::Enemy* bestEnemy = nullptr;
-        Vec3 bestBone;
-        float bestFov = maxFov + 0.001f;
+        const bool multiPoint = (g_multiPoint != 0);
+        float scale = g_multiPointScale * 0.01f;
+        if (scale < 0.0f) scale = 0.0f;
+        if (scale > 1.0f) scale = 1.0f;
+
+        math::vector3 right{};
+        math::vector3 up{};
+        math::vector3 angles{ currentAngles.x, currentAngles.y, 0.0f };
+        angles.to_directions(nullptr, &right, &up);
+
+        // One multipoint sample is held for a short while so the aim point
+        // doesn't jitter every frame.
+        float mpU = 0.0f;
+        float mpV = 0.0f;
+        if (multiPoint && scale > 0.0f) {
+            if (g_mpNextRoll == 0 || nowMs >= g_mpNextRoll) {
+                RollMultiPoint(scale);
+            }
+            mpU = g_mpU;
+            mpV = g_mpV;
+        }
+
+        Vec3 chosenPoint{};
+        bool haveTarget = false;
+        float bestScore = 0.0f;
 
         for (const auto& e : enemies) {
             if (e.health <= 0) continue;
+            if (!e.pawn) continue;
             if (teamCheck && e.team == localTeam) continue;
 
-            Vec3 bone;
-            if (!PickBone(e, mask, bone)) continue;
+            const Part parts[] = {
+                { HB_HEAD,    &e.headPos,    kHeadRadius },
+                { HB_NECK,    &e.neckPos,    kNeckRadius },
+                { HB_CHEST,   &e.chestPos,   kChestRadius },
+                { HB_STOMACH, &e.stomachPos, kStomachRadius },
+                { HB_PELVIS,  &e.pelvisPos,  kPelvisRadius },
+            };
 
-            const Vec3 aimAngles = CombatShared::CalculateAngle(localEye, bone);
-            const float fov = CombatShared::AngleDistance(currentAngles, aimAngles);
-            if (fov >= bestFov) continue;
+            // First visible point on this enemy, in the preference order
+            // below, plus the angular distance of that point.
+            bool  havePoint = false;
+            float pointFov = 0.0f;
+            Vec3  point{};
 
-            bestFov = fov;
-            bestEnemy = &e;
-            bestBone = bone;
+            for (const auto& part : parts) {
+                if ((mask & part.mask) == 0) continue;
+
+                const Vec3& center = *part.pos;
+                if (center.Length() < 1.0f) continue;
+
+                // Held offset first, then dead center, then two random
+                // fallbacks so a blocked offset never loses the target.
+                float us[4]{};
+                float vs[4]{};
+                int count = 0;
+
+                if (mpU != 0.0f || mpV != 0.0f) {
+                    us[count] = mpU;
+                    vs[count] = mpV;
+                    count++;
+                }
+
+                us[count] = 0.0f;
+                vs[count] = 0.0f;
+                count++;
+
+                if (multiPoint && scale > 0.0f) {
+                    for (int i = 0; i < 2; i++) {
+                        const float theta = Rand01() * 6.2831853f;
+                        const float radius = std::sqrt(Rand01()) * scale;
+                        us[count] = std::cos(theta) * radius;
+                        vs[count] = std::sin(theta) * radius;
+                        count++;
+                    }
+                }
+
+                for (int i = 0; i < count; i++) {
+                    const Vec3 candidate{
+                        center.x + (right.x * us[i] + up.x * vs[i]) * part.radius,
+                        center.y + (right.y * us[i] + up.y * vs[i]) * part.radius,
+                        center.z + (right.z * us[i] + up.z * vs[i]) * part.radius
+                    };
+
+                    const Vec3 aimAngles = CombatShared::CalculateAngle(localEye, candidate);
+                    const float fov = CombatShared::AngleDistance(currentAngles, aimAngles);
+                    if (fov > maxFov) continue;
+
+                    // Visibility is checked before we ever move the view, so
+                    // the crosshair is never pulled at a bone behind a wall.
+                    if (!IsClearToBone(localPawn, e.pawn, candidate)) continue;
+
+                    point = candidate;
+                    pointFov = fov;
+                    havePoint = true;
+                    break;
+                }
+
+                if (havePoint) break;
+            }
+
+            if (!havePoint) continue;
+
+            float score;
+            switch (priority) {
+            case Priority_LowestHp:
+                score = (float)e.health;
+                break;
+            case Priority_Distance:
+                score = (point - localEye).Length();
+                break;
+            default:
+                score = pointFov;
+                break;
+            }
+
+            if (!haveTarget || score < bestScore) {
+                haveTarget = true;
+                bestScore = score;
+                chosenPoint = point;
+            }
         }
 
-        if (!bestEnemy) {
-            g_onTargetNow.store(false);
-            return;
-        }
+        if (!haveTarget) return;
 
-        const Vec3 targetAngles = CombatShared::CalculateAngle(localEye, bestBone);
+        const Vec3 targetAngles = CombatShared::CalculateAngle(localEye, chosenPoint);
+
+        Vec3 delta = targetAngles - currentAngles;
+        while (delta.y > 180.0f) delta.y -= 360.0f;
+        while (delta.y < -180.0f) delta.y += 360.0f;
 
         const int smooth = g_smooth;
         Vec3 finalAngles = targetAngles;
         if (smooth > 1) {
-            Vec3 delta = targetAngles - currentAngles;
-            CombatShared::NormalizeAngles(delta);
-            const float factor = 1.0f / (float)smooth;
+            // Treat (1 / smooth) as the per-60 fps step and rescale it to the
+            // real frame time, so the speed is identical at any frame rate and
+            // the exponential curve naturally eases out as it closes in.
+            const float per60 = 1.0f / (float)smooth;
+            const float factor = 1.0f - std::pow(1.0f - per60, dt * 60.0f);
+
             finalAngles.x = currentAngles.x + delta.x * factor;
             finalAngles.y = currentAngles.y + delta.y * factor;
             finalAngles.z = 0.0f;
+
+            // Humanize: a touch of wobble only while actually moving, so the
+            // crosshair doesn't visibly shake once it has settled.
+            if (g_humanize != 0 && (std::fabs(delta.x) > 0.01f || std::fabs(delta.y) > 0.01f)) {
+                finalAngles.x += (Rand01() - 0.5f) * 0.10f;
+                finalAngles.y += (Rand01() - 0.5f) * 0.10f;
+            }
+
             CombatShared::NormalizeAngles(finalAngles);
         }
 
+        if (!std::isfinite(finalAngles.x) || !std::isfinite(finalAngles.y)) return;
         WriteViewAngles(finalAngles);
-
-        Vec3 checkDelta = targetAngles - finalAngles;
-        CombatShared::NormalizeAngles(checkDelta);
-        const float checkDist = std::sqrt(checkDelta.x * checkDelta.x + checkDelta.y * checkDelta.y);
-
-        if (checkDist > kTightAngleDeg) {
-            g_onTargetNow.store(false);
-            return;
-        }
-
-        if (!IsClearToBone(localPawn, bestEnemy->pawn, bestBone)) {
-            g_onTargetNow.store(false);
-            return;
-        }
-
-        g_onTargetNow.store(true);
     }
 
     bool IsEnabled() { return g_enabled != 0; }
@@ -268,13 +340,22 @@ namespace Aim {
         InterlockedExchange(&g_hitboxes, (LONG)mask);
     }
 
-    bool IsOnAccuracy() { return g_onAccuracy != 0; }
-    void SetOnAccuracy(bool enabled) { InterlockedExchange(&g_onAccuracy, enabled ? 1 : 0); }
+    bool IsMultiPoint() { return g_multiPoint != 0; }
+    void SetMultiPoint(bool enabled) { InterlockedExchange(&g_multiPoint, enabled ? 1 : 0); }
 
-    float GetAccuracySpeed() { return g_accuracySpeed; }
-    void SetAccuracySpeed(float speed) {
-        if (speed < 0.5f) speed = 0.5f;
-        if (speed > 50.0f) speed = 50.0f;
-        g_accuracySpeed = speed;
+    float GetMultiPointScale() { return g_multiPointScale; }
+    void SetMultiPointScale(float scale) {
+        if (scale < 0.0f) scale = 0.0f;
+        if (scale > 100.0f) scale = 100.0f;
+        g_multiPointScale = scale;
+    }
+
+    bool IsHumanize() { return g_humanize != 0; }
+    void SetHumanize(bool enabled) { InterlockedExchange(&g_humanize, enabled ? 1 : 0); }
+
+    int GetPriority() { return g_priority; }
+    void SetPriority(int priority) {
+        if (priority < 0 || priority >= Priority_Count) priority = Priority_Crosshair;
+        InterlockedExchange(&g_priority, priority);
     }
 }

@@ -1,24 +1,24 @@
 // Generated using https://github.com/a2x/cs2-dumper
-// 2026-11-04 21:17:53.060953800 UTC
+// 2026-11-16 13:36:32.879079300 UTC
 
 pub const cs2_dumper = struct {
     // Module: client.dll
     pub const buttons = struct {
-        pub const attack: usize = 0x2237F50;
-        pub const attack2: usize = 0x2237FE0;
-        pub const back: usize = 0x2238220;
-        pub const duck: usize = 0x22384F0;
-        pub const forward: usize = 0x2238190;
-        pub const jump: usize = 0x2238460;
-        pub const left: usize = 0x22382B0;
-        pub const lookatweapon: usize = 0x257F930;
-        pub const reload: usize = 0x2237EC0;
-        pub const right: usize = 0x2238340;
-        pub const showscores: usize = 0x257F810;
-        pub const sprint: usize = 0x2237E30;
-        pub const turnleft: usize = 0x2238070;
-        pub const turnright: usize = 0x2238100;
-        pub const use: usize = 0x22383D0;
-        pub const zoom: usize = 0x257F8A0;
+        pub const attack: usize = 0x2225900;
+        pub const attack2: usize = 0x2225990;
+        pub const back: usize = 0x2225BD0;
+        pub const duck: usize = 0x2225EA0;
+        pub const forward: usize = 0x2225B40;
+        pub const jump: usize = 0x2225E10;
+        pub const left: usize = 0x2225C60;
+        pub const lookatweapon: usize = 0x2569D50;
+        pub const reload: usize = 0x2225870;
+        pub const right: usize = 0x2225CF0;
+        pub const showscores: usize = 0x2569C30;
+        pub const sprint: usize = 0x22257E0;
+        pub const turnleft: usize = 0x2225A20;
+        pub const turnright: usize = 0x2225AB0;
+        pub const use: usize = 0x2225D80;
+        pub const zoom: usize = 0x2569CC0;
     };
 };

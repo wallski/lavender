@@ -163,12 +163,15 @@ namespace cstypes {
         weapon_revolver = 64
     };
 
+    // CS2 skeleton order differs from CS:GO: spine_4 lives at 23 and the legs
+    // start at 17, not 16. Using the CS:GO indices makes the spine and both
+    // legs connect to random bones (the "giant X" skeleton).
     namespace bone_ids {
         constexpr std::uint32_t pelvis = 1;
         constexpr std::uint32_t spine_1 = 2;
         constexpr std::uint32_t spine_2 = 3;
         constexpr std::uint32_t spine_3 = 4;
-        constexpr std::uint32_t spine_4 = 5;
+        constexpr std::uint32_t spine_4 = 23;
         constexpr std::uint32_t neck = 6;
         constexpr std::uint32_t head = 7;
         constexpr std::uint32_t left_clavicle = 8;
@@ -179,12 +182,12 @@ namespace cstypes {
         constexpr std::uint32_t right_shoulder = 13;
         constexpr std::uint32_t right_elbow = 14;
         constexpr std::uint32_t right_hand = 15;
-        constexpr std::uint32_t left_hip = 16;
-        constexpr std::uint32_t left_knee = 17;
-        constexpr std::uint32_t left_foot = 18;
-        constexpr std::uint32_t right_hip = 19;
-        constexpr std::uint32_t right_knee = 20;
-        constexpr std::uint32_t right_foot = 21;
+        constexpr std::uint32_t left_hip = 17;
+        constexpr std::uint32_t left_knee = 18;
+        constexpr std::uint32_t left_foot = 19;
+        constexpr std::uint32_t right_hip = 20;
+        constexpr std::uint32_t right_knee = 21;
+        constexpr std::uint32_t right_foot = 22;
     }
 
     struct tick_fraction {

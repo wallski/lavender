@@ -33,7 +33,7 @@ namespace Lagcomp {
     };
 
     struct RenderSnapshot {
-        std::array<Vec3, 22> bonePositions{};
+        std::array<Vec3, 24> bonePositions{}; // must cover right_foot (22) and spine_4 (23)
         int boneCount = 0;
         int tick = 0;
     };

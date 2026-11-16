@@ -41,6 +41,8 @@ namespace Menu {
         "Head", "Neck", "Chest", "Stomach", "Pelvis", "Arms", "Legs"
     };
 
+    static const char* kAimPriorityNames[] = { "Crosshair", "Lowest HP", "Distance" };
+
     static const char* kBarPositionNames[] = { "Left", "Top", "Bottom" };
     static const char* kNamePositionNames[] = { "Above", "Below" };
     static const char* kHealthStyleNames[] = { "Static", "Gradient" };
@@ -198,13 +200,9 @@ namespace Menu {
         bool teamCheck = Aim::IsTeamCheck();
         float fov = Aim::GetFov();
         int smooth = Aim::GetSmooth();
-        bool onAccuracy = Aim::IsOnAccuracy();
-        float accuracySpeed = Aim::GetAccuracySpeed();
+        bool humanize = Aim::IsHumanize();
 
-        int rows = 6;
-        if (onAccuracy) rows += 1;
-
-        Widgets::BeginCard("AIMBOT", rows);
+        Widgets::BeginCard("AIMBOT", 6);
 
         if (Widgets::Toggle("Enabled", &enabled)) {
             Aim::SetEnabled(enabled);
@@ -221,23 +219,41 @@ namespace Menu {
         if (Widgets::SliderInt("Smooth", &smooth, 1, 30)) {
             Aim::SetSmooth(smooth);
         }
-        if (Widgets::Toggle("On accuracy", &onAccuracy)) {
-            Aim::SetOnAccuracy(onAccuracy);
-        }
-        if (onAccuracy) {
-            if (Widgets::SliderFloat("Max speed", &accuracySpeed, 0.5f, 30.0f, "%.1f")) {
-                Aim::SetAccuracySpeed(accuracySpeed);
-            }
+        if (Widgets::Toggle("Humanize", &humanize)) {
+            Aim::SetHumanize(humanize);
         }
 
         Widgets::EndCard();
     }
 
+    static void DrawAimTargetingCard() {
+        int priority = Aim::GetPriority();
+
+        Widgets::BeginCard("TARGETING", 1);
+        if (ImGui::Combo("Priority", &priority, kAimPriorityNames, IM_ARRAYSIZE(kAimPriorityNames))) {
+            Aim::SetPriority(priority);
+        }
+        Widgets::EndCard();
+    }
+
     static void DrawAimHitboxCard() {
         uint32_t hitboxes = Aim::GetHitboxes();
+        bool multiPoint = Aim::IsMultiPoint();
+        float multiPointScale = Aim::GetMultiPointScale();
 
-        Widgets::BeginCard("HITBOXES", 1);
+        int rows = 2;
+        if (multiPoint) rows += 1;
+
+        Widgets::BeginCard("HITBOXES", rows);
         DrawHitboxDropdown("##aim_hb", &hitboxes, [](uint32_t mask) { Aim::SetHitboxes(mask); });
+        if (Widgets::Toggle("Multipoint", &multiPoint)) {
+            Aim::SetMultiPoint(multiPoint);
+        }
+        if (multiPoint) {
+            if (Widgets::SliderFloat("Multipoint scale", &multiPointScale, 0.0f, 100.0f, "%.0f%%")) {
+                Aim::SetMultiPointScale(multiPointScale);
+            }
+        }
         Widgets::EndCard();
     }
 
@@ -298,6 +314,7 @@ namespace Menu {
 
         ImGui::BeginChild("##aim_col_right", ImVec2(colW, 0), false,
             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        DrawAimTargetingCard();
         DrawAimHitboxCard();
         ImGui::EndChild();
     }

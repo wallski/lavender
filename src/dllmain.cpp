@@ -198,7 +198,6 @@ void MainThread(HMODULE hModule) {
     ThirdPerson::Initialize();
 
     Triggerbot::Initialize();
-    Aim::Initialize();
     Rage::Initialize();
 
     PresentHook::Initialize();
@@ -223,7 +222,6 @@ void MainThread(HMODULE hModule) {
     }
 
     Rage::Shutdown();
-    Aim::Shutdown();
     Triggerbot::Shutdown();
     ThirdPerson::Shutdown();
     CreateMoveHook::Shutdown();

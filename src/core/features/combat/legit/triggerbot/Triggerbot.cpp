@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "Triggerbot.h"
+#include "UsercmdLayout.h"
 #include "../../CombatShared.h"
-#include "../../../../input/InputHelper.h"
 #include "../../../../../core/hooks/CreateMoveHook.h"
 #include "../../../../../config/OffsetConfig.h"
 #include "../../../../../render/Renderer.h"
@@ -17,17 +17,12 @@ namespace Triggerbot {
     static volatile LONG g_hitboxes = 0x01;
     static volatile LONG g_delay_ms = 60;
 
-    static std::atomic<bool> g_shouldFire{ false };
-    static std::atomic<bool> g_externalFire{ false };
-    static std::atomic<bool> g_attackCurrentlyWritten{ false };
-    static ULONGLONG g_onTargetSince = 0;
-    static ULONGLONG g_lastOnTarget = 0;
-    static ULONGLONG g_nextFireAllowed = 0;
-
-    static ExternalFireCheckFn g_externalFireCheck = nullptr;
-
-    static constexpr ULONGLONG kOffTargetGraceMs = 300;
-    static constexpr ULONGLONG kFireCooldownMs = 80;
+    // Level signal, not a consume-once flag. Tick() (render thread) publishes
+    // where the crosshair is; the CreateMove callback (game thread) only reads
+    // it. A CreateMove that races Tick() can no longer swallow a pending shot,
+    // which is what made the old trigger drop shots at random.
+    static std::atomic<bool>     g_onTarget{ false };
+    static std::atomic<uint64_t> g_onTargetSince{ 0 };
 
     static constexpr uint32_t HB_HEAD = 1u << 0;
     static constexpr uint32_t HB_NECK = 1u << 1;
@@ -37,34 +32,28 @@ namespace Triggerbot {
     static constexpr uint32_t HB_ARMS = 1u << 5;
     static constexpr uint32_t HB_LEGS = 1u << 6;
 
+    static void ClearOnTarget() {
+        g_onTarget.store(false, std::memory_order_relaxed);
+        g_onTargetSince.store(0, std::memory_order_relaxed);
+    }
+
+    // Only ever writes the attack bit; it never clears it. The old callback
+    // masked IN_ATTACK back off on the next CreateMove, which stomped the
+    // player's own mouse1 and made the trigger feel like it stalled.
     static void OnCreateMoveInternal(void* cmdPtr) {
         UsercmdLayout* cmd = reinterpret_cast<UsercmdLayout*>(cmdPtr);
         if (!cmd) return;
+        if (g_enabled == 0) return;
+        if (!g_onTarget.load(std::memory_order_relaxed)) return;
 
-        bool wantFire = false;
+        const uint64_t since = g_onTargetSince.load(std::memory_order_relaxed);
+        if (since == 0) return;
 
-        if (g_enabled != 0 && g_shouldFire.load()) {
-            wantFire = true;
-            g_shouldFire.store(false);
-        }
+        const uint64_t now = GetTickCount64();
+        if (now < since) return;
+        if (now - since < (uint64_t)g_delay_ms) return;
 
-        if (g_externalFire.load()) {
-            wantFire = true;
-            g_externalFire.store(false);
-        }
-
-        if (!wantFire && g_externalFireCheck && g_externalFireCheck()) {
-            wantFire = true;
-        }
-
-        if (wantFire) {
-            cmd->buttons.value |= 1ull;
-            g_attackCurrentlyWritten.store(true);
-        }
-        else if (g_attackCurrentlyWritten.load()) {
-            cmd->buttons.value &= ~1ull;
-            g_attackCurrentlyWritten.store(false);
-        }
+        cmd->buttons.value |= 1ull;
     }
 
     bool Initialize() {
@@ -72,20 +61,14 @@ namespace Triggerbot {
         return true;
     }
 
-    void Shutdown() {}
-
-    void RequestExternalFire() {
-        g_externalFire.store(true);
-    }
-
-    void SetExternalFireCheck(ExternalFireCheckFn fn) {
-        g_externalFireCheck = fn;
+    void Shutdown() {
+        ClearOnTarget();
     }
 
     bool IsEnabled() { return g_enabled != 0; }
     void SetEnabled(bool enabled) {
         InterlockedExchange(&g_enabled, enabled ? 1 : 0);
-        if (!enabled) g_shouldFire.store(false);
+        if (!enabled) ClearOnTarget();
     }
 
     int GetKey() { return g_key; }
@@ -120,6 +103,38 @@ namespace Triggerbot {
         __try { t = *reinterpret_cast<int*>(pawn + OffsetConfig::fields.m_iTeamNum); }
         __except (EXCEPTION_EXECUTE_HANDLER) { t = 0; }
         return t;
+    }
+
+    // Returns false only when we can positively prove the active weapon is
+    // empty, so the trigger stops dry-firing into a reload.
+    static bool LocalWeaponCanFire() {
+        if (!OffsetConfig::fields.m_pWeaponServices
+            || !OffsetConfig::fields.m_hActiveWeapon
+            || !OffsetConfig::fields.m_iClip1) {
+            return true; // offsets unknown -> never block
+        }
+
+        __try {
+            const uintptr_t pawn = CombatShared::GetLocalPawn();
+            if (!pawn) return true;
+
+            const uintptr_t services =
+                *reinterpret_cast<uintptr_t*>(pawn + OffsetConfig::fields.m_pWeaponServices);
+            if (!services) return true;
+
+            const uint32_t handle =
+                *reinterpret_cast<uint32_t*>(services + OffsetConfig::fields.m_hActiveWeapon);
+            if (!handle) return true;
+
+            const uintptr_t weapon = CombatShared::GetEntityByHandle(handle);
+            if (!weapon) return true;
+
+            const int clip = *reinterpret_cast<int*>(weapon + OffsetConfig::fields.m_iClip1);
+            return clip != 0;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) {
+            return true;
+        }
     }
 
     static bool IsClearToBone(uintptr_t localPawn, uintptr_t targetPawn, const Vec3& bonePos) {
@@ -184,71 +199,47 @@ namespace Triggerbot {
     }
 
     void Tick() {
-        if (g_enabled == 0) {
-            g_shouldFire.store(false);
-            g_onTargetSince = 0;
-            g_lastOnTarget = 0;
-            return;
-        }
-        if (Renderer::IsMenuOpen()) return;
-        if (!IsGameFocused()) return;
+        if (g_enabled == 0) { ClearOnTarget(); return; }
+        if (Renderer::IsMenuOpen()) { ClearOnTarget(); return; }
+        if (!IsGameFocused()) { ClearOnTarget(); return; }
 
-        uintptr_t localPawn = CombatShared::GetLocalPawn();
-        if (!localPawn) {
-            g_shouldFire.store(false);
-            g_onTargetSince = 0;
-            g_lastOnTarget = 0;
-            return;
-        }
+        if ((GetAsyncKeyState(g_key) & 0x8000) == 0) { ClearOnTarget(); return; }
 
-        if ((GetAsyncKeyState(g_key) & 0x8000) == 0) {
-            g_shouldFire.store(false);
-            g_onTargetSince = 0;
-            g_lastOnTarget = 0;
-            return;
-        }
+        const uintptr_t localPawn = CombatShared::GetLocalPawn();
+        if (!localPawn) { ClearOnTarget(); return; }
 
-        ULONGLONG now = GetTickCount64();
+        if (!LocalWeaponCanFire()) { ClearOnTarget(); return; }
 
         RECT rect;
         HWND hwnd = GetForegroundWindow();
-        if (!hwnd || !GetClientRect(hwnd, &rect)) return;
+        if (!hwnd || !GetClientRect(hwnd, &rect)) { ClearOnTarget(); return; }
 
-        float screenW = (float)(rect.right - rect.left);
-        float screenH = (float)(rect.bottom - rect.top);
-        float cx = screenW * 0.5f;
-        float cy = screenH * 0.5f;
+        const float screenW = (float)(rect.right - rect.left);
+        const float screenH = (float)(rect.bottom - rect.top);
+        const float cx = screenW * 0.5f;
+        const float cy = screenH * 0.5f;
 
         const uint32_t hb = (uint32_t)g_hitboxes;
-        const int teamCheck = g_teamCheck;
+        const bool teamCheck = (g_teamCheck != 0);
         const int localTeam = ReadLocalTeam(localPawn);
         const auto enemies = CombatShared::GetEnemiesCached();
 
         bool hasTarget = false;
         for (const auto& e : enemies) {
-            if (teamCheck != 0 && e.team == localTeam) continue;
-            if (CheckEnemy(localPawn, e, hb, cx, cy)) {
-                hasTarget = true;
-                break;
-            }
+            if (e.health <= 0) continue;
+            if (!e.pawn) continue;
+            if (teamCheck && e.team == localTeam) continue;
+            if (CheckEnemy(localPawn, e, hb, cx, cy)) { hasTarget = true; break; }
         }
 
-        if (hasTarget) {
-            if (g_onTargetSince == 0) g_onTargetSince = now;
-            g_lastOnTarget = now;
-        }
-        else {
-            if (g_lastOnTarget == 0 || (now - g_lastOnTarget) > kOffTargetGraceMs) {
-                g_onTargetSince = 0;
-                g_lastOnTarget = 0;
-                return;
-            }
-        }
+        if (!hasTarget) { ClearOnTarget(); return; }
 
-        if (now - g_onTargetSince < (ULONGLONG)g_delay_ms) return;
-        if (now < g_nextFireAllowed) return;
-
-        g_shouldFire.store(true);
-        g_nextFireAllowed = now + kFireCooldownMs;
+        // Keep the original acquisition time while we stay on target so the
+        // delay is measured from when the crosshair first landed.
+        if (!g_onTarget.load(std::memory_order_relaxed)
+            || g_onTargetSince.load(std::memory_order_relaxed) == 0) {
+            g_onTargetSince.store(GetTickCount64(), std::memory_order_relaxed);
+        }
+        g_onTarget.store(true, std::memory_order_relaxed);
     }
 }

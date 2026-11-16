@@ -448,25 +448,28 @@ namespace Esp {
     static void DrawSkeleton(ImDrawList* dl, const CombatShared::Enemy& e) {
         if (g_skeletonEnabled == 0) return;
 
+        // CS2 bone ids (see cstypes::bone_ids): spine_4 = 23, legs = 17..22.
         static const int kPairs[][2] = {
-            { 7, 6 },
-            { 6, 5 },
-            { 5, 4 },
-            { 4, 3 },
-            { 3, 2 },
-            { 2, 1 },
-            { 6, 8 },
-            { 8, 9 },
-            { 9, 10 },
-            { 6, 12 },
-            { 12, 13 },
-            { 13, 14 },
-            { 1, 16 },
-            { 16, 17 },
-            { 17, 18 },
-            { 1, 19 },
-            { 19, 20 },
-            { 20, 21 },
+            { 7, 6 },   // head -> neck
+            { 6, 23 },  // neck -> spine_4
+            { 23, 4 },  // spine_4 -> spine_3
+            { 4, 3 },   // spine_3 -> spine_2
+            { 3, 2 },   // spine_2 -> spine_1
+            { 2, 1 },   // spine_1 -> pelvis
+            { 23, 8 },  // spine_4 -> left clavicle
+            { 8, 9 },   // left clavicle -> upper arm
+            { 9, 10 },  // left upper -> lower arm
+            { 10, 11 }, // left lower arm -> hand
+            { 23, 12 }, // spine_4 -> right clavicle
+            { 12, 13 }, // right clavicle -> upper arm
+            { 13, 14 }, // right upper -> lower arm
+            { 14, 15 }, // right lower arm -> hand
+            { 1, 17 },  // pelvis -> left thigh
+            { 17, 18 }, // left thigh -> calf
+            { 18, 19 }, // left calf -> foot
+            { 1, 20 },  // pelvis -> right thigh
+            { 20, 21 }, // right thigh -> calf
+            { 21, 22 }, // right calf -> foot
         };
 
         const float* skelCol = e.visible ? g_skeletonColor : g_skeletonOccludedColor;

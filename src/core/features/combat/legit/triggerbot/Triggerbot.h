@@ -1,10 +1,7 @@
 #pragma once
 #include <cstdint>
-#include "UsercmdLayout.h"
 
 namespace Triggerbot {
-
-    using ExternalFireCheckFn = bool(*)();
 
     bool Initialize();
     void Shutdown();
@@ -25,6 +22,4 @@ namespace Triggerbot {
     void SetDelayMs(int ms);
 
     void Tick();
-    void RequestExternalFire();
-    void SetExternalFireCheck(ExternalFireCheckFn fn);
 }

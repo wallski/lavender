@@ -4,15 +4,15 @@
 namespace GeneratedOffsets {
 
     namespace Globals {
-        constexpr uintptr_t dwEntityList = 0x271EBA8;
-        constexpr uintptr_t dwLocalPlayerController = 0x2541538;
-        constexpr uintptr_t dwLocalPlayerPawn = 0x2569948;
-        constexpr uintptr_t dwViewMatrix = 0x256F250;
-        constexpr uintptr_t dwGlobalVars = 0x2234108;
-        constexpr uintptr_t dwGameRules = 0x25693F8;
+        constexpr uintptr_t dwEntityList = 0x2709010;
+        constexpr uintptr_t dwLocalPlayerController = 0x252B0C8;
+        constexpr uintptr_t dwLocalPlayerPawn = 0x2553D38;
+        constexpr uintptr_t dwViewMatrix = 0x2559640;
+        constexpr uintptr_t dwGlobalVars = 0x2221AB8;
+        constexpr uintptr_t dwGameRules = 0x25537E8;
         constexpr uintptr_t dwInputSystem = 0x46BC0;
-        constexpr uintptr_t dwCSGOInput = 0x257FA10;
-        constexpr uintptr_t dwViewAngles = 0x2580098;
+        constexpr uintptr_t dwCSGOInput = 0x2569E30;
+        constexpr uintptr_t dwViewAngles = 0x256A4B8;
     }
 
     namespace Fields {
@@ -26,11 +26,11 @@ namespace GeneratedOffsets {
         constexpr uint32_t m_vecAbsOrigin = 0xC8;
         constexpr uint32_t m_angAbsRotation = 0xD4;
         constexpr uint32_t m_vecViewOffset = 0xF60;
-        constexpr uint32_t m_bGunGameImmunity = 0x3508;
+        constexpr uint32_t m_bGunGameImmunity = 0x3538;
         constexpr uint32_t m_bPawnIsAlive = 0x934;
         constexpr uint32_t m_fFlags = 0x3F4;
         constexpr uint32_t m_vecAbsVelocity = 0x3F8;
-        constexpr uint32_t m_angEyeAngles = 0x3600;
+        constexpr uint32_t m_angEyeAngles = 0x3630;
         constexpr uint32_t m_pAimPunchServices = 0x1598;
         constexpr uint32_t m_pWeaponServices = 0x12F0;
         constexpr uint32_t m_pMovementServices = 0x1330;

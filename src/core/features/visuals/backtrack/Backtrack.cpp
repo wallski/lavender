@@ -16,25 +16,28 @@ namespace Backtrack {
 
     static constexpr int kMaxRenderRecords = 8;
 
+    // Keep in sync with Esp::DrawSkeleton / cstypes::bone_ids (CS2 layout).
     static const int kPairs[][2] = {
-        { 7, 6 },
-        { 6, 5 },
-        { 5, 4 },
+        { 7, 6 },   // head -> neck
+        { 6, 23 },  // neck -> spine_4
+        { 23, 4 },  // spine_4 -> spine_3
         { 4, 3 },
         { 3, 2 },
         { 2, 1 },
-        { 6, 8 },
+        { 23, 8 },
         { 8, 9 },
         { 9, 10 },
-        { 6, 12 },
+        { 10, 11 },
+        { 23, 12 },
         { 12, 13 },
         { 13, 14 },
-        { 1, 16 },
-        { 16, 17 },
+        { 14, 15 },
+        { 1, 17 },
         { 17, 18 },
-        { 1, 19 },
-        { 19, 20 },
+        { 18, 19 },
+        { 1, 20 },
         { 20, 21 },
+        { 21, 22 },
     };
 
     static int ReadTeam(uintptr_t pawn) {
