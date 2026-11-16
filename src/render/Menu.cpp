@@ -19,6 +19,7 @@
 #include "../core/features/visuals/grenade/GrenadeHelper.h"
 #include "../core/features/movement/Movement.h"
 #include "../core/features/combat/Lagcomp.h"
+#include "../core/features/fun/Minigames.h"
 #include "../core/config/ConfigManager.h"
 
 namespace Menu {
@@ -1049,10 +1050,10 @@ namespace Menu {
             ImGui::PopFont();
             ImGui::Dummy(ImVec2(0, 16));
 
-            const char* titles[] = { "Legit", "Visuals", "World", "Misc", "Config" };
-            const char* subtitles[] = { "aim assist", "visual effects", "world effects", "movement & utility", "settings" };
+            const char* titles[] = { "Legit", "Visuals", "World", "Misc", "Fun", "Config" };
+            const char* subtitles[] = { "aim assist", "visual effects", "world effects", "movement & utility", "cards & roulette", "settings" };
 
-            for (int i = 0; i < 5; i++) {
+            for (int i = 0; i < 6; i++) {
                 Widgets::SidebarItem(titles[i], subtitles[i], &g_activeTab, i);
             }
         }
@@ -1069,7 +1070,8 @@ namespace Menu {
             case 1: DrawVisualsTab(); break;
             case 2: DrawWorldTab();   break;
             case 3: DrawMiscTab();    break;
-            case 4: DrawConfigTab();  break;
+            case 4: Minigames::DrawMenu(); break;
+            case 5: DrawConfigTab();  break;
             }
         }
         ImGui::EndChild();

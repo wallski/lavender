@@ -196,6 +196,7 @@
     <ClCompile Include="src\core\config\ConfigManager.cpp" />
     <ClCompile Include="src\core\cvar\CVar.cpp" />
     <ClCompile Include="src\core\features\combat\CombatShared.cpp" />
+    <ClCompile Include="src\core\features\fun\Minigames.cpp" />
     <ClCompile Include="src\core\features\movement\Movement.cpp" />
     <ClCompile Include="src\core\features\combat\legit\aim\Aim.cpp" />
     <ClCompile Include="src\core\features\combat\legit\triggerbot\Triggerbot.cpp" />
@@ -295,6 +296,7 @@
     <ClInclude Include="src\config\GeneratedOffsets.h" />
     <ClInclude Include="src\core\cvar\CVar.h" />
     <ClInclude Include="src\core\features\combat\CombatShared.h" />
+    <ClInclude Include="src\core\features\fun\Minigames.h" />
     <ClInclude Include="src\core\features\movement\Movement.h" />
     <ClInclude Include="src\core\features\combat\legit\aim\Aim.h" />
     <ClInclude Include="src\core\features\combat\legit\triggerbot\Triggerbot.h" />
@@ -304,7 +306,6 @@
     <ClInclude Include="src\core\features\visuals\esp\Esp.h" />
     <ClInclude Include="src\core\features\visuals\grenade\Grenade.h" />
     <ClInclude Include="src\core\features\visuals\grenade\GrenadeHelper.h" />
-    <ClInclude Include="src\core\features\visuals\grenade\GrenadeSpotsBuiltin.h" />
     <ClInclude Include="src\core\features\visuals\removals\Removals.h" />
     <ClInclude Include="src\core\features\visuals\skybox\Skybox.h" />
     <ClInclude Include="src\core\features\visuals\thirdperson\ThirdPerson.h" />

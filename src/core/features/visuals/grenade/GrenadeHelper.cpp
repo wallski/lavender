@@ -1,6 +1,5 @@
 #include "pch.h"
 #include "GrenadeHelper.h"
-#include "GrenadeSpotsBuiltin.h"
 #include "core/config/ConfigManager.h"
 #include "core/features/combat/CombatShared.h"
 #include "config/OffsetConfig.h"
@@ -33,7 +32,6 @@ namespace GrenadeHelper {
 
         struct Spot {
             float                x = 0.0f, y = 0.0f, z = 0.0f;
-            bool                 builtin = false;
             std::vector<AimPoint> aims;
         };
 
@@ -309,39 +307,6 @@ namespace GrenadeHelper {
             }
         }
 
-        static void LoadBuiltins() {
-            using namespace GrenadeHelperBuiltin;
-
-            for (int m = 0; m < kMapCount; ++m) {
-                const BuiltinMap& builtinMap = kMaps[m];
-                MapSpots& map = GetOrCreateMap(builtinMap.name);
-
-                for (int s = 0; s < builtinMap.spotCount; ++s) {
-                    const BuiltinSpot& builtinSpot = kSpots[builtinMap.spotFirst + s];
-
-                    Spot spot;
-                    spot.x = builtinSpot.x;
-                    spot.y = builtinSpot.y;
-                    spot.z = builtinSpot.z;
-                    spot.builtin = true;
-
-                    for (int a = 0; a < builtinSpot.aimCount; ++a) {
-                        const BuiltinAim& builtinAim = kAims[builtinSpot.aimFirst + a];
-
-                        AimPoint aim;
-                        aim.label = builtinAim.label;
-                        aim.type = ParseType(builtinAim.type);
-                        aim.pitch = builtinAim.pitch;
-                        aim.yaw = builtinAim.yaw;
-                        aim.throwType = builtinAim.throwType;
-                        spot.aims.push_back(aim);
-                    }
-
-                    map.spots.push_back(spot);
-                }
-            }
-        }
-
         static bool ParseUserFile(const std::filesystem::path& path) {
             std::ifstream file(path);
             if (!file.is_open()) return false;
@@ -366,7 +331,6 @@ namespace GrenadeHelper {
                     entry.x = (float)atof(parts[1].c_str());
                     entry.y = (float)atof(parts[2].c_str());
                     entry.z = (float)atof(parts[3].c_str());
-                    entry.builtin = false;
                     map->spots.push_back(entry);
                     spot = &map->spots.back();
                 }
@@ -389,8 +353,6 @@ namespace GrenadeHelper {
         static void Load() {
             g_maps.clear();
             g_loadedFiles.clear();
-
-            LoadBuiltins();
 
             if (g_userDir.empty()) return;
 
@@ -437,11 +399,7 @@ namespace GrenadeHelper {
             std::vector<std::string> written;
 
             for (const MapSpots& map : g_maps) {
-                std::vector<const Spot*> userSpots;
-                for (const Spot& spot : map.spots) {
-                    if (!spot.builtin) userSpots.push_back(&spot);
-                }
-                if (userSpots.empty()) continue;
+                if (map.spots.empty()) continue;
 
                 const std::string fileName = Sanitize(map.map) + ".txt";
                 const std::filesystem::path path = std::filesystem::path(g_userDir) / fileName;
@@ -455,10 +413,10 @@ namespace GrenadeHelper {
                 file << "# map <TAB> name / spot <TAB> x <TAB> y <TAB> z / aim <TAB> label <TAB> type <TAB> pitch <TAB> yaw <TAB> throw\n";
                 file << "map\t" << map.map << "\n";
 
-                for (const Spot* spot : userSpots) {
-                    file << "spot\t" << spot->x << "\t" << spot->y << "\t" << spot->z << "\n";
+                for (const Spot& spot : map.spots) {
+                    file << "spot\t" << spot.x << "\t" << spot.y << "\t" << spot.z << "\n";
 
-                    for (const AimPoint& aim : spot->aims) {
+                    for (const AimPoint& aim : spot.aims) {
                         file << "aim\t"
                             << Sanitize(aim.label) << "\t"
                             << TypeKey(aim.type) << "\t"
@@ -526,8 +484,6 @@ namespace GrenadeHelper {
                 if (g_maps[m].map != g_currentMap) continue;
 
                 for (int s = 0; s < (int)g_maps[m].spots.size(); ++s) {
-                    if (g_maps[m].spots[s].builtin) continue;
-
                     if (PlayerInSpot(g_maps[m].spots[s], origin)) {
                         mapIndex = m;
                         spotIndex = s;
@@ -853,8 +809,6 @@ namespace GrenadeHelper {
 
                 Spot* nearest = nullptr;
                 for (Spot& spot : map.spots) {
-                    if (spot.builtin) continue;
-
                     const float dx = g_pendingX - spot.x;
                     const float dy = g_pendingY - spot.y;
                     const float dz = g_pendingZ - spot.z;
@@ -960,22 +914,13 @@ namespace GrenadeHelper {
         static void DrawSpotList() {
             MapSpots* map = CurrentMap();
 
-            int builtinCount = 0;
-            int userCount = 0;
-            if (map) {
-                for (const Spot& spot : map->spots) {
-                    if (spot.builtin) ++builtinCount;
-                    else ++userCount;
-                }
-            }
-
             ImGui::PushFont(Style::Medium());
             ImGui::TextUnformatted("SPOTS");
             ImGui::PopFont();
             ImGui::SameLine();
-            ImGui::TextDisabled("%s  (%d built-in, %d yours)",
+            ImGui::TextDisabled("%s  (%d)",
                 g_currentMap[0] ? g_currentMap : "not in game",
-                builtinCount, userCount);
+                map ? (int)map->spots.size() : 0);
 
             ImGui::Dummy(ImVec2(0, 4));
 
@@ -1008,9 +953,8 @@ namespace GrenadeHelper {
                 ImGui::PushID(s);
 
                 char header[128];
-                snprintf(header, sizeof(header), "Spot %d  (%.0f, %.0f, %.0f)%s###spot%d",
-                    s + 1, spot.x, spot.y, spot.z,
-                    spot.builtin ? "  [built-in]" : "", s);
+                snprintf(header, sizeof(header), "Spot %d  (%.0f, %.0f, %.0f)###spot%d",
+                    s + 1, spot.x, spot.y, spot.z, s);
 
                 if (ImGui::CollapsingHeader(header)) {
                     for (int a = 0; a < (int)spot.aims.size(); ++a) {
@@ -1031,10 +975,7 @@ namespace GrenadeHelper {
                         ImGui::TextDisabled("%s  (p:%.1f y:%.1f)",
                             aim.throwType.c_str(), aim.pitch, aim.yaw);
                         ImGui::SameLine();
-                        if (spot.builtin) {
-                            ImGui::TextDisabled("built-in");
-                        }
-                        else if (ImGui::SmallButton("X##delaim")) {
+                        if (ImGui::SmallButton("X##delaim")) {
                             deleteSpot = s;
                             deleteAim = a;
                         }
@@ -1043,7 +984,7 @@ namespace GrenadeHelper {
                     }
 
                     ImGui::Spacing();
-                    if (!spot.builtin && ImGui::SmallButton("Delete entire spot##delspot")) {
+                    if (ImGui::SmallButton("Delete entire spot##delspot")) {
                         deleteSpot = s;
                         deleteAim = -1;
                     }
@@ -1055,25 +996,23 @@ namespace GrenadeHelper {
             if (deleteSpot >= 0) {
                 Spot& spot = map->spots[deleteSpot];
 
-                if (!spot.builtin) {
-                    if (deleteAim >= 0 && deleteAim < (int)spot.aims.size()) {
-                        spot.aims.erase(spot.aims.begin() + deleteAim);
-                        if (spot.aims.empty()) {
-                            map->spots.erase(map->spots.begin() + deleteSpot);
-                        }
-                    }
-                    else {
+                if (deleteAim >= 0 && deleteAim < (int)spot.aims.size()) {
+                    spot.aims.erase(spot.aims.begin() + deleteAim);
+                    if (spot.aims.empty()) {
                         map->spots.erase(map->spots.begin() + deleteSpot);
                     }
-
-                    if (map->spots.empty()) {
-                        g_maps.erase(std::remove_if(g_maps.begin(), g_maps.end(),
-                            [](const MapSpots& entry) { return entry.spots.empty(); }),
-                            g_maps.end());
-                    }
-
-                    Save();
                 }
+                else {
+                    map->spots.erase(map->spots.begin() + deleteSpot);
+                }
+
+                if (map->spots.empty()) {
+                    g_maps.erase(std::remove_if(g_maps.begin(), g_maps.end(),
+                        [](const MapSpots& entry) { return entry.spots.empty(); }),
+                        g_maps.end());
+                }
+
+                Save();
             }
 
             ImGui::EndChild();
