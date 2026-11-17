@@ -1139,6 +1139,26 @@ namespace Menu {
         Widgets::EndCard();
     }
 
+    static void DrawDeathEffectCard() {
+        bool enabled = Effects::IsDeathEffectEnabled();
+        float color[4];
+        memcpy(color, Effects::GetDeathEffectColor(), sizeof(color));
+
+        int rows = 1;
+        if (enabled) rows += 1;
+
+        Widgets::BeginCard("DEATH EFFECT", rows);
+        if (Widgets::Toggle("Enabled", &enabled)) {
+            Effects::SetDeathEffectEnabled(enabled);
+        }
+        if (enabled) {
+            if (Widgets::ColorPicker("Color", color)) {
+                Effects::SetDeathEffectColor(color);
+            }
+        }
+        Widgets::EndCard();
+    }
+
     static void DrawWeatherCard() {
         bool weather = World::IsWeatherEnabled();
         int weatherType = World::GetWeatherType();
@@ -1248,6 +1268,7 @@ namespace Menu {
         DrawDofCard();
         DrawWeatherCard();
         DrawTracerCard();
+        DrawDeathEffectCard();
         DrawRemovalsCard();
         ImGui::EndChild();
     }
@@ -1274,10 +1295,14 @@ namespace Menu {
         {
             char fovText[32];
             snprintf(fovText, sizeof(fovText), "%.1f (aim fov)", fov);
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + Style::RowInnerPad);
-            ImGui::PushStyleColor(ImGuiCol_Text, Style::TextMuted);
-            ImGui::TextUnformatted(fovText);
-            ImGui::PopStyleColor();
+
+            const float rowH = Style::RowHeight;
+            const float textH = ImGui::GetTextLineHeight();
+            const ImVec2 pos = ImGui::GetCursorScreenPos();
+            ImGui::Dummy(ImVec2(0.0f, rowH));
+            ImGui::GetWindowDrawList()->AddText(
+                ImVec2(pos.x + Style::RowInnerPad, pos.y + rowH * 0.5f - textH * 0.5f),
+                ImGui::GetColorU32(Style::TextMuted), fovText);
         }
         if (Widgets::ColorPicker("Color", color)) {
             Esp::SetFovCircleColor(color);

@@ -14,4 +14,10 @@ namespace Effects {
 
     float GetTracerDuration();
     void  SetTracerDuration(float duration);
+
+    bool  IsDeathEffectEnabled();
+    void  SetDeathEffectEnabled(bool enabled);
+
+    float* GetDeathEffectColor();
+    void   SetDeathEffectColor(const float color[4]);
 }

@@ -23,6 +23,8 @@ namespace Particles {
             int count, int64_t a5, int64_t a6, int64_t a7, int a8);
         using SetControlPointFn = bool(__fastcall*)(uintptr_t manager, int effectIndex, int controlPoint,
             const void* value, int a5);
+        using SetEntityBindingFn = bool(__fastcall*)(uintptr_t manager, int effectIndex, int controlPoint,
+            uintptr_t entity, int a5, void* a6, const void* defaultPos, int a8, int64_t a9);
         using DestroyEffectFn = void(__fastcall*)(uintptr_t manager, int effectIndex, bool a3, bool a4);
 
         static uintptr_t g_managerAddr = 0;
@@ -32,6 +34,7 @@ namespace Particles {
         static ResourceLoadFn   g_resourceLoad = nullptr;
         static CreateEffectFn   g_createEffect = nullptr;
         static SetControlPointFn g_setControlPoint = nullptr;
+        static SetEntityBindingFn g_setEntityBinding = nullptr;
         static DestroyEffectFn  g_destroyEffect = nullptr;
 
         static uintptr_t ReadPtr(uintptr_t address) {
@@ -74,16 +77,19 @@ namespace Particles {
             "4C 8B DC 53 48 81 EC 90 00 00 00 F2 0F 10 05");
         g_setControlPoint = (SetControlPointFn)Memory::FindPattern("client.dll",
             "48 83 EC 58 F3 41 0F 10 51 04 F3 41 0F 10 09 F3 41 0F 10 59 08");
+        g_setEntityBinding = (SetEntityBindingFn)Memory::FindPattern("client.dll",
+            "41 54 41 55 41 57 48 81 EC 90 00 00 00 4D 8B F9");
         g_destroyEffect = (DestroyEffectFn)Memory::FindPattern("client.dll",
             "83 FA FF 0F 84 ? ? ? ? 41 54");
         g_resourceLoad = (ResourceLoadFn)Memory::FindPattern("resourcesystem.dll",
             "48 89 5C 24 ? 48 89 6C 24 ? 48 89 74 24 ? 57 48 83 EC ? 48 8B 01");
         g_resourceSystem = (uintptr_t)InterfaceManager::Get<void>("resourcesystem.dll", "ResourceSystem013");
 
-        Log("[Lavender] Particles: manager %s, create %s, control %s, destroy %s, resource %s, embedded %s\n",
+        Log("[Lavender] Particles: manager %s, create %s, control %s, binding %s, destroy %s, resource %s, embedded %s\n",
             g_managerAddr ? "ok" : "FAILED",
             g_createEffect ? "ok" : "FAILED",
             g_setControlPoint ? "ok" : "FAILED",
+            g_setEntityBinding ? "ok" : "FAILED",
             g_destroyEffect ? "ok" : "FAILED",
             g_resourceSystem ? "ok" : "FAILED",
             ParticleResources::IsInstalled() ? "ok" : "FAILED");
@@ -100,6 +106,7 @@ namespace Particles {
         g_resourceLoad = nullptr;
         g_createEffect = nullptr;
         g_setControlPoint = nullptr;
+        g_setEntityBinding = nullptr;
         g_destroyEffect = nullptr;
     }
 
@@ -144,6 +151,22 @@ namespace Particles {
         const uintptr_t manager = Manager();
         if (!ValidPtr(manager)) return false;
         return g_setControlPoint(manager, effect, controlPoint, value, 0);
+    }
+
+    bool SetEntityBinding(int effect, int controlPoint, uintptr_t entity) {
+        if (!g_setEntityBinding || effect < 0 || !ValidPtr(entity)) return false;
+
+        const uintptr_t manager = Manager();
+        if (!ValidPtr(manager)) return false;
+
+        struct DefaultPos {
+            intptr_t xy;
+            int z;
+        } defaultPos;
+        defaultPos.xy = static_cast<intptr_t>(0x7f7fffff7f7fffffLL);
+        defaultPos.z = 0x7f7fffff;
+
+        return g_setEntityBinding(manager, effect, controlPoint, entity, 1, nullptr, &defaultPos, 1, 0);
     }
 
     void Destroy(int effect) {

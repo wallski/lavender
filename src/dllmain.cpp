@@ -5,6 +5,7 @@
 #include "core/hooks/PresentHook.h"
 #include "core/systems/systems.hpp"
 #include "core/systems/Tracing.h"
+#include "core/systems/GameEvents.h"
 #include "core/hooks/CreateMoveHook.h"
 #include "core/input/InputHelper.h"
 #include "core/interfaces/InterfaceManager.h"
@@ -36,8 +37,13 @@
 #include <cstdarg>
 
 static HANDLE g_logHandle = INVALID_HANDLE_VALUE;
+static CRITICAL_SECTION g_logLock;
+static bool g_logLockReady = false;
 
 static void LogInit(const char* anchor) {
+    InitializeCriticalSection(&g_logLock);
+    g_logLockReady = true;
+
     char path[MAX_PATH] = { 0 };
     HMODULE hm = NULL;
     GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
@@ -67,12 +73,15 @@ void Log(const char* fmt, ...) {
     va_start(args, fmt);
     vsnprintf(buf, sizeof(buf), fmt, args);
     va_end(args);
+
+    if (g_logLockReady) EnterCriticalSection(&g_logLock);
     printf("%s", buf);
     fflush(stdout);
     if (g_logHandle != INVALID_HANDLE_VALUE) {
         DWORD written = 0;
         WriteFile(g_logHandle, buf, (DWORD)strlen(buf), &written, NULL);
     }
+    if (g_logLockReady) LeaveCriticalSection(&g_logLock);
 }
 
 static void LogClose() {
@@ -184,6 +193,9 @@ void MainThread(HMODULE hModule) {
 
     ConfigManager::Initialize();
 
+    Spotify::Initialize();
+    Radar::Initialize();
+
     if (!Materials::Initialize()) Log("[Lavender] Materials failed\n");
     if (!Skybox::Initialize())    Log("[Lavender] Skybox failed\n");
 
@@ -231,9 +243,8 @@ void MainThread(HMODULE hModule) {
     else                     Log("[Lavender] World hooks install FAILED\n");
 
     if (!Particles::Initialize()) Log("[Lavender] Particles unavailable\n");
+    GameEvents::Initialize();
     Effects::Initialize();
-    Radar::Initialize();
-    Spotify::Initialize();
 
     Log("[Lavender] Ready.\n");
 
@@ -248,6 +259,7 @@ void MainThread(HMODULE hModule) {
     GrenadeHelper::Shutdown();
     ThirdPerson::Shutdown();
     Effects::Shutdown();
+    GameEvents::Shutdown();
     Radar::Shutdown();
     Spotify::Shutdown();
     CreateMoveHook::Shutdown();

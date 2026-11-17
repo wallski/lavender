@@ -156,6 +156,9 @@
     <ClCompile Include="src\core\systems\Tracing.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\core\systems\GameEvents.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\core\features\combat\Lagcomp.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -348,6 +351,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\core\systems\Tracing.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\core\systems\GameEvents.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\core\features\combat\Lagcomp.h">

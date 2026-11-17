@@ -235,6 +235,7 @@
     <ClCompile Include="src\core\systems\prediction\Prediction.cpp" />
     <ClCompile Include="src\core\systems\schemas\Schemas.cpp" />
     <ClCompile Include="src\core\systems\Tracing.cpp" />
+    <ClCompile Include="src\core\systems\GameEvents.cpp" />
     <ClCompile Include="src\dllmain.cpp" />
     <ClCompile Include="src\pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
@@ -345,6 +346,7 @@
     <ClInclude Include="src\core\systems\schemas\Schemas.h" />
     <ClInclude Include="src\core\systems\systems.hpp" />
     <ClInclude Include="src\core\systems\Tracing.h" />
+    <ClInclude Include="src\core\systems\GameEvents.h" />
     <ClInclude Include="src\core\systems\view\View.h" />
     <ClInclude Include="src\pch.h" />
     <ClInclude Include="src\render\Menu.h" />

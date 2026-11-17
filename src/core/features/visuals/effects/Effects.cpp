@@ -5,6 +5,7 @@
 #include "../../../hooks/CreateMoveHook.h"
 #include "../../../math/math.hpp"
 #include "../../../systems/Tracing.h"
+#include "../../../systems/GameEvents.h"
 #include "../../combat/CombatShared.h"
 #include "../particles/Particles.h"
 #include "../skybox/Skybox.h"
@@ -14,6 +15,7 @@ namespace Effects {
     namespace {
 
         constexpr const char* kTracerPath = "particles/embedded/tracer.vpcf";
+        constexpr const char* kDeathPath = "particles/embedded/fade.vpcf";
         constexpr int kMaxPending = 16;
 
         struct PendingTracer {
@@ -24,6 +26,12 @@ namespace Effects {
         static volatile LONG g_tracerEnabled = 0;
         static float g_tracerColor[4] = { 1.0f, 0.85f, 0.35f, 1.0f };
         static float g_tracerDuration = 0.4f;
+
+        static volatile LONG g_deathEnabled = 0;
+        static float g_deathColor[4] = { 0.68f, 0.75f, 1.0f, 1.0f };
+        static volatile LONG g_deathListener = 0;
+        static volatile LONG g_deathCreatedLog = 0;
+        static volatile LONG g_deathFailedLog = 0;
 
         static uintptr_t g_lastPawn = 0;
         static int g_lastShots = 0;
@@ -132,6 +140,9 @@ namespace Effects {
             InterlockedExchange(&g_pendingCount, 0);
         }
 
+        static void EnsureDeathListener();
+        static void __fastcall OnPlayerHurt(void* event);
+
         static void OnCreateMove(void*) {
             __try {
                 if (g_tracerEnabled == 0) {
@@ -166,22 +177,90 @@ namespace Effects {
 
         static void OnFrameStage(int stage) {
             if (stage != 7) return;
+            EnsureDeathListener();
             if (g_tracerEnabled == 0) {
                 InterlockedExchange(&g_pendingCount, 0);
                 return;
             }
             FlushTracers();
         }
+
+        static int ReadTeam(uintptr_t pawn) {
+            if (!pawn || !OffsetConfig::fields.m_iTeamNum) return 0;
+            __try {
+                return *reinterpret_cast<int*>(pawn + OffsetConfig::fields.m_iTeamNum);
+            }
+            __except (EXCEPTION_EXECUTE_HANDLER) {
+                return 0;
+            }
+        }
+
+        static void PlayDeathEffect(uintptr_t victimPawn) {
+            const int effect = Particles::Create(kDeathPath);
+            if (effect < 0) {
+                if (InterlockedExchange(&g_deathFailedLog, 1) == 0) {
+                    Log("[Lavender] Death: particle create FAILED\n");
+                }
+                return;
+            }
+
+            const float cpColor[3] = {
+                g_deathColor[0] * 255.0f,
+                g_deathColor[1] * 255.0f,
+                g_deathColor[2] * 255.0f
+            };
+
+            Particles::SetControlPoint(effect, 2, cpColor);
+            Particles::SetEntityBinding(effect, 0, victimPawn);
+            Particles::SetEntityBinding(effect, 1, victimPawn);
+
+            if (InterlockedExchange(&g_deathCreatedLog, 1) == 0) {
+                Log("[Lavender] Death: index=%d exists=%d\n", effect,
+                    Particles::Exists(effect) ? 1 : 0);
+            }
+        }
+
+        static void EnsureDeathListener() {
+            if (g_deathListener != 0 || !GameEvents::IsReady()) return;
+            if (GameEvents::Add("player_hurt", &OnPlayerHurt)) {
+                InterlockedExchange(&g_deathListener, 1);
+                Log("[Lavender] Effects: death listener registered\n");
+            }
+        }
+
+        static void __fastcall OnPlayerHurt(void* event) {
+            __try {
+                if (g_deathEnabled == 0) return;
+
+                const uintptr_t eventAddr = reinterpret_cast<uintptr_t>(event);
+                if (!eventAddr) return;
+
+                const uintptr_t attacker = GameEvents::GetController(eventAddr, "attacker");
+                const uintptr_t local = CombatShared::GetLocalController();
+                if (!attacker || !local || attacker != local) return;
+
+                if (GameEvents::GetInt(eventAddr, "health", 1) > 0) return;
+
+                const uintptr_t victim = GameEvents::GetPawn(eventAddr, "userid");
+                if (!victim || victim == CombatShared::GetLocalPawn()) return;
+
+                const int victimTeam = ReadTeam(victim);
+                const int localTeam = ReadTeam(CombatShared::GetLocalPawn());
+                if (victimTeam != 0 && localTeam != 0 && victimTeam == localTeam) return;
+
+                if (!Particles::IsReady()) return;
+                PlayDeathEffect(victim);
+            }
+            __except (EXCEPTION_EXECUTE_HANDLER) {
+            }
+        }
     }
 
     bool Initialize() {
+        Log("[Lavender] Effects: init begin\n");
         CreateMoveHook::Register(&OnCreateMove);
         Skybox::AddFrameStageCallback(&OnFrameStage);
-
-        const bool precached = Particles::Precache(kTracerPath);
-        Log("[Lavender] Effects: tracer particles %s, precache %s\n",
-            Particles::IsReady() ? "ready" : "unavailable",
-            precached ? "ok" : "FAILED");
+        Log("[Lavender] Effects: callbacks registered\n");
         return true;
     }
 
@@ -204,4 +283,15 @@ namespace Effects {
 
     float GetTracerDuration() { return g_tracerDuration; }
     void  SetTracerDuration(float duration) { g_tracerDuration = duration; }
+
+    bool  IsDeathEffectEnabled() { return g_deathEnabled != 0; }
+    void  SetDeathEffectEnabled(bool enabled) { InterlockedExchange(&g_deathEnabled, enabled ? 1 : 0); }
+
+    float* GetDeathEffectColor() { return g_deathColor; }
+    void   SetDeathEffectColor(const float color[4]) {
+        g_deathColor[0] = color[0];
+        g_deathColor[1] = color[1];
+        g_deathColor[2] = color[2];
+        g_deathColor[3] = color[3];
+    }
 }

@@ -6,21 +6,20 @@ A Counter-Strike 2 internal cheat focused on legit play. It is a Windows x64 DLL
 
 ### Legit
 
-- Aimbot: aim key, FOV, smoothing, humanize, team check, target priority (crosshair, lowest HP, distance), selectable hitboxes with multipoint.
-- Triggerbot: trigger key, on-target delay, hitboxes, team check.
+- Aimbot: aim key, FOV, smoothing, humanize, team check, target priority (crosshair, lowest HP, distance), selectable hitboxes, and multipoint with adjustable scale.
+- Triggerbot: trigger key, on-target delay, selectable hitboxes, team check.
 
 ### Visuals
 
-- Chams: color, material presets (Matte, Flat, Glow, Outlines, Bloom), occluded rendering toggle, team check.
-- ESP: box (styles, corner length, outline, fill, separate visible and occluded colors) and skeleton with debug bones.
-- Info: health bar (position, static or gradient, value), ammo bar, player name, spectator list, and a movable now-playing card that shows the current Spotify track and its progress.
-- Radar: reveals enemies on the radar.
+- Chams: enemy, team, local and their ragdolls, each with up to three layers (primary, secondary, overlay). Every layer has its own material, color and occluded rendering toggle.
+- Materials: matte, flat, glow, outlines, bloom, liquid, metallic, electric, distortion, hologram and pearl. Metallic, electric and pearl also have occluded versions.
+- Glow: per-target glow color, including ragdolls.
+- ESP: box (full or corner style, outline, fill, separate visible and occluded colors), skeleton (visible and occluded colors, thickness, debug bones), weapon, flags (money, armor, kit, scoped, defusing, flashed, ping, distance) and offscreen indicators.
+- Info: health bar (left, top or bottom, static or gradient, numeric value), ammo bar, player name, and spectator list.
+- Items: world item overlay (name, distance, max distance, color) and per-group item chams, glow and overlay for pistols, SMGs, rifles, shotguns, snipers and other items.
 - Backtrack: renders recent lag compensation records, with max ticks, thickness and colors.
 - Removals: flash and smoke.
 - Skybox: replace the current sky with one from a preset list.
-- Bomb timer: defuse timer, bomb site, text size.
-- Third person: toggle key and camera distance.
-- FOV circle.
 
 ### World
 
@@ -28,14 +27,19 @@ A Counter-Strike 2 internal cheat focused on legit play. It is a Windows x64 DLL
 - Bloom, gamma and depth of field adjustments.
 - Weather: snow, rain or stars, with wetness and wind controls.
 - Bullet tracers with custom color and duration.
+- Death effect: a fading particle burst on the enemy you kill, with a custom color.
 - Grenade trajectory: bounce points, landing marker, and a smoke or fire area preview that follows the grenade in flight and stays on the ground after it lands. Smoke and fire use separate colors, and line thickness is adjustable.
 - Grenade helper: user-made spots per map, each with one or more aim points (type, pitch, yaw, throw note). Draws the spot radius, aim lines and labels. Add spots with F4 and delete with F6. Spots are created and stored by the user.
 
-### Movement
+### Misc
 
+- Movement: auto strafer, air strafer and bunny hop. Bunny hop is experimental and currently unreliable.
 - Quick peek: saves your position, moves you back to it, draws a ring at the saved spot, and releases movement once you are back. Toggle or hold, configurable key and ring color.
-- Auto strafer and air strafer.
-- Bunny hop: experimental and currently unreliable.
+- Third person: toggle key and camera distance.
+- Radar: reveals enemies on the radar.
+- Bomb timer: screen HUD, defuse timer, bomb site, text size and colors.
+- FOV circle with color.
+- Spotify: movable now-playing card with title, artist, progress bar and time, plus accent color, background opacity, rounding and section toggles.
 
 ### Fun
 
@@ -43,7 +47,7 @@ A Counter-Strike 2 internal cheat focused on legit play. It is a Windows x64 DLL
 
 ### Config
 
-- Menu key (default DELETE), config save, load and delete, saved as plain text files.
+- Menu key (default DELETE), accent color, config save, load and delete, saved as plain text files.
 
 ## Requirements
 
@@ -102,12 +106,13 @@ src/
       fun/           blackjack, roulette, poker
       movement/      quick peek, strafers, bunny hop
       visuals/       chams, ESP, glow, backtrack, removals, skybox,
-                     world, effects, radar, third person, bomb timer,
-                     grenade, grenade helper
+                     world, effects, particles, radar, spotify, third person,
+                     bomb timer, grenade, grenade helper
     hooks/           Present, CreateMove, VMT and inline hooks
     interfaces/      interface manager
     memory/          pattern scanning and offset manager
-    systems/         entities, bones, hitboxes, prediction, tracing, view
+    systems/         entities, bones, hitboxes, prediction, tracing, view,
+                     game events
   render/            menu, widgets, style
   sdk/               entity definitions
 ThirdParty/          ImGui and fonts

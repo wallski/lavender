@@ -179,6 +179,9 @@ namespace ConfigManager {
         float tracerColor[4] = { 1.0f, 0.85f, 0.35f, 1.0f };
         float tracerDuration = 0.4f;
 
+        bool deathEffectEnabled = false;
+        float deathEffectColor[4] = { 0.68f, 0.75f, 1.0f, 1.0f };
+
         bool spotifyEnabled = false;
         float spotifyAccent[4] = { 0.12f, 0.73f, 0.33f, 1.0f };
         float spotifyX = -1.0f;
@@ -584,6 +587,12 @@ namespace ConfigManager {
         else if (key == "world.tracer_color_b") d.tracerColor[2] = ParseFloat(val, d.tracerColor[2]);
         else if (key == "world.tracer_color_a") d.tracerColor[3] = ParseFloat(val, d.tracerColor[3]);
         else if (key == "world.tracer_duration") d.tracerDuration = ParseFloat(val, d.tracerDuration);
+
+        else if (key == "world.death_effect_enabled") d.deathEffectEnabled = ParseBool(val);
+        else if (key == "world.death_effect_color_r") d.deathEffectColor[0] = ParseFloat(val, d.deathEffectColor[0]);
+        else if (key == "world.death_effect_color_g") d.deathEffectColor[1] = ParseFloat(val, d.deathEffectColor[1]);
+        else if (key == "world.death_effect_color_b") d.deathEffectColor[2] = ParseFloat(val, d.deathEffectColor[2]);
+        else if (key == "world.death_effect_color_a") d.deathEffectColor[3] = ParseFloat(val, d.deathEffectColor[3]);
 
         else if (key == "spotify.enabled") d.spotifyEnabled = ParseBool(val);
         else if (key == "spotify.accent_r") d.spotifyAccent[0] = ParseFloat(val, d.spotifyAccent[0]);
@@ -992,6 +1001,13 @@ namespace ConfigManager {
         f << "world.tracer_color_a=" << ttc[3] << "\n";
         f << "world.tracer_duration=" << Effects::GetTracerDuration() << "\n";
 
+        f << "world.death_effect_enabled=" << (Effects::IsDeathEffectEnabled() ? 1 : 0) << "\n";
+        const float* dec = Effects::GetDeathEffectColor();
+        f << "world.death_effect_color_r=" << dec[0] << "\n";
+        f << "world.death_effect_color_g=" << dec[1] << "\n";
+        f << "world.death_effect_color_b=" << dec[2] << "\n";
+        f << "world.death_effect_color_a=" << dec[3] << "\n";
+
         f << "esp.radar_enabled=" << (Radar::IsEnabled() ? 1 : 0) << "\n";
 
         f << "spotify.enabled=" << (Spotify::IsEnabled() ? 1 : 0) << "\n";
@@ -1273,6 +1289,9 @@ namespace ConfigManager {
         Effects::SetTracerColor(misc.tracerColor);
         Effects::SetTracerDuration(misc.tracerDuration);
 
+        Effects::SetDeathEffectEnabled(misc.deathEffectEnabled);
+        Effects::SetDeathEffectColor(misc.deathEffectColor);
+
         Radar::SetEnabled(esp.radarEnabled);
 
         Spotify::SetEnabled(misc.spotifyEnabled);
@@ -1391,6 +1410,7 @@ namespace ConfigManager {
         World::SetWeatherEnabled(false);
 
         Effects::SetTracerEnabled(false);
+        Effects::SetDeathEffectEnabled(false);
         Radar::SetEnabled(false);
         Spotify::SetEnabled(false);
 

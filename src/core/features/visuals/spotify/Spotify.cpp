@@ -11,6 +11,7 @@
 
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Media.Control.h>
 
 #pragma comment(lib, "windowsapp.lib")
@@ -21,8 +22,22 @@ namespace Spotify {
     namespace {
 
         using namespace std::chrono_literals;
+        namespace wf = winrt::Windows::Foundation;
         namespace media = winrt::Windows::Media::Control;
         using PlaybackStatus = winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSessionPlaybackStatus;
+
+        template <typename T>
+        bool WaitForAsync(const wf::IAsyncOperation<T>& operation, uint32_t timeoutMs) {
+            if (!operation) return false;
+
+            const uint32_t steps = timeoutMs / 10;
+            for (uint32_t i = 0; i < steps; i++) {
+                if (operation.Status() != wf::AsyncStatus::Started) break;
+                Sleep(10);
+            }
+
+            return operation.Status() == wf::AsyncStatus::Completed;
+        }
 
         struct Snapshot {
             char title[192] = {};
@@ -38,10 +53,11 @@ namespace Spotify {
         Snapshot g_snapshot;
 
         std::atomic<bool> g_running{ false };
-        std::atomic<bool> g_logged{ false };
         std::thread g_worker;
 
         volatile LONG g_enabled = 0;
+        volatile LONG g_renderWaitLog = 0;
+        volatile LONG g_renderLog = 0;
         float g_accent[4] = { 0.12f, 0.73f, 0.33f, 1.0f };
         float g_position[2] = { -1.0f, -1.0f };
         float g_backgroundOpacity = 0.78f;
@@ -67,62 +83,161 @@ namespace Spotify {
             strncpy_s(destination, size, narrow.c_str(), _TRUNCATE);
         }
 
+        bool IsSpotifySession(const media::GlobalSystemMediaTransportControlsSession& session) {
+            try {
+                std::wstring id = session.SourceAppUserModelId().c_str();
+                for (wchar_t& ch : id) {
+                    if (ch >= L'A' && ch <= L'Z') ch = static_cast<wchar_t>(ch - L'A' + L'a');
+                }
+                return id.find(L"spotify") != std::wstring::npos;
+            }
+            catch (...) {
+                return false;
+            }
+        }
+
         void PollLoop() {
-            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+            Log("[Lavender] Spotify: polling thread entered\n");
+
+            try {
+                winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                Log("[Lavender] Spotify: apartment ready\n");
+            }
+            catch (const winrt::hresult_error& error) {
+                Log("[Lavender] Spotify: apartment FAILED 0x%08X %s\n",
+                    static_cast<unsigned>(error.code()), winrt::to_string(error.message()).c_str());
+                return;
+            }
+            catch (...) {
+                Log("[Lavender] Spotify: apartment FAILED (unknown)\n");
+                return;
+            }
 
             media::GlobalSystemMediaTransportControlsSessionManager manager{ nullptr };
+            std::string lastState;
+            int managerAttempts = 0;
 
             while (g_running.load()) {
+                std::string state = "no-session";
+                Snapshot snapshot;
+
                 try {
                     if (!manager) {
-                        manager = media::GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get();
+                        if (managerAttempts < 3) {
+                            Log("[Lavender] Spotify: requesting session manager (attempt %d)\n",
+                                managerAttempts + 1);
+                        }
+
+                        const auto request = media::GlobalSystemMediaTransportControlsSessionManager::RequestAsync();
+                        if (WaitForAsync(request, 8000)) {
+                            manager = request.GetResults();
+                            if (manager) {
+                                Log("[Lavender] Spotify: session manager acquired\n");
+                            }
+                        }
+                        else if (managerAttempts < 3) {
+                            Log("[Lavender] Spotify: session manager request timed out\n");
+                        }
+                        managerAttempts++;
                     }
 
-                    const auto session = manager
-                        ? manager.GetCurrentSession()
-                        : media::GlobalSystemMediaTransportControlsSession{ nullptr };
+                    media::GlobalSystemMediaTransportControlsSession session{ nullptr };
+                    if (manager) {
+                        session = manager.GetCurrentSession();
 
-                    Snapshot snapshot;
+                        const auto sessions = manager.GetSessions();
+                        const uint32_t count = sessions ? sessions.Size() : 0;
+
+                        media::GlobalSystemMediaTransportControlsSession spotifySession{ nullptr };
+                        media::GlobalSystemMediaTransportControlsSession playingSession{ nullptr };
+                        media::GlobalSystemMediaTransportControlsSession anySession{ nullptr };
+
+                        for (uint32_t i = 0; i < count; i++) {
+                            const auto candidate = sessions.GetAt(i);
+                            if (!candidate) continue;
+
+                            if (!anySession) anySession = candidate;
+
+                            const auto info = candidate.GetPlaybackInfo();
+                            const bool playing = info && info.PlaybackStatus() == PlaybackStatus::Playing;
+                            if (playing && !playingSession) playingSession = candidate;
+
+                            if (IsSpotifySession(candidate) && (!spotifySession || playing)) {
+                                spotifySession = candidate;
+                            }
+                        }
+
+                        if (spotifySession) session = spotifySession;
+                        else if (!session) session = playingSession ? playingSession : anySession;
+                    }
+
                     if (session) {
-                        const auto properties = session.TryGetMediaPropertiesAsync().get();
+                        const auto propertiesRequest = session.TryGetMediaPropertiesAsync();
+                        media::GlobalSystemMediaTransportControlsSessionMediaProperties properties{ nullptr };
+                        if (WaitForAsync(propertiesRequest, 5000)) {
+                            properties = propertiesRequest.GetResults();
+                        }
                         const auto playback = session.GetPlaybackInfo();
                         const auto timeline = session.GetTimelineProperties();
 
-                        CopyString(properties.Title(), snapshot.title, sizeof(snapshot.title));
-                        CopyString(properties.Artist(), snapshot.artist, sizeof(snapshot.artist));
+                        if (!properties) {
+                            state = "no-properties";
+                        }
+                        else {
+                            CopyString(properties.Title(), snapshot.title, sizeof(snapshot.title));
+                            CopyString(properties.Artist(), snapshot.artist, sizeof(snapshot.artist));
 
-                        snapshot.playing = (playback && playback.PlaybackStatus() == PlaybackStatus::Playing) ? 1 : 0;
+                            snapshot.playing = (playback && playback.PlaybackStatus() == PlaybackStatus::Playing) ? 1 : 0;
 
-                        const double start = static_cast<double>(timeline.StartTime().count()) / 10000000.0;
-                        const double end = static_cast<double>(timeline.EndTime().count()) / 10000000.0;
-                        const double current = static_cast<double>(timeline.Position().count()) / 10000000.0;
+                            const double start = static_cast<double>(timeline.StartTime().count()) / 10000000.0;
+                            const double end = static_cast<double>(timeline.EndTime().count()) / 10000000.0;
+                            const double current = static_cast<double>(timeline.Position().count()) / 10000000.0;
 
-                        snapshot.position = current - start;
-                        snapshot.duration = end - start;
-                        if (snapshot.duration < 0.0) snapshot.duration = 0.0;
-                        snapshot.updatedMs = NowMs();
-                        snapshot.hasTrack = snapshot.title[0] != '\0';
+                            snapshot.position = current - start;
+                            snapshot.duration = end - start;
+                            if (snapshot.duration < 0.0) snapshot.duration = 0.0;
+                            snapshot.updatedMs = NowMs();
+                            snapshot.hasTrack = snapshot.title[0] != '\0';
+
+                            state = std::string(snapshot.playing ? "playing" : "paused") + "|"
+                                + snapshot.title + "|" + snapshot.artist;
+                        }
                     }
-
-                    {
-                        std::lock_guard<std::mutex> lock(g_snapshotMutex);
-                        g_snapshot = snapshot;
-                    }
-
-                    if (!g_logged.exchange(true)) {
-                        Log("[Lavender] Spotify: media session %s\n", session ? "active" : "idle");
+                }
+                catch (const winrt::hresult_error& error) {
+                    manager = nullptr;
+                    snapshot = Snapshot{};
+                    state = "error:" + winrt::to_string(error.message());
+                    if (state != lastState) {
+                        Log("[Lavender] Spotify: error 0x%08X %s\n",
+                            static_cast<unsigned>(error.code()), winrt::to_string(error.message()).c_str());
                     }
                 }
                 catch (...) {
                     manager = nullptr;
-
-                    {
-                        std::lock_guard<std::mutex> lock(g_snapshotMutex);
-                        g_snapshot = Snapshot{};
+                    snapshot = Snapshot{};
+                    state = "error:unknown";
+                    if (state != lastState) {
+                        Log("[Lavender] Spotify: unknown error\n");
                     }
+                }
 
-                    if (!g_logged.exchange(true)) {
-                        Log("[Lavender] Spotify: media session unavailable\n");
+                {
+                    std::lock_guard<std::mutex> lock(g_snapshotMutex);
+                    g_snapshot = snapshot;
+                }
+
+                if (state != lastState) {
+                    lastState = state;
+                    if (snapshot.hasTrack) {
+                        Log("[Lavender] Spotify: %s \"%s\" by \"%s\"\n",
+                            snapshot.playing ? "playing" : "paused", snapshot.title, snapshot.artist);
+                    }
+                    else if (state == "no-session") {
+                        Log("[Lavender] Spotify: no active media session\n");
+                    }
+                    else if (state == "no-properties") {
+                        Log("[Lavender] Spotify: media properties unavailable\n");
                     }
                 }
 
@@ -226,7 +341,12 @@ namespace Spotify {
             std::lock_guard<std::mutex> lock(g_snapshotMutex);
             snapshot = g_snapshot;
         }
-        if (!snapshot.hasTrack) return;
+        if (!snapshot.hasTrack) {
+            if (InterlockedExchange(&g_renderWaitLog, 1) == 0) {
+                Log("[Lavender] Spotify: card enabled, waiting for track data\n");
+            }
+            return;
+        }
 
         double position = snapshot.position;
         if (snapshot.playing) {
@@ -280,6 +400,10 @@ namespace Spotify {
             ImVec4(g_accent[0], g_accent[1], g_accent[2], snapshot.playing ? 1.0f : 0.45f));
 
         drawList->AddRectFilled(positionMin, positionMax, background, g_cornerRadius);
+
+        if (InterlockedExchange(&g_renderLog, 1) == 0) {
+            Log("[Lavender] Spotify: card rendering\n");
+        }
 
         drawList->AddRectFilled(
             ImVec2(x + 7.0f, y + 8.0f),

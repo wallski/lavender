@@ -13,5 +13,6 @@ namespace Particles {
     int  Create(const char* path);
     bool Exists(int effect);
     bool SetControlPoint(int effect, int controlPoint, const float value[3]);
+    bool SetEntityBinding(int effect, int controlPoint, uintptr_t entity);
     void Destroy(int effect);
 }
