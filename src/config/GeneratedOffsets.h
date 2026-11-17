@@ -70,6 +70,8 @@ namespace GeneratedOffsets {
         constexpr uint32_t m_entitySpottedState = 0x1EB8;
         constexpr uint32_t m_bSpotted = 0x8;
         constexpr uint32_t m_bSpottedByMask = 0xC;
+        constexpr uint32_t m_predictableBaseAngle = 0x50;
+        constexpr uint32_t m_unpredictableBaseAngle = 0xA4;
     }
 
     namespace C4 {

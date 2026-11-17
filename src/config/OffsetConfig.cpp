@@ -120,6 +120,8 @@ namespace OffsetConfig {
         fields.m_entitySpottedState = GeneratedOffsets::Fields::m_entitySpottedState;
         fields.m_bSpotted = GeneratedOffsets::Fields::m_bSpotted;
         fields.m_bSpottedByMask = GeneratedOffsets::Fields::m_bSpottedByMask;
+        fields.m_predictableBaseAngle = GeneratedOffsets::Fields::m_predictableBaseAngle;
+        fields.m_unpredictableBaseAngle = GeneratedOffsets::Fields::m_unpredictableBaseAngle;
 
         if (globals.dwEntityList == 0 ||
             globals.dwLocalPlayerPawn == 0 ||

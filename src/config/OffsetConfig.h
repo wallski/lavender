@@ -71,6 +71,8 @@ namespace OffsetConfig {
         uint32_t m_entitySpottedState = 0;
         uint32_t m_bSpotted = 0;
         uint32_t m_bSpottedByMask = 0;
+        uint32_t m_predictableBaseAngle = 0;
+        uint32_t m_unpredictableBaseAngle = 0;
     };
 
     extern Globals globals;

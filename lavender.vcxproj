@@ -199,6 +199,7 @@
     <ClCompile Include="src\core\features\fun\Minigames.cpp" />
     <ClCompile Include="src\core\features\movement\Movement.cpp" />
     <ClCompile Include="src\core\features\combat\legit\aim\Aim.cpp" />
+    <ClCompile Include="src\core\features\combat\legit\rcs\Rcs.cpp" />
     <ClCompile Include="src\core\features\combat\legit\triggerbot\Triggerbot.cpp" />
     <ClCompile Include="src\core\features\visuals\chams\Chams.cpp" />
     <ClCompile Include="src\core\features\visuals\chams\Materials.cpp" />
@@ -309,6 +310,7 @@
     <ClInclude Include="src\core\features\fun\Minigames.h" />
     <ClInclude Include="src\core\features\movement\Movement.h" />
     <ClInclude Include="src\core\features\combat\legit\aim\Aim.h" />
+    <ClInclude Include="src\core\features\combat\legit\rcs\Rcs.h" />
     <ClInclude Include="src\core\features\combat\legit\triggerbot\Triggerbot.h" />
     <ClInclude Include="src\core\features\combat\legit\triggerbot\UsercmdLayout.h" />
     <ClInclude Include="src\core\features\visuals\chams\Chams.h" />

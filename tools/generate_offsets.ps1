@@ -142,7 +142,9 @@ $fieldNames = @(
     "m_iShotsFired",
     "m_entitySpottedState",
     "m_bSpotted",
-    "m_bSpottedByMask"
+    "m_bSpottedByMask",
+    "m_predictableBaseAngle",
+    "m_unpredictableBaseAngle"
 )
 
 $specialFields = @{
@@ -170,6 +172,8 @@ $specialFields = @{
     "m_entitySpottedState"   = @{ Namespace = "C_CSPlayerPawn"; Name = "m_entitySpottedState" }
     "m_bSpotted"             = @{ Namespace = "EntitySpottedState_t"; Name = "m_bSpotted" }
     "m_bSpottedByMask"       = @{ Namespace = "EntitySpottedState_t"; Name = "m_bSpottedByMask" }
+    "m_predictableBaseAngle" = @{ Namespace = "CCSPlayer_AimPunchServices"; Name = "m_predictableBaseAngle" }
+    "m_unpredictableBaseAngle" = @{ Namespace = "CCSPlayer_AimPunchServices"; Name = "m_unpredictableBaseAngle" }
 }
 
 $c4Fields = @(

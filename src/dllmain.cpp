@@ -32,6 +32,7 @@
 #include "core/features/movement/Movement.h"
 #include "core/features/combat/legit/triggerbot/Triggerbot.h"
 #include "core/features/combat/legit/aim/Aim.h"
+#include "core/features/combat/legit/rcs/Rcs.h"
 #include "render/Renderer.h"
 #include <thread>
 #include <cstdarg>
@@ -231,6 +232,7 @@ void MainThread(HMODULE hModule) {
     ThirdPerson::Initialize();
 
     Triggerbot::Initialize();
+    Rcs::Initialize();
     Movement::Initialize();
     GrenadeHelper::Initialize();
 
@@ -269,6 +271,7 @@ void MainThread(HMODULE hModule) {
     }
 
     Triggerbot::Shutdown();
+    Rcs::Shutdown();
     Movement::Shutdown();
     Grenade::Shutdown();
     GrenadeHelper::Shutdown();

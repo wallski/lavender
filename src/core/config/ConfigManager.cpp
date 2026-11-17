@@ -16,6 +16,7 @@
 #include "../features/combat/Lagcomp.h"
 #include "../features/combat/legit/triggerbot/Triggerbot.h"
 #include "../features/combat/legit/aim/Aim.h"
+#include "../features/combat/legit/rcs/Rcs.h"
 #include "../features/visuals/grenade/Grenade.h"
 #include "../features/visuals/grenade/GrenadeHelper.h"
 #include "../features/movement/Movement.h"
@@ -211,6 +212,12 @@ namespace ConfigManager {
         bool aimHumanize = true;
         float aimHumanizeAmount = 0.10f;
         int aimPriority = 0;
+
+        bool rcsEnabled = false;
+        float rcsPitch = 100.0f;
+        float rcsYaw = 100.0f;
+        int rcsStartBullet = 1;
+        float rcsDampening = 0.0f;
 
         int menuKey = VK_DELETE;
         int unloadKey = VK_END;
@@ -649,6 +656,12 @@ namespace ConfigManager {
         else if (key == "aim.humanize_amount") d.aimHumanizeAmount = ParseFloat(val, d.aimHumanizeAmount);
         else if (key == "aim.priority") d.aimPriority = ParseInt(val, d.aimPriority);
 
+        else if (key == "rcs.enabled") d.rcsEnabled = ParseBool(val);
+        else if (key == "rcs.pitch") d.rcsPitch = ParseFloat(val, d.rcsPitch);
+        else if (key == "rcs.yaw") d.rcsYaw = ParseFloat(val, d.rcsYaw);
+        else if (key == "rcs.start_bullet") d.rcsStartBullet = ParseInt(val, d.rcsStartBullet);
+        else if (key == "rcs.dampening") d.rcsDampening = ParseFloat(val, d.rcsDampening);
+
         else if (key == "menu.key") d.menuKey = ParseInt(val, d.menuKey);
         else if (key == "menu.unload_key") d.unloadKey = ParseInt(val, d.unloadKey);
         else if (key == "menu.accent_r") d.accent[0] = ParseFloat(val, d.accent[0]);
@@ -1070,6 +1083,12 @@ namespace ConfigManager {
         f << "aim.humanize_amount=" << Aim::GetHumanizeAmount() << "\n";
         f << "aim.priority=" << Aim::GetPriority() << "\n";
 
+        f << "rcs.enabled=" << (Rcs::IsEnabled() ? 1 : 0) << "\n";
+        f << "rcs.pitch=" << Rcs::GetPitch() << "\n";
+        f << "rcs.yaw=" << Rcs::GetYaw() << "\n";
+        f << "rcs.start_bullet=" << Rcs::GetStartBullet() << "\n";
+        f << "rcs.dampening=" << Rcs::GetDampening() << "\n";
+
         f << "movement.bhop=" << (Movement::IsBhop() ? 1 : 0) << "\n";
         f << "movement.quick_peek=" << (Movement::IsQuickPeek() ? 1 : 0) << "\n";
         f << "movement.quick_peek_mode=" << Movement::GetQuickPeekMode() << "\n";
@@ -1339,6 +1358,12 @@ namespace ConfigManager {
         Aim::SetHumanizeAmount(misc.aimHumanizeAmount);
         Aim::SetPriority(misc.aimPriority);
 
+        Rcs::SetEnabled(misc.rcsEnabled);
+        Rcs::SetPitch(misc.rcsPitch);
+        Rcs::SetYaw(misc.rcsYaw);
+        Rcs::SetStartBullet(misc.rcsStartBullet);
+        Rcs::SetDampening(misc.rcsDampening);
+
         Movement::SetBhop(movement.bhop);
         Movement::SetQuickPeekMode(movement.quickPeekMode);
         Movement::SetQuickPeekKey(movement.quickPeekKey);
@@ -1425,6 +1450,7 @@ namespace ConfigManager {
         ThirdPerson::SetEnabled(false);
         Triggerbot::SetEnabled(false);
         Aim::SetEnabled(false);
+        Rcs::SetEnabled(false);
 
         Movement::SetBhop(false);
         Movement::SetQuickPeek(false);

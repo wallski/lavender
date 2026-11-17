@@ -20,6 +20,7 @@
 #include "../core/features/visuals/backtrack/Backtrack.h"
 #include "../core/features/combat/legit/triggerbot/Triggerbot.h"
 #include "../core/features/combat/legit/aim/Aim.h"
+#include "../core/features/combat/legit/rcs/Rcs.h"
 #include "../core/features/visuals/grenade/Grenade.h"
 #include "../core/features/visuals/grenade/GrenadeHelper.h"
 #include "../core/features/movement/Movement.h"
@@ -209,6 +210,34 @@ namespace Menu {
         Widgets::EndCard();
     }
 
+    static void DrawRcsCard() {
+        bool enabled = Rcs::IsEnabled();
+        float pitch = Rcs::GetPitch();
+        float yaw = Rcs::GetYaw();
+        int startBullet = Rcs::GetStartBullet();
+        float dampening = Rcs::GetDampening();
+
+        Widgets::BeginCard("RECOIL CONTROL", 5);
+
+        if (Widgets::Toggle("Enabled", &enabled)) {
+            Rcs::SetEnabled(enabled);
+        }
+        if (Widgets::SliderFloat("Pitch", &pitch, 0.0f, 100.0f, "%.0f%%")) {
+            Rcs::SetPitch(pitch);
+        }
+        if (Widgets::SliderFloat("Yaw", &yaw, 0.0f, 100.0f, "%.0f%%")) {
+            Rcs::SetYaw(yaw);
+        }
+        if (Widgets::SliderInt("Start bullet", &startBullet, 1, 10)) {
+            Rcs::SetStartBullet(startBullet);
+        }
+        if (Widgets::SliderFloat("Dampening", &dampening, 0.0f, 100.0f, "%.0f%%")) {
+            Rcs::SetDampening(dampening);
+        }
+
+        Widgets::EndCard();
+    }
+
     static void DrawAimTargetingCard() {
         int priority = Aim::GetPriority();
 
@@ -292,6 +321,7 @@ namespace Menu {
             ImGuiWindowFlags_NoScrollWithMouse);
         Widgets::SmoothScroll();
         DrawAimCard();
+        DrawRcsCard();
         ImGui::EndChild();
 
         ImGui::SameLine(0, gap);

@@ -120,6 +120,9 @@
     <ClCompile Include="src\core\features\combat\legit\aim\Aim.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\core\features\combat\legit\rcs\Rcs.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\core\input\InputHelper.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -303,6 +306,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\core\features\combat\legit\aim\Aim.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\core\features\combat\legit\rcs\Rcs.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\core\features\combat\legit\triggerbot\UsercmdLayout.h">
