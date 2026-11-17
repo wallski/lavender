@@ -338,4 +338,6 @@ namespace Renderer {
     bool ShouldUnload() { return g_readyToUnload; }
     int  GetMenuKey() { return Menu::GetMenuKey(); }
     void SetMenuKey(int key) { Menu::SetMenuKey(key); }
+
+    ID3D11Device* GetDevice() { return g_device; }
 }   

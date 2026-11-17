@@ -15,4 +15,6 @@ namespace Renderer {
     void SetMenuKey(int key);
 
     void SetLagcompActive(bool active);
+
+    ID3D11Device* GetDevice();
 }

@@ -6,16 +6,24 @@
 #include "imgui_internal.h"
 #include <atomic>
 #include <mutex>
+#include <string>
+#include <vector>
 #include <cstring>
 #include <cstdio>
+
+#include <wincodec.h>
+#include <shlwapi.h>
 
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Media.Control.h>
+#include <winrt/Windows.Storage.Streams.h>
 
 #pragma comment(lib, "windowsapp.lib")
 #pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "windowscodecs.lib")
+#pragma comment(lib, "shlwapi.lib")
 
 namespace Spotify {
 
@@ -24,6 +32,7 @@ namespace Spotify {
         using namespace std::chrono_literals;
         namespace wf = winrt::Windows::Foundation;
         namespace media = winrt::Windows::Media::Control;
+        namespace streams = winrt::Windows::Storage::Streams;
         using PlaybackStatus = winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSessionPlaybackStatus;
 
         template <typename T>
@@ -51,6 +60,20 @@ namespace Spotify {
 
         std::mutex g_snapshotMutex;
         Snapshot g_snapshot;
+
+        std::mutex g_artMutex;
+        std::vector<uint8_t> g_artPixels;
+        int g_artWidth = 0;
+        int g_artHeight = 0;
+        std::atomic<uint32_t> g_artVersion{ 0 };
+        std::string g_artKey;
+
+        ID3D11ShaderResourceView* g_artView = nullptr;
+        ID3D11Texture2D* g_artTexture = nullptr;
+        uint32_t g_artUploadedVersion = 0;
+        volatile LONG g_artRelease = 0;
+        volatile LONG g_artClosed = 0;
+        volatile LONG g_artLog = 0;
 
         std::atomic<bool> g_running{ false };
         std::thread g_worker;
@@ -93,6 +116,177 @@ namespace Spotify {
             }
             catch (...) {
                 return false;
+            }
+        }
+
+        bool DecodeArtwork(const uint8_t* data, uint32_t size, std::vector<uint8_t>& pixels,
+            int& width, int& height) {
+            if (!data || size == 0) return false;
+
+            IStream* stream = nullptr;
+            IWICImagingFactory* factory = nullptr;
+            IWICBitmapDecoder* decoder = nullptr;
+            IWICBitmapFrameDecode* frame = nullptr;
+            IWICFormatConverter* converter = nullptr;
+            IWICBitmapScaler* scaler = nullptr;
+            bool decoded = false;
+
+            do {
+                stream = SHCreateMemStream(data, size);
+                if (!stream) break;
+
+                if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                    IID_PPV_ARGS(&factory)))) break;
+
+                if (FAILED(factory->CreateDecoderFromStream(stream, nullptr,
+                    WICDecodeMetadataCacheOnLoad, &decoder))) break;
+                if (FAILED(decoder->GetFrame(0, &frame))) break;
+
+                if (FAILED(factory->CreateFormatConverter(&converter))) break;
+                if (FAILED(converter->Initialize(frame, GUID_WICPixelFormat32bppRGBA,
+                    WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom))) break;
+
+                UINT w = 0;
+                UINT h = 0;
+                converter->GetSize(&w, &h);
+                if (w == 0 || h == 0) break;
+
+                IWICBitmapSource* source = converter;
+                if (w > 512 || h > 512) {
+                    UINT nw = 512;
+                    UINT nh = 512;
+                    if (w >= h) nh = static_cast<UINT>((static_cast<uint64_t>(h) * 512) / w);
+                    else        nw = static_cast<UINT>((static_cast<uint64_t>(w) * 512) / h);
+                    if (nw == 0) nw = 1;
+                    if (nh == 0) nh = 1;
+
+                    if (SUCCEEDED(factory->CreateBitmapScaler(&scaler))
+                        && SUCCEEDED(scaler->Initialize(converter, nw, nh, WICBitmapInterpolationModeFant))) {
+                        source = scaler;
+                        w = nw;
+                        h = nh;
+                    }
+                }
+
+                if (w == 0 || h == 0 || w > 1024 || h > 1024) break;
+
+                const size_t stride = static_cast<size_t>(w) * 4;
+                pixels.resize(stride * h);
+                if (FAILED(source->CopyPixels(nullptr, static_cast<UINT>(stride),
+                    static_cast<UINT>(pixels.size()), pixels.data()))) {
+                    pixels.clear();
+                    break;
+                }
+
+                width = static_cast<int>(w);
+                height = static_cast<int>(h);
+                decoded = true;
+            } while (false);
+
+            if (scaler) scaler->Release();
+            if (converter) converter->Release();
+            if (frame) frame->Release();
+            if (decoder) decoder->Release();
+            if (factory) factory->Release();
+            if (stream) stream->Release();
+            return decoded;
+        }
+
+        void FetchArtwork(const media::GlobalSystemMediaTransportControlsSessionMediaProperties& properties) {
+            std::vector<uint8_t> pixels;
+            int width = 0;
+            int height = 0;
+            bool decoded = false;
+
+            try {
+                const auto thumbnail = properties.Thumbnail();
+                if (thumbnail) {
+                    const auto openOperation = thumbnail.OpenReadAsync();
+                    if (WaitForAsync(openOperation, 4000)) {
+                        const auto stream = openOperation.GetResults();
+                        const uint64_t size = stream ? stream.Size() : 0;
+                        if (size > 0 && size <= 8ull * 1024ull * 1024ull) {
+                            streams::DataReader reader(stream);
+                            const auto loadOperation = reader.LoadAsync(static_cast<uint32_t>(size));
+                            if (WaitForAsync(loadOperation, 4000)) {
+                                std::vector<uint8_t> bytes(static_cast<size_t>(size));
+                                reader.ReadBytes(winrt::array_view<uint8_t>(
+                                    bytes.data(), static_cast<uint32_t>(bytes.size())));
+                                decoded = DecodeArtwork(bytes.data(), static_cast<uint32_t>(bytes.size()),
+                                    pixels, width, height);
+                            }
+                        }
+                    }
+                }
+            }
+            catch (...) {
+                decoded = false;
+            }
+
+            {
+                std::lock_guard<std::mutex> lock(g_artMutex);
+                g_artPixels = std::move(pixels);
+                g_artWidth = width;
+                g_artHeight = height;
+            }
+            g_artVersion.fetch_add(1);
+
+            if (decoded && InterlockedExchange(&g_artLog, 1) == 0) {
+                Log("[Lavender] Spotify: artwork ready (%dx%d)\n", width, height);
+            }
+        }
+
+        void ReleaseArtwork() {
+            if (g_artView) { g_artView->Release(); g_artView = nullptr; }
+            if (g_artTexture) { g_artTexture->Release(); g_artTexture = nullptr; }
+        }
+
+        void UploadArtwork() {
+            if (g_artClosed != 0) return;
+            if (g_artVersion.load() == g_artUploadedVersion) return;
+
+            std::vector<uint8_t> pixels;
+            int width = 0;
+            int height = 0;
+            {
+                std::lock_guard<std::mutex> lock(g_artMutex);
+                pixels = g_artPixels;
+                width = g_artWidth;
+                height = g_artHeight;
+            }
+
+            g_artUploadedVersion = g_artVersion.load();
+            ReleaseArtwork();
+
+            ID3D11Device* device = Renderer::GetDevice();
+            if (!device || pixels.empty() || width <= 0 || height <= 0) return;
+
+            D3D11_TEXTURE2D_DESC textureDesc = {};
+            textureDesc.Width = static_cast<UINT>(width);
+            textureDesc.Height = static_cast<UINT>(height);
+            textureDesc.MipLevels = 1;
+            textureDesc.ArraySize = 1;
+            textureDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            textureDesc.SampleDesc.Count = 1;
+            textureDesc.Usage = D3D11_USAGE_IMMUTABLE;
+            textureDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+
+            const D3D11_SUBRESOURCE_DATA initial = {
+                pixels.data(), static_cast<UINT>(width) * 4u, 0
+            };
+
+            if (FAILED(device->CreateTexture2D(&textureDesc, &initial, &g_artTexture))) {
+                g_artTexture = nullptr;
+                return;
+            }
+
+            D3D11_SHADER_RESOURCE_VIEW_DESC viewDesc = {};
+            viewDesc.Format = textureDesc.Format;
+            viewDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+            viewDesc.Texture2D.MipLevels = 1;
+
+            if (FAILED(device->CreateShaderResourceView(g_artTexture, &viewDesc, &g_artView))) {
+                ReleaseArtwork();
             }
         }
 
@@ -198,6 +392,15 @@ namespace Spotify {
                             if (snapshot.duration < 0.0) snapshot.duration = 0.0;
                             snapshot.updatedMs = NowMs();
                             snapshot.hasTrack = snapshot.title[0] != '\0';
+
+                            if (snapshot.hasTrack) {
+                                const std::string artKey = std::string(snapshot.title)
+                                    + "\x1f" + snapshot.artist;
+                                if (artKey != g_artKey) {
+                                    g_artKey = artKey;
+                                    FetchArtwork(properties);
+                                }
+                            }
 
                             state = std::string(snapshot.playing ? "playing" : "paused") + "|"
                                 + snapshot.title + "|" + snapshot.artist;
@@ -328,9 +531,17 @@ namespace Spotify {
         if (g_worker.joinable()) g_worker.join();
 
         g_dragging = false;
+        g_artKey.clear();
+        InterlockedExchange(&g_artClosed, 1);
+        InterlockedExchange(&g_artRelease, 1);
     }
 
     void Render() {
+        if (InterlockedExchange(&g_artRelease, 0) != 0) {
+            g_artUploadedVersion = 0;
+            ReleaseArtwork();
+        }
+
         if (g_enabled == 0) return;
 
         ImDrawList* drawList = ImGui::GetBackgroundDrawList();
@@ -348,6 +559,8 @@ namespace Spotify {
             return;
         }
 
+        UploadArtwork();
+
         double position = snapshot.position;
         if (snapshot.playing) {
             const double elapsed = static_cast<double>(NowMs() - snapshot.updatedMs) / 1000.0;
@@ -363,16 +576,21 @@ namespace Spotify {
         const ImGuiIO& io = ImGui::GetIO();
         const float padding = 10.0f;
         const float accentWidth = 3.0f;
-        const float width = 264.0f;
+        const float artworkSize = 56.0f;
+        const float artworkGap = 11.0f;
+        const float width = 296.0f;
 
         const float titleHeight = ImGui::GetTextLineHeight();
         const float subHeight = ImGui::GetTextLineHeight() * 0.92f;
 
-        float height = padding + titleHeight + 3.0f;
-        if (showArtist) height += subHeight + 2.0f;
-        if (showProgress) height += 7.0f;
-        if (showTime) height += subHeight + 3.0f;
-        height += padding - 2.0f;
+        float textHeight = padding + titleHeight + 3.0f;
+        if (showArtist) textHeight += subHeight + 2.0f;
+        if (showProgress) textHeight += 7.0f;
+        if (showTime) textHeight += subHeight + 3.0f;
+        textHeight += padding - 2.0f;
+
+        const float artworkHeight = artworkSize + padding * 2.0f;
+        const float height = textHeight > artworkHeight ? textHeight : artworkHeight;
 
         const bool hasPosition = g_position[0] >= 0.0f && g_position[1] >= 0.0f;
         float x = hasPosition ? g_position[0] : io.DisplaySize.x - width - 20.0f;
@@ -410,7 +628,21 @@ namespace Spotify {
             ImVec2(x + 7.0f + accentWidth, y + height - 8.0f),
             accent, accentWidth * 0.5f);
 
-        const float textX = x + padding + accentWidth + 4.0f;
+        const float artworkX = x + padding + accentWidth + 3.0f;
+        const float artworkY = y + (height - artworkSize) * 0.5f;
+        const ImVec2 artworkMin(artworkX, artworkY);
+        const ImVec2 artworkMax(artworkX + artworkSize, artworkY + artworkSize);
+
+        if (g_artView) {
+            drawList->AddImageRounded((ImTextureID)(intptr_t)g_artView, artworkMin, artworkMax,
+                ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), IM_COL32_WHITE, 4.0f);
+        }
+        else {
+            drawList->AddRectFilled(artworkMin, artworkMax, IM_COL32(255, 255, 255, 16), 4.0f);
+            drawList->AddRect(artworkMin, artworkMax, IM_COL32(255, 255, 255, 30), 4.0f);
+        }
+
+        const float textX = artworkX + artworkSize + artworkGap;
         const float textWidth = (x + width - padding) - textX;
 
         float textY = y + padding - 1.0f;

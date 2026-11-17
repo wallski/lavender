@@ -39,7 +39,7 @@ A Counter-Strike 2 internal cheat focused on legit play. It is a Windows x64 DLL
 - Radar: reveals enemies on the radar.
 - Bomb timer: screen HUD, defuse timer, bomb site, text size and colors.
 - FOV circle with color.
-- Spotify: movable now-playing card with title, artist, progress bar and time, plus accent color, background opacity, rounding and section toggles.
+- Spotify: movable now-playing card with album art, title, artist, progress bar and time, plus accent color, background opacity, rounding and section toggles.
 
 ### Fun
 
