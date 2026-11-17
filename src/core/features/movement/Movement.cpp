@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "Movement.h"
 #include "core/hooks/CreateMoveHook.h"
-#include "core/input/InputHelper.h"
+#include "core/diagnostics/Log.h"
 #include "core/cvar/CVar.h"
 #include "core/memory/Proto.h"
 #include "core/systems/cstypes.hpp"
@@ -119,38 +119,186 @@ namespace Movement {
     }
 
 
-    static void DoBhop(UsercmdLayout* cmd, proto::base_usercmd_pb* base,
-        std::uintptr_t flags) {
+    static bool PredictLanding(std::uintptr_t pawn, const Vec3& origin, const Vec3& vel,
+        float& outWhen) {
+        if (vel.z > 0.0f) return false;
+        if (origin.x == 0.0f && origin.y == 0.0f && origin.z == 0.0f) return false;
+        if (vel.Length() > 3000.0f) return false;
+
+        math::vector3 mins{ -16.0f, -16.0f, 0.0f };
+        math::vector3 maxs{ 16.0f, 16.0f, 72.0f };
+        const std::uintptr_t col = SafeReadPtr(pawn + OffsetConfig::fields.m_pCollision);
+        if (col >= 0x10000) {
+            const Vec3 mn = SafeReadVec3(col + OffsetConfig::fields.m_vecMins);
+            const Vec3 mx = SafeReadVec3(col + OffsetConfig::fields.m_vecMaxs);
+            if (mx.z > 1.0f) {
+                mins = math::vector3{ mn.x, mn.y, mn.z };
+                maxs = math::vector3{ mx.x, mx.y, mx.z };
+            }
+        }
+
+        const float kTick = cstypes::tick_interval;
+        const math::vector3 start{ origin.x, origin.y, origin.z };
+        const math::vector3 end{
+            origin.x + vel.x * kTick,
+            origin.y + vel.y * kTick,
+            origin.z + vel.z * kTick };
+
+        const Tracing::Filter filter = Tracing::MakeFilter(pawn, 0x1c3003, 4);
+        const Tracing::Result tr = Tracing::TraceHull(start, end, mins, maxs, filter);
+        if (tr.fraction <= 0.0f || tr.fraction >= 1.0f) return false;
+        if (tr.normal.z < 0.7f) return false;
+
+        outWhen = tr.fraction;
+        return true;
+    }
+
+    struct MotionState {
+        long long cmd = -1;
+        Vec3 origin{};
+        Vec3 velocity{};
+        bool valid = false;
+    };
+    static MotionState g_motion{};
+
+    struct JumpProbe {
+        int tick = -1;
+        int actualTick = 0;
+        int usableTick = 0;
+        int lastJumpTick = 0;
+        int apexPending = 0;
+        float actualFrac = 0.0f;
+        float usableFrac = 0.0f;
+        float lastJumpFrac = 0.0f;
+        float velMul = 1.0f;
+        float jumpError = 0.0f;
+    };
+
+    static int CurrentTick() {
+        const std::uintptr_t gv = SafeReadPtr(OffsetConfig::globals.dwGlobalVars);
+        if (gv < 0x10000) return -1;
+        return static_cast<int>(SafeReadU32(gv + 0x44));
+    }
+
+    static JumpProbe ReadJumpProbe(std::uintptr_t pawn) {
+        JumpProbe p{};
+        p.tick = CurrentTick();
+        if (!OffsetConfig::fields.m_pMovementServices) return p;
+
+        const std::uintptr_t svc = SafeReadPtr(pawn + OffsetConfig::fields.m_pMovementServices);
+        if (svc < 0x10000) return p;
+
+        p.actualTick = static_cast<int>(SafeReadU32(svc + 0x6C8 + 0x10));
+        p.actualFrac = SafeReadF32(svc + 0x6C8 + 0x14);
+        p.usableTick = static_cast<int>(SafeReadU32(svc + 0x6C8 + 0x18));
+        p.usableFrac = SafeReadF32(svc + 0x6C8 + 0x1C);
+        p.lastJumpTick = static_cast<int>(SafeReadU32(svc + 0x700));
+        p.lastJumpFrac = SafeReadF32(svc + 0x704);
+        p.apexPending = static_cast<int>(SafeReadU32(svc + 0x70C) & 1u);
+        p.velMul = SafeReadF32(svc + 0x6A8);
+        p.jumpError = SafeReadF32(svc + 0x6AC);
+        return p;
+    }
+
+    static void UpdateMotion(std::uintptr_t pawn, long long commandNumber) {
+        const Vec3 origin = GetAbsOrigin(pawn);
+        if (origin.x == 0.0f && origin.y == 0.0f && origin.z == 0.0f) return;
+
+        if (!g_motion.valid) {
+            g_motion.cmd = commandNumber;
+            g_motion.origin = origin;
+            g_motion.valid = true;
+            return;
+        }
+        if (commandNumber <= g_motion.cmd) return;
+
+        const long long ticks = commandNumber - g_motion.cmd;
+        const float dt = static_cast<float>(ticks) * cstypes::tick_interval;
+        if (dt > 0.0f && dt <= 0.5f) {
+            g_motion.velocity = Vec3{
+                (origin.x - g_motion.origin.x) / dt,
+                (origin.y - g_motion.origin.y) / dt,
+                (origin.z - g_motion.origin.z) / dt };
+        }
+        else {
+            g_motion.velocity = Vec3{};
+        }
+        g_motion.cmd = commandNumber;
+        g_motion.origin = origin;
+    }
+
+    static long long g_lastJumpPressCmd = -1000;
+    static long long g_lastBhopCmd = -1;
+    static int g_bhopInvocation = 0;
+
+    static void DoBhop(UsercmdLayout* cmd,
+        std::uintptr_t flags, std::uintptr_t pawn) {
         if (!g_bhop) return;
 
         static CvarCache s_autobhop{};
         if (s_autobhop.read("sv_autobunnyhopping", 0.0f) > 0.5f) return;
 
-        if (!(cmd->buttons.value & Btn::in_jump)) return;
+        const bool onGround = (flags & cstypes::entity_flags::on_ground) != 0;
+        const bool held = (cmd->buttons.value & Btn::in_jump) != 0;
+        const bool space = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
+        if (!held && !space) return;
 
-        if (flags & cstypes::entity_flags::on_ground) {
-            cmd->buttons.value |= Btn::in_jump;
+        const long long commandNumber = static_cast<long long>(cmd->command_number);
+        UpdateMotion(pawn, commandNumber);
 
-            auto* moves = base->mutable_subtick_moves();
-            if (moves) {
-                if (auto* press = InputHelper::AcquireSubtickStep(moves)) {
-                    press->set_button(Btn::in_jump);
-                    press->set_pressed(true);
-                    press->set_when(0.0f);
-                    press->set_analog_forward_delta(0.0f);
-                    press->set_analog_left_delta(0.0f);
-                }
-                if (auto* release = InputHelper::AcquireSubtickStep(moves)) {
-                    release->set_button(Btn::in_jump);
-                    release->set_pressed(false);
-                    release->set_when(1.0f);
-                    release->set_analog_forward_delta(0.0f);
-                    release->set_analog_left_delta(0.0f);
-                }
-            }
+        Vec3 vel = g_motion.velocity;
+        if (!g_motion.valid && OffsetConfig::fields.m_vecAbsVelocity) {
+            vel = SafeReadVec3(pawn + OffsetConfig::fields.m_vecAbsVelocity);
         }
-        else {
+
+        float when = 0.0f;
+        const bool pred = !onGround && PredictLanding(pawn, g_motion.origin, vel, when);
+
+        if (commandNumber != g_lastBhopCmd) {
+            g_lastBhopCmd = commandNumber;
+            g_bhopInvocation = 0;
+        }
+        const int invocation = g_bhopInvocation++;
+
+        const bool sticky = (commandNumber == g_lastJumpPressCmd);
+        const bool allowed = sticky || (commandNumber - g_lastJumpPressCmd >= 2);
+        const bool press = onGround || (pred && allowed);
+
+        if (press) {
+            cmd->buttons.value |= Btn::in_jump;
+            cmd->buttons.value_changed |= Btn::in_jump;
+            g_lastJumpPressCmd = commandNumber;
+        }
+        else if (!sticky) {
             cmd->buttons.value &= ~Btn::in_jump;
+            cmd->buttons.value_changed &= ~Btn::in_jump;
+        }
+
+        static volatile LONG s_dbg = 0;
+        static int s_lastJumpTick = -1;
+        static int s_follow = 0;
+        if (s_dbg < 20000) {
+            const JumpProbe jp = ReadJumpProbe(pawn);
+            const bool jumped = jp.lastJumpTick > 0 && jp.lastJumpTick != s_lastJumpTick;
+            if (jumped) {
+                s_lastJumpTick = jp.lastJumpTick;
+                s_follow = 2;
+            }
+            if (press || jumped || s_follow > 0) {
+                InterlockedIncrement(&s_dbg);
+                const float spd = sqrtf(vel.x * vel.x + vel.y * vel.y);
+                const Vec3 asv = OffsetConfig::fields.m_vecAbsVelocity
+                    ? SafeReadVec3(pawn + OffsetConfig::fields.m_vecAbsVelocity) : Vec3{};
+                const float aspeed = sqrtf(asv.x * asv.x + asv.y * asv.y);
+                LogFile("[bhop] cmd=%lld n=%d gnd=%d pred=%d when=%.4f spd=%.1f asv=%.1f vz=%.1f press=%d velmul=%.3f err=%.3f t=%d act=%d/%.3f use=%d/%.3f jt=%d/%.3f ap=%d\n",
+                    commandNumber, invocation, onGround ? 1 : 0, pred ? 1 : 0, (double)when,
+                    (double)spd, (double)aspeed, (double)g_motion.velocity.z,
+                    press ? 1 : 0, (double)jp.velMul, (double)jp.jumpError, jp.tick,
+                    jp.actualTick, (double)jp.actualFrac,
+                    jp.usableTick, (double)jp.usableFrac,
+                    jp.lastJumpTick, (double)jp.lastJumpFrac, jp.apexPending);
+                if (s_follow > 0) s_follow--;
+            }
         }
     }
 
@@ -313,6 +461,12 @@ namespace Movement {
 
     static void OnCreateMoveInternal(void* cmdPtr) {
         UsercmdLayout* cmd = reinterpret_cast<UsercmdLayout*>(cmdPtr);
+        static volatile LONG s_cb = 0;
+        if (g_bhop && s_cb < 400) {
+            InterlockedIncrement(&s_cb);
+            LogFile("[bhop] cb cmd=%d menu=%d focus=%d\n",
+                cmd ? 1 : 0, Renderer::IsMenuOpen() ? 1 : 0, IsGameFocused() ? 1 : 0);
+        }
         if (!cmd) return;
 
         const bool anyEnabled = g_bhop || (g_quickPeek && g_quickPeekKey);
@@ -350,7 +504,7 @@ namespace Movement {
             return;
         }
 
-        if (g_bhop) DoBhop(cmd, base, flags);
+        if (g_bhop) DoBhop(cmd, flags, pawn);
     }
 
 

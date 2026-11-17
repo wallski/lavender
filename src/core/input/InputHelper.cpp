@@ -55,6 +55,13 @@ namespace InputHelper {
         if (!g_stringCopy || !g_serializeMoveCrc) {
             Log("[input-helper] crc sigs missing\n");
         }
+        if (!g_subtickMoveAlloc || !g_utlVectorPush) {
+            Log("[input-helper] subtick sigs missing (alloc=%d push=%d)\n",
+                (int)(g_subtickMoveAlloc != 0), (int)(g_utlVectorPush != 0));
+        }
+        if (!g_buttonStateAlloc) {
+            Log("[input-helper] button-state sig missing\n");
+        }
 
         return g_stringCopy != 0 && g_serializeMoveCrc != 0;
     }
