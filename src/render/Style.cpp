@@ -14,9 +14,11 @@ namespace Style {
 
     static ImFont* g_fontRegular = nullptr;
     static ImFont* g_fontMedium = nullptr;
+    static ImFont* g_fontTitle = nullptr;
 
     ImFont* Regular() { return g_fontRegular; }
     ImFont* Medium() { return g_fontMedium; }
+    ImFont* Title() { return g_fontTitle; }
 
     void SetAccent(float r, float g, float b) {
         Accent = ImVec4(r, g, b, 1.0f);
@@ -62,6 +64,7 @@ namespace Style {
         }
         if (!mediumPath.empty()) {
             g_fontMedium = io.Fonts->AddFontFromFileTTF(mediumPath.c_str(), 15.0f, &cfg);
+            g_fontTitle = io.Fonts->AddFontFromFileTTF(mediumPath.c_str(), 18.0f, &cfg);
         }
 
         if (!g_fontRegular) {
@@ -69,12 +72,14 @@ namespace Style {
             std::ifstream test(segoe);
             if (test.is_open()) {
                 g_fontRegular = io.Fonts->AddFontFromFileTTF(segoe, 15.0f, &cfg);
+                if (!g_fontTitle) g_fontTitle = io.Fonts->AddFontFromFileTTF(segoe, 18.0f, &cfg);
             }
         }
         if (!g_fontRegular) {
             g_fontRegular = io.Fonts->AddFontDefault();
         }
         if (!g_fontMedium) g_fontMedium = g_fontRegular;
+        if (!g_fontTitle) g_fontTitle = g_fontMedium;
     }
 
     void Apply() {

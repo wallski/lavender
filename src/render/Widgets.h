@@ -4,6 +4,8 @@
 namespace Widgets {
     bool Toggle(const char* label, bool* v);
     bool Keybind(const char* label, int* key);
+    void KeyName(int vk, char* out, size_t outSize);
+    bool Combo(const char* label, int* current, const char* const* items, int count);
     bool ColorPicker(const char* label, float col[4]);
     bool SliderFloat(const char* label, float* v, float min, float max, const char* fmt = "%.2f");
     bool SliderInt(const char* label, int* v, int min, int max);

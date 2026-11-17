@@ -249,7 +249,7 @@ void MainThread(HMODULE hModule) {
     Log("[Lavender] Ready.\n");
 
     while (!Renderer::ShouldUnload()) {
-        if (GetAsyncKeyState(VK_END) & 1) Renderer::RequestUnload();
+        if (GetAsyncKeyState(Renderer::GetUnloadKey()) & 1) Renderer::RequestUnload();
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }
 

@@ -20,8 +20,6 @@
 namespace Movement {
 
     static volatile LONG g_bhop = 0;
-    static volatile LONG g_autoStrafe = 0;
-    static volatile LONG g_airStrafe = 0;
     static volatile LONG g_quickPeek = 0;
     static volatile LONG g_quickPeekMode = (LONG)PeekMode::Toggle;
     static volatile LONG g_quickPeekKey = 'C';
@@ -33,13 +31,6 @@ namespace Movement {
     static constexpr std::uintptr_t kDirMask =
         Btn::in_forward | Btn::in_back | Btn::in_moveleft | Btn::in_moveright;
 
-
-    struct StrafeState {
-        std::uintptr_t lastButtons = 0;
-        std::uintptr_t lastPressed = 0;
-        bool sideSwitch = false;
-    };
-    static StrafeState g_strafe{};
 
     struct QuickPeekState {
         bool  toggleDown = false;
@@ -119,11 +110,6 @@ namespace Movement {
         }
     };
 
-    static CvarCache g_airaccelerate{};
-    static CvarCache g_airMaxWishspeed{};
-    static CvarCache g_gravity{};
-    static CvarCache g_staminaRecovery{};
-
     static bool IsGameFocused() {
         HWND fg = GetForegroundWindow();
         if (!fg) return false;
@@ -165,230 +151,6 @@ namespace Movement {
         }
         else {
             cmd->buttons.value &= ~Btn::in_jump;
-        }
-    }
-
-
-    static void TrackInput(std::uintptr_t currentButtons, std::uintptr_t button) {
-        const std::uintptr_t moveleft = Btn::in_moveleft;
-        const std::uintptr_t moveright = Btn::in_moveright;
-        const std::uintptr_t forward = Btn::in_forward;
-        const std::uintptr_t back = Btn::in_back;
-
-        const bool fresh = (currentButtons & button)
-            && (!(g_strafe.lastButtons & button)
-                || (button & moveleft && !(g_strafe.lastPressed & moveright))
-                || (button & moveright && !(g_strafe.lastPressed & moveleft))
-                || (button & forward && !(g_strafe.lastPressed & back))
-                || (button & back && !(g_strafe.lastPressed & forward)));
-
-        if (fresh) {
-            if (button & moveleft) g_strafe.lastPressed &= ~moveright;
-            else if (button & moveright) g_strafe.lastPressed &= ~moveleft;
-            else if (button & forward) g_strafe.lastPressed &= ~back;
-            else if (button & back) g_strafe.lastPressed &= ~forward;
-
-            g_strafe.lastPressed |= button;
-        }
-        else if (!(currentButtons & button)) {
-            g_strafe.lastPressed &= ~button;
-        }
-    }
-
-    static void RotateMovement(proto::base_usercmd_pb* base, float targetYaw, float viewYaw) {
-        const float forwardMove = base->forwardmove();
-        const float sideMove = base->leftmove();
-
-        math::vector3 targetFwd{}, targetRight{};
-        math::helpers::angle_vectors_2d(targetYaw, targetFwd, targetRight);
-
-        math::vector3 viewFwd{}, viewRight{};
-        math::helpers::angle_vectors_2d(viewYaw, viewFwd, viewRight);
-
-        const math::vector3 tf = targetFwd * forwardMove;
-        const math::vector3 tr = targetRight * sideMove;
-
-        const float correctedForward = viewFwd.dot(tf) + viewFwd.dot(tr);
-        const float correctedSide = viewRight.dot(tf) + viewRight.dot(tr);
-
-        base->set_forwardmove(std::clamp(-correctedForward, -1.0f, 1.0f));
-        base->set_leftmove(std::clamp(-correctedSide, -1.0f, 1.0f));
-    }
-
-    static void DoAirStrafe(UsercmdLayout* cmd, proto::base_usercmd_pb* base,
-        std::uintptr_t pawn, bool requireInput) {
-        const std::uintptr_t currentButtons = cmd->buttons.value;
-
-        if (currentButtons & Btn::in_sprint) return;
-        if (requireInput && !(currentButtons & kDirMask)) return;
-
-        auto* moves = base->mutable_subtick_moves();
-        if (!moves) return;
-
-        TrackInput(currentButtons, Btn::in_moveleft);
-        TrackInput(currentButtons, Btn::in_moveright);
-        TrackInput(currentButtons, Btn::in_forward);
-        TrackInput(currentButtons, Btn::in_back);
-
-        float yawOffset = 0.0f;
-        if (g_strafe.lastPressed & Btn::in_moveleft) yawOffset += 90.0f;
-        if (g_strafe.lastPressed & Btn::in_moveright) yawOffset -= 90.0f;
-        if (g_strafe.lastPressed & Btn::in_forward) yawOffset *= 0.5f;
-        else if (g_strafe.lastPressed & Btn::in_back) yawOffset = -yawOffset * 0.5f + 180.0f;
-
-        const std::uintptr_t movementServices = OffsetConfig::fields.m_pMovementServices
-            ? SafeReadPtr(pawn + OffsetConfig::fields.m_pMovementServices)
-            : 0;
-
-        float maxSpeed = 250.0f;
-        float surfaceFriction = 1.0f;
-        float stamina = 0.0f;
-        if (movementServices >= 0x10000) {
-            const std::uint32_t maxSpeedOff = SCHEMA("CPlayer_MovementServices", "m_flMaxspeed"_hash);
-            const std::uint32_t frictionOff = SCHEMA("CPlayer_MovementServices_Humanoid", "m_flSurfaceFriction"_hash);
-            const std::uint32_t staminaOff = SCHEMA("CCSPlayer_MovementServices", "m_flStamina"_hash);
-            if (maxSpeedOff) {
-                const float v = SafeReadF32(movementServices + maxSpeedOff);
-                if (v > 1.0f && v < 2048.0f) maxSpeed = v;
-            }
-            if (frictionOff) {
-                const float v = SafeReadF32(movementServices + frictionOff);
-                if (v > 0.0f && v < 4.0f) surfaceFriction = v;
-            }
-            if (staminaOff) stamina = SafeReadF32(movementServices + staminaOff);
-        }
-
-        const float viewYaw = ReadCameraYaw();
-
-        const float savedForward = base->forwardmove();
-        const float savedLeft = base->leftmove();
-
-        Vec3 velVec = OffsetConfig::fields.m_vecAbsVelocity
-            ? SafeReadVec3(pawn + OffsetConfig::fields.m_vecAbsVelocity)
-            : Vec3{};
-
-        math::vector3 velocity{ velVec.x, velVec.y, velVec.z };
-        math::vector3 lastImpulses{};
-        if (movementServices >= 0x10000) {
-            const std::uint32_t impulsesOff = SCHEMA("CPlayer_MovementServices", "m_vecLastMovementImpulses"_hash);
-            if (impulsesOff) {
-                const Vec3 li = SafeReadVec3(movementServices + impulsesOff);
-                lastImpulses = math::vector3{ li.x, li.y, li.z };
-            }
-        }
-
-        if (lastImpulses.y < 0.0f) g_strafe.sideSwitch = false;
-        else if (lastImpulses.y > 0.0f) g_strafe.sideSwitch = true;
-
-        const float airaccelerate = g_airaccelerate.read("sv_airaccelerate", 10.0f);
-        const float airMaxWishspeed = g_airMaxWishspeed.read("sv_air_max_wishspeed", 30.0f);
-        const float gravity = g_gravity.read("sv_gravity", 800.0f);
-        const float staminaRecovery = g_staminaRecovery.read("sv_staminarecoveryrate", 0.0f);
-
-        constexpr float kPi = std::numbers::pi_v<float>;
-        constexpr int kSubtickCount = 32;
-        const float frameTime = cstypes::tick_interval / (float)kSubtickCount;
-
-        for (int i = 0; i < kSubtickCount; ++i) {
-            base->set_forwardmove(savedForward);
-            base->set_leftmove(savedLeft);
-
-            float speed2d = std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y);
-
-            if (stamina > 0.0f) {
-                const float scale = std::clamp(1.0f - stamina / 100.0f, 0.0f, 1.0f);
-                speed2d *= scale * scale;
-                stamina = (std::fmax)(stamina - frameTime * staminaRecovery, 0.0f);
-            }
-
-            velocity.z -= gravity * frameTime;
-
-            if (speed2d > 0.0001f) {
-                math::vector3 forwardDir{}, rightDir{};
-                math::helpers::angle_vectors_2d(viewYaw, forwardDir, rightDir);
-
-                math::vector3 wishDir{
-                    forwardDir.x * lastImpulses.x * maxSpeed + rightDir.x * lastImpulses.y * maxSpeed,
-                    forwardDir.y * lastImpulses.x * maxSpeed + rightDir.y * lastImpulses.y * maxSpeed,
-                    0.0f };
-
-                float wishSpeed = std::sqrt(wishDir.x * wishDir.x + wishDir.y * wishDir.y);
-                if (wishSpeed > 0.0001f) {
-                    wishDir.x /= wishSpeed;
-                    wishDir.y /= wishSpeed;
-                    wishDir.z = 0.0f;
-                }
-                if (wishSpeed > maxSpeed) wishSpeed = maxSpeed;
-
-                const float cappedWish = (std::fmin)(wishSpeed, airMaxWishspeed);
-                const float currentSpeed = velocity.x * wishDir.x + velocity.y * wishDir.y;
-                const float addSpeed = cappedWish - currentSpeed;
-
-                if (addSpeed > 0.0f) {
-                    const float accelSpeed = airaccelerate * maxSpeed * frameTime * surfaceFriction;
-                    const float gain = (std::fmin)(accelSpeed * 0.5f, addSpeed);
-                    velocity.x += wishDir.x * gain;
-                    velocity.y += wishDir.y * gain;
-                }
-            }
-
-            velocity.z += gravity * frameTime * 0.5f;
-            speed2d = std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y);
-
-            if (speed2d >= 10.0f) {
-                base->set_forwardmove(0.0f);
-                base->set_leftmove(0.0f);
-
-                const float velocityAngle = std::atan2(velocity.y, velocity.x) * (180.0f / kPi);
-                const float accelSpeed = airaccelerate * maxSpeed * frameTime * surfaceFriction;
-                const float halfAccel = accelSpeed * 0.5f;
-                const float optimalFloor = (std::fmax)(halfAccel, airMaxWishspeed - halfAccel);
-                const float idealAngle = std::clamp(
-                    std::atan(optimalFloor / speed2d) * (180.0f / kPi), 0.0f, 45.0f);
-
-                float targetYaw = viewYaw + yawOffset;
-                math::helpers::normalize_angle(targetYaw);
-
-                float velocityDelta = targetYaw - velocityAngle;
-                math::helpers::normalize_angle(velocityDelta);
-
-                if ((std::fabs(velocityDelta) > 170.0f && speed2d > 80.0f)
-                    || (velocityDelta > idealAngle && speed2d > 80.0f)) {
-                    targetYaw = velocityAngle + idealAngle;
-                    base->set_leftmove(-1.0f);
-                }
-                else if (-idealAngle <= velocityDelta || speed2d <= 80.0f) {
-                    if (g_strafe.sideSwitch) {
-                        targetYaw -= idealAngle;
-                        base->set_leftmove(-1.0f);
-                    }
-                    else {
-                        targetYaw += idealAngle;
-                        base->set_leftmove(1.0f);
-                    }
-                }
-                else {
-                    targetYaw = velocityAngle - idealAngle;
-                    base->set_leftmove(1.0f);
-                }
-
-                math::helpers::normalize_angle(targetYaw);
-                RotateMovement(base, targetYaw, viewYaw);
-            }
-
-            auto* step = InputHelper::AcquireSubtickStep(moves);
-            if (!step) continue;
-
-            step->set_button(0);
-            step->set_pressed(false);
-            step->set_when((float)i / (float)kSubtickCount);
-            step->set_analog_forward_delta(base->forwardmove() - lastImpulses.x);
-            step->set_analog_left_delta(base->leftmove() - lastImpulses.y);
-
-            lastImpulses.x += base->forwardmove() - lastImpulses.x;
-            lastImpulses.y += base->leftmove() - lastImpulses.y;
-
-            g_strafe.sideSwitch = !g_strafe.sideSwitch;
         }
     }
 
@@ -553,8 +315,7 @@ namespace Movement {
         UsercmdLayout* cmd = reinterpret_cast<UsercmdLayout*>(cmdPtr);
         if (!cmd) return;
 
-        const bool anyEnabled = g_bhop || g_autoStrafe || g_airStrafe
-            || (g_quickPeek && g_quickPeekKey);
+        const bool anyEnabled = g_bhop || (g_quickPeek && g_quickPeekKey);
         if (!anyEnabled) {
             if (g_peek.armed) ResetQuickPeek();
             return;
@@ -584,22 +345,12 @@ namespace Movement {
         const std::uint32_t flags = OffsetConfig::fields.m_fFlags
             ? SafeReadU32(pawn + OffsetConfig::fields.m_fFlags)
             : 0;
-        const bool onGround = (flags & cstypes::entity_flags::on_ground) != 0;
 
         if (g_quickPeek && DoQuickPeek(cmd, base, pawn)) {
             return;
         }
 
         if (g_bhop) DoBhop(cmd, base, flags);
-
-        if (onGround) return;
-
-        if (g_autoStrafe) {
-            DoAirStrafe(cmd, base, pawn, false);
-        }
-        else if (g_airStrafe) {
-            DoAirStrafe(cmd, base, pawn, true);
-        }
     }
 
 
@@ -662,17 +413,10 @@ namespace Movement {
 
     void Shutdown() {
         ResetQuickPeek();
-        g_strafe = {};
     }
 
     bool IsBhop() { return g_bhop != 0; }
     void SetBhop(bool enabled) { InterlockedExchange(&g_bhop, enabled ? 1 : 0); }
-
-    bool IsAutoStrafe() { return g_autoStrafe != 0; }
-    void SetAutoStrafe(bool enabled) { InterlockedExchange(&g_autoStrafe, enabled ? 1 : 0); }
-
-    bool IsAirStrafe() { return g_airStrafe != 0; }
-    void SetAirStrafe(bool enabled) { InterlockedExchange(&g_airStrafe, enabled ? 1 : 0); }
 
     bool IsQuickPeek() { return g_quickPeek != 0; }
     void SetQuickPeek(bool enabled) {

@@ -34,6 +34,9 @@ namespace Aim {
     bool IsHumanize();
     void SetHumanize(bool enabled);
 
+    float GetHumanizeAmount();
+    void  SetHumanizeAmount(float amount);
+
     bool IsMultiPoint();
     void SetMultiPoint(bool enabled);
 

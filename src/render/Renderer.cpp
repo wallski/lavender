@@ -339,5 +339,8 @@ namespace Renderer {
     int  GetMenuKey() { return Menu::GetMenuKey(); }
     void SetMenuKey(int key) { Menu::SetMenuKey(key); }
 
+    int  GetUnloadKey() { return Menu::GetUnloadKey(); }
+    void SetUnloadKey(int key) { Menu::SetUnloadKey(key); }
+
     ID3D11Device* GetDevice() { return g_device; }
 }   

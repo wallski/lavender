@@ -112,8 +112,6 @@ namespace ConfigManager {
 
     struct MovementData {
         bool bhop = false;
-        bool autoStrafe = false;
-        bool airStrafe = false;
         bool quickPeek = false;
         int quickPeekMode = 0;
         int quickPeekKey = 'C';
@@ -211,9 +209,11 @@ namespace ConfigManager {
         bool aimMultiPoint = true;
         float aimMultiPointScale = 35.0f;
         bool aimHumanize = true;
+        float aimHumanizeAmount = 0.10f;
         int aimPriority = 0;
 
         int menuKey = VK_DELETE;
+        int unloadKey = VK_END;
         float accent[3] = { 0.659f, 0.333f, 0.969f };
     };
 
@@ -644,9 +644,11 @@ namespace ConfigManager {
         else if (key == "aim.multipoint") d.aimMultiPoint = ParseBool(val);
         else if (key == "aim.multipoint_scale") d.aimMultiPointScale = ParseFloat(val, d.aimMultiPointScale);
         else if (key == "aim.humanize") d.aimHumanize = ParseBool(val);
+        else if (key == "aim.humanize_amount") d.aimHumanizeAmount = ParseFloat(val, d.aimHumanizeAmount);
         else if (key == "aim.priority") d.aimPriority = ParseInt(val, d.aimPriority);
 
         else if (key == "menu.key") d.menuKey = ParseInt(val, d.menuKey);
+        else if (key == "menu.unload_key") d.unloadKey = ParseInt(val, d.unloadKey);
         else if (key == "menu.accent_r") d.accent[0] = ParseFloat(val, d.accent[0]);
         else if (key == "menu.accent_g") d.accent[1] = ParseFloat(val, d.accent[1]);
         else if (key == "menu.accent_b") d.accent[2] = ParseFloat(val, d.accent[2]);
@@ -690,8 +692,6 @@ namespace ConfigManager {
 
     static bool ParseMovementKey(const std::string& key, const std::string& val, MovementData& d) {
         if (key == "movement.bhop") d.bhop = ParseBool(val);
-        else if (key == "movement.auto_strafe") d.autoStrafe = ParseBool(val);
-        else if (key == "movement.air_strafe") d.airStrafe = ParseBool(val);
         else if (key == "movement.quick_peek") d.quickPeek = ParseBool(val);
         else if (key == "movement.quick_peek_mode") d.quickPeekMode = ParseInt(val, d.quickPeekMode);
         else if (key == "movement.quick_peek_key") d.quickPeekKey = ParseInt(val, d.quickPeekKey);
@@ -1065,11 +1065,10 @@ namespace ConfigManager {
         f << "aim.multipoint=" << (Aim::IsMultiPoint() ? 1 : 0) << "\n";
         f << "aim.multipoint_scale=" << Aim::GetMultiPointScale() << "\n";
         f << "aim.humanize=" << (Aim::IsHumanize() ? 1 : 0) << "\n";
+        f << "aim.humanize_amount=" << Aim::GetHumanizeAmount() << "\n";
         f << "aim.priority=" << Aim::GetPriority() << "\n";
 
         f << "movement.bhop=" << (Movement::IsBhop() ? 1 : 0) << "\n";
-        f << "movement.auto_strafe=" << (Movement::IsAutoStrafe() ? 1 : 0) << "\n";
-        f << "movement.air_strafe=" << (Movement::IsAirStrafe() ? 1 : 0) << "\n";
         f << "movement.quick_peek=" << (Movement::IsQuickPeek() ? 1 : 0) << "\n";
         f << "movement.quick_peek_mode=" << Movement::GetQuickPeekMode() << "\n";
         f << "movement.quick_peek_key=" << Movement::GetQuickPeekKey() << "\n";
@@ -1114,6 +1113,7 @@ namespace ConfigManager {
         }
 
         f << "menu.key=" << Renderer::GetMenuKey() << "\n";
+        f << "menu.unload_key=" << Renderer::GetUnloadKey() << "\n";
         f << "menu.accent_r=" << Style::Accent.x << "\n";
         f << "menu.accent_g=" << Style::Accent.y << "\n";
         f << "menu.accent_b=" << Style::Accent.z << "\n";
@@ -1333,11 +1333,10 @@ namespace ConfigManager {
         Aim::SetMultiPoint(misc.aimMultiPoint);
         Aim::SetMultiPointScale(misc.aimMultiPointScale);
         Aim::SetHumanize(misc.aimHumanize);
+        Aim::SetHumanizeAmount(misc.aimHumanizeAmount);
         Aim::SetPriority(misc.aimPriority);
 
         Movement::SetBhop(movement.bhop);
-        Movement::SetAutoStrafe(movement.autoStrafe);
-        Movement::SetAirStrafe(movement.airStrafe);
         Movement::SetQuickPeekMode(movement.quickPeekMode);
         Movement::SetQuickPeekKey(movement.quickPeekKey);
         Movement::SetQuickPeekColor(movement.quickPeekColor);
@@ -1359,6 +1358,7 @@ namespace ConfigManager {
         GrenadeHelper::SetTextColor(helperData.textColor);
 
         Renderer::SetMenuKey(misc.menuKey);
+        Renderer::SetUnloadKey(misc.unloadKey);
         Style::SetAccent(misc.accent[0], misc.accent[1], misc.accent[2]);
         Style::Apply();
 
@@ -1420,8 +1420,6 @@ namespace ConfigManager {
         Aim::SetEnabled(false);
 
         Movement::SetBhop(false);
-        Movement::SetAutoStrafe(false);
-        Movement::SetAirStrafe(false);
         Movement::SetQuickPeek(false);
         Movement::SetQuickPeekMode(0);
 

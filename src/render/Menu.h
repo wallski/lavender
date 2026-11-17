@@ -5,4 +5,7 @@ namespace Menu {
 
     int  GetMenuKey();
     void SetMenuKey(int key);
+
+    int  GetUnloadKey();
+    void SetUnloadKey(int key);
 }

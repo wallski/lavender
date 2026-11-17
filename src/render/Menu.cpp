@@ -34,6 +34,7 @@ namespace Menu {
     static int g_visualsSubTab = 0;
     static int g_worldSubTab = 0;
     static int g_menuKey = VK_DELETE;
+    static int g_unloadKey = VK_END;
     static char g_configNameBuf[64] = "default";
     static std::string g_pendingDelete;
 
@@ -92,6 +93,9 @@ namespace Menu {
 
     int GetMenuKey() { return g_menuKey; }
     void SetMenuKey(int key) { g_menuKey = key; }
+
+    int GetUnloadKey() { return g_unloadKey; }
+    void SetUnloadKey(int key) { g_unloadKey = key; }
 
     static void DrawHitboxDropdown(const char* id, uint32_t* hitboxes, const std::function<void(uint32_t)>& setter) {
         constexpr float rowH = 30.0f;
@@ -171,8 +175,12 @@ namespace Menu {
         float fov = Aim::GetFov();
         int smooth = Aim::GetSmooth();
         bool humanize = Aim::IsHumanize();
+        float humanizeAmount = Aim::GetHumanizeAmount();
 
-        Widgets::BeginCard("AIMBOT", 6);
+        int rows = 6;
+        if (humanize) rows += 1;
+
+        Widgets::BeginCard("AIMBOT", rows);
 
         if (Widgets::Toggle("Enabled", &enabled)) {
             Aim::SetEnabled(enabled);
@@ -192,6 +200,11 @@ namespace Menu {
         if (Widgets::Toggle("Humanize", &humanize)) {
             Aim::SetHumanize(humanize);
         }
+        if (humanize) {
+            if (Widgets::SliderFloat("Humanize amount", &humanizeAmount, 0.0f, 1.0f, "%.2f")) {
+                Aim::SetHumanizeAmount(humanizeAmount);
+            }
+        }
 
         Widgets::EndCard();
     }
@@ -200,7 +213,7 @@ namespace Menu {
         int priority = Aim::GetPriority();
 
         Widgets::BeginCard("TARGETING", 1);
-        if (ImGui::Combo("Priority", &priority, kAimPriorityNames, IM_ARRAYSIZE(kAimPriorityNames))) {
+        if (Widgets::Combo("Priority", &priority, kAimPriorityNames, IM_ARRAYSIZE(kAimPriorityNames))) {
             Aim::SetPriority(priority);
         }
         Widgets::EndCard();
@@ -378,7 +391,7 @@ namespace Menu {
         if (Widgets::Toggle("Enabled", &layerEnabled)) {
             Chams::SetLayerEnabled(targetId, layerId, layerEnabled);
         }
-        if (ImGui::Combo("Material", &materialChoice, kMaterialNames, IM_ARRAYSIZE(kMaterialNames))) {
+        if (Widgets::Combo("Material", &materialChoice, kMaterialNames, IM_ARRAYSIZE(kMaterialNames))) {
             Chams::SetLayerMaterial(targetId, layerId, kMaterialIds[materialChoice]);
         }
         if (Widgets::Toggle("Occluded", &occluded)) {
@@ -604,7 +617,7 @@ namespace Menu {
         }
 
         const char* styles[] = { "Full", "Corner" };
-        if (ImGui::Combo("Style", &boxStyle, styles, IM_ARRAYSIZE(styles))) {
+        if (Widgets::Combo("Style", &boxStyle, styles, IM_ARRAYSIZE(styles))) {
             Esp::SetBoxStyle(boxStyle);
         }
 
@@ -804,10 +817,10 @@ namespace Menu {
         if (Widgets::Toggle("Enabled", &enabled)) {
             Esp::SetHealthEnabled(enabled);
         }
-        if (ImGui::Combo("Position", &position, kBarPositionNames, IM_ARRAYSIZE(kBarPositionNames))) {
+        if (Widgets::Combo("Position", &position, kBarPositionNames, IM_ARRAYSIZE(kBarPositionNames))) {
             Esp::SetHealthPosition(position);
         }
-        if (ImGui::Combo("Style", &style, kHealthStyleNames, IM_ARRAYSIZE(kHealthStyleNames))) {
+        if (Widgets::Combo("Style", &style, kHealthStyleNames, IM_ARRAYSIZE(kHealthStyleNames))) {
             Esp::SetHealthStyle(style);
         }
         if (style == 0) {
@@ -857,7 +870,7 @@ namespace Menu {
         if (Widgets::Toggle("Enabled", &enabled)) {
             Esp::SetAmmoEnabled(enabled);
         }
-        if (ImGui::Combo("Position", &position, kBarPositionNames, IM_ARRAYSIZE(kBarPositionNames))) {
+        if (Widgets::Combo("Position", &position, kBarPositionNames, IM_ARRAYSIZE(kBarPositionNames))) {
             Esp::SetAmmoPosition(position);
         }
         if (Widgets::ColorPicker("Color", color)) {
@@ -887,7 +900,7 @@ namespace Menu {
         if (Widgets::Toggle("Enabled", &enabled)) {
             Esp::SetNameEnabled(enabled);
         }
-        if (ImGui::Combo("Position", &position, kNamePositionNames, IM_ARRAYSIZE(kNamePositionNames))) {
+        if (Widgets::Combo("Position", &position, kNamePositionNames, IM_ARRAYSIZE(kNamePositionNames))) {
             Esp::SetNamePosition(position);
         }
         if (Widgets::ColorPicker("Visible color", color)) {
@@ -1188,7 +1201,7 @@ namespace Menu {
             World::SetWeatherEnabled(weather);
         }
         if (weather) {
-            if (ImGui::Combo("Type", &weatherType, kWeatherTypeNames, IM_ARRAYSIZE(kWeatherTypeNames))) {
+            if (Widgets::Combo("Type", &weatherType, kWeatherTypeNames, IM_ARRAYSIZE(kWeatherTypeNames))) {
                 World::SetWeatherType(weatherType);
             }
             if (Widgets::ColorPicker("Color", weatherColor)) {
@@ -1248,7 +1261,7 @@ namespace Menu {
             Skybox::SetEnabled(enabled);
         }
         if (!names.empty()) {
-            if (ImGui::Combo("Sky", &sel, names.data(), (int)names.size())) {
+            if (Widgets::Combo("Sky", &sel, names.data(), (int)names.size())) {
                 Skybox::SetSelectedIndex(sel);
             }
         }
@@ -1375,19 +1388,11 @@ namespace Menu {
 
     static void DrawMovementCard() {
         bool bhop = Movement::IsBhop();
-        bool autoStrafe = Movement::IsAutoStrafe();
-        bool airStrafe = Movement::IsAirStrafe();
 
-        Widgets::BeginCard("MOVEMENT", 3);
+        Widgets::BeginCard("MOVEMENT", 1);
 
         if (Widgets::Toggle("Bunny hop", &bhop)) {
             Movement::SetBhop(bhop);
-        }
-        if (Widgets::Toggle("Auto strafer", &autoStrafe)) {
-            Movement::SetAutoStrafe(autoStrafe);
-        }
-        if (Widgets::Toggle("Air strafer", &airStrafe)) {
-            Movement::SetAirStrafe(airStrafe);
         }
 
         Widgets::EndCard();
@@ -1405,7 +1410,7 @@ namespace Menu {
         if (Widgets::Toggle("Enabled", &enabled)) {
             Movement::SetQuickPeek(enabled);
         }
-        if (ImGui::Combo("Activation", &mode, kPeekModeNames, IM_ARRAYSIZE(kPeekModeNames))) {
+        if (Widgets::Combo("Activation", &mode, kPeekModeNames, IM_ARRAYSIZE(kPeekModeNames))) {
             Movement::SetQuickPeekMode(mode);
         }
         if (Widgets::Keybind("Peek key", &key)) {
@@ -1447,82 +1452,247 @@ namespace Menu {
         ImGui::EndChild();
     }
 
-    static void DrawMenuCard() {
-        float current[4] = { Style::Accent.x, Style::Accent.y, Style::Accent.z, 1.0f };
+    static void PushCompactFieldStyle() {
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 4.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.11f, 0.11f, 0.13f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0.14f, 0.14f, 0.16f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0.16f, 0.16f, 0.19f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.20f, 0.20f, 0.24f, 1.0f));
+    }
 
-        Widgets::BeginCard("MENU", 2);
-        Widgets::Keybind("Menu key", &g_menuKey);
-        if (Widgets::ColorPicker("Accent color", current)) {
-            Style::SetAccent(current[0], current[1], current[2]);
+    static void PopCompactFieldStyle() {
+        ImGui::PopStyleVar(3);
+        ImGui::PopStyleColor(4);
+    }
+
+    static void DrawMenuCard() {
+        int menuKey = GetMenuKey();
+        int unloadKey = GetUnloadKey();
+        float accent[4] = { Style::Accent.x, Style::Accent.y, Style::Accent.z, 1.0f };
+
+        Widgets::BeginCard("MENU", 3);
+        if (Widgets::Keybind("Menu key", &menuKey)) {
+            SetMenuKey(menuKey);
+        }
+        if (Widgets::Keybind("Unload key", &unloadKey)) {
+            SetUnloadKey(unloadKey);
+        }
+        if (Widgets::ColorPicker("Accent color", accent)) {
+            Style::SetAccent(accent[0], accent[1], accent[2]);
             Style::Apply();
         }
         Widgets::EndCard();
     }
 
-    static void DrawConfigTab() {
-        const float sideMargin = 20.0f;
-        const float totalW = ImGui::GetContentRegionAvail().x;
-        const float innerW = totalW - sideMargin * 2;
+    static bool g_deleteRequested = false;
 
-        DrawMenuCard();
+    static void DrawConfigCard() {
+        Widgets::BeginCard("CONFIG", 2);
 
-        ImGui::Dummy(ImVec2(0, 8));
+        ImGui::PushID("cfg_name");
+        ImVec2 namePos = ImGui::GetCursorScreenPos();
+        const float nameAvail = ImGui::GetContentRegionAvail().x;
+        const float rowH = Style::RowHeight;
+        const float inputW = 190.0f;
+        const float inputH = 22.0f;
 
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + sideMargin);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(14, 12));
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8);
-        ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.10f, 0.10f, 0.12f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0.12f, 0.12f, 0.145f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0.13f, 0.13f, 0.155f, 1.0f));
-        ImGui::SetNextItemWidth(innerW);
-        ImGui::InputTextWithHint("##cfg_name", "config name...", g_configNameBuf, sizeof(g_configNameBuf));
-        ImGui::PopStyleColor(3);
-        ImGui::PopStyleVar(2);
+        ImGui::InvisibleButton("##row", ImVec2(nameAvail, rowH));
 
-        ImGui::Dummy(ImVec2(0, 8));
+        const ImVec2 nameLabelSize = ImGui::CalcTextSize("Name");
+        ImGui::GetWindowDrawList()->AddText(
+            ImVec2(namePos.x + Style::RowInnerPad, namePos.y + rowH * 0.5f - nameLabelSize.y * 0.5f),
+            ImGui::GetColorU32(Style::Text), "Name");
 
-        const float btnW = (innerW - 8) * 0.5f;
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + sideMargin);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 12));
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8);
+        ImGui::SetCursorScreenPos(ImVec2(
+            namePos.x + nameAvail - Style::RowInnerPad - inputW,
+            namePos.y + rowH * 0.5f - inputH * 0.5f));
+        ImGui::SetNextItemWidth(inputW);
+        PushCompactFieldStyle();
+        ImGui::InputTextWithHint("##name", "config name", g_configNameBuf, sizeof(g_configNameBuf));
+        PopCompactFieldStyle();
 
+        ImGui::SetCursorScreenPos(ImVec2(namePos.x, namePos.y + rowH));
+        ImGui::PopID();
+
+        ImVec2 actionPos = ImGui::GetCursorScreenPos();
+        const float actionAvail = ImGui::GetContentRegionAvail().x;
+
+        char currentLabel[96];
+        snprintf(currentLabel, sizeof(currentLabel), "current: %s",
+            ConfigManager::GetCurrentName().c_str());
+        const ImVec2 currentSize = ImGui::CalcTextSize(currentLabel);
+        ImGui::GetWindowDrawList()->AddText(
+            ImVec2(actionPos.x + Style::RowInnerPad,
+                actionPos.y + rowH * 0.5f - currentSize.y * 0.5f),
+            ImGui::GetColorU32(Style::TextMuted), currentLabel);
+
+        const float btnH = 22.0f;
+        const float saveW = 78.0f;
+        const float deleteW = 66.0f;
+        const float btnY = actionPos.y + (rowH - btnH) * 0.5f;
         const ImVec4 accent = Style::Accent;
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(accent.x, accent.y, accent.z, 0.75f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(accent.x, accent.y, accent.z, 0.95f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(accent.x * 0.85f, accent.y * 0.85f, accent.z * 0.85f, 1.0f));
-        if (ImGui::Button("Save", ImVec2(btnW, 0))) {
-            if (g_configNameBuf[0]) ConfigManager::Save(g_configNameBuf);
-        }
-        ImGui::PopStyleColor(3);
 
-        ImGui::SameLine(0, 8);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 3));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
+
+        ImGui::SetCursorScreenPos(ImVec2(
+            actionPos.x + actionAvail - Style::RowInnerPad - saveW - 6.0f - deleteW,
+            btnY));
 
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.13f, 0.13f, 0.15f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.22f, 0.10f, 0.10f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.35f, 0.13f, 0.13f, 1.0f));
-        if (ImGui::Button("Delete", ImVec2(btnW, 0))) {
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.21f, 0.11f, 0.11f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.31f, 0.13f, 0.14f, 1.0f));
+        if (ImGui::Button("Delete", ImVec2(deleteW, btnH))) {
             if (g_configNameBuf[0] && ConfigManager::Exists(g_configNameBuf)) {
                 g_pendingDelete = g_configNameBuf;
-                ImGui::OpenPopup("Delete Config");
+                g_deleteRequested = true;
             }
         }
         ImGui::PopStyleColor(3);
 
+        ImGui::SameLine(0, 6.0f);
+
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(accent.x, accent.y, accent.z, 0.72f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(accent.x, accent.y, accent.z, 0.92f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive,
+            ImVec4(accent.x * 0.85f, accent.y * 0.85f, accent.z * 0.85f, 1.0f));
+        if (ImGui::Button("Save", ImVec2(saveW, btnH))) {
+            if (g_configNameBuf[0]) ConfigManager::Save(g_configNameBuf);
+        }
+        ImGui::PopStyleColor(3);
+
         ImGui::PopStyleVar(2);
 
-        ImGui::Dummy(ImVec2(0, 8));
+        ImGui::SetCursorScreenPos(ImVec2(actionPos.x, actionPos.y + rowH));
+        Widgets::EndCard();
+    }
 
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + sideMargin);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 12));
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8);
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.30f, 0.09f, 0.10f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.45f, 0.12f, 0.13f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.55f, 0.15f, 0.16f, 1.0f));
-        if (ImGui::Button("Panic##cfg_panic", ImVec2(innerW, 0))) {
+    static void DrawPanicCard() {
+        Widgets::BeginCard("EMERGENCY", 1);
+
+        ImVec2 pos = ImGui::GetCursorScreenPos();
+        const float avail = ImGui::GetContentRegionAvail().x;
+        const float rowH = Style::RowHeight;
+
+        const ImVec2 labelSize = ImGui::CalcTextSize("Disable all features");
+        ImGui::GetWindowDrawList()->AddText(
+            ImVec2(pos.x + Style::RowInnerPad, pos.y + rowH * 0.5f - labelSize.y * 0.5f),
+            ImGui::GetColorU32(Style::Text), "Disable all features");
+
+        const float btnW = 66.0f;
+        const float btnH = 22.0f;
+        ImGui::SetCursorScreenPos(ImVec2(
+            pos.x + avail - Style::RowInnerPad - btnW,
+            pos.y + (rowH - btnH) * 0.5f));
+
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 3));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.26f, 0.09f, 0.10f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.38f, 0.11f, 0.12f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.46f, 0.13f, 0.14f, 1.0f));
+        if (ImGui::Button("Panic", ImVec2(btnW, btnH))) {
             ConfigManager::DisableAll();
         }
         ImGui::PopStyleColor(3);
         ImGui::PopStyleVar(2);
+
+        ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + rowH));
+        Widgets::EndCard();
+    }
+
+    static void DrawSavedConfigsCard() {
+        const auto configs = ConfigManager::List();
+        const std::string current = ConfigManager::GetCurrentName();
+        const int rows = configs.empty() ? 1 : (int)configs.size();
+        const ImVec4 accent = Style::Accent;
+
+        Widgets::BeginCard("SAVED CONFIGS", rows);
+
+        if (configs.empty()) {
+            ImVec2 pos = ImGui::GetCursorScreenPos();
+            ImGui::Dummy(ImVec2(0, Style::RowHeight));
+            const ImVec2 textSize = ImGui::CalcTextSize("no configs saved yet");
+            ImGui::GetWindowDrawList()->AddText(
+                ImVec2(pos.x + Style::RowInnerPad,
+                    pos.y + Style::RowHeight * 0.5f - textSize.y * 0.5f),
+                ImGui::GetColorU32(Style::TextDim), "no configs saved yet");
+        }
+        else {
+            for (const auto& name : configs) {
+                ImGui::PushID(name.c_str());
+
+                ImVec2 pos = ImGui::GetCursorScreenPos();
+                const float avail = ImGui::GetContentRegionAvail().x;
+                const float rowH = Style::RowHeight;
+
+                ImGui::InvisibleButton("##row", ImVec2(avail, rowH));
+                const bool clicked = ImGui::IsItemClicked();
+                const bool hovered = ImGui::IsItemHovered();
+                const bool isCurrent = (name == current);
+
+                ImDrawList* d = ImGui::GetWindowDrawList();
+                if (isCurrent) {
+                    d->AddRectFilled(pos, ImVec2(pos.x + avail, pos.y + rowH),
+                        ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, 0.10f)), 4.0f);
+                    d->AddRectFilled(
+                        ImVec2(pos.x, pos.y + 8.0f),
+                        ImVec2(pos.x + 2.0f, pos.y + rowH - 8.0f),
+                        ImGui::GetColorU32(accent), 1.0f);
+                }
+                else if (hovered) {
+                    d->AddRectFilled(pos, ImVec2(pos.x + avail, pos.y + rowH),
+                        ImGui::GetColorU32(ImVec4(1, 1, 1, 0.04f)), 4.0f);
+                }
+
+                const ImVec2 textSize = ImGui::CalcTextSize(name.c_str());
+                d->AddText(
+                    ImVec2(pos.x + 14.0f, pos.y + rowH * 0.5f - textSize.y * 0.5f),
+                    ImGui::GetColorU32(isCurrent ? Style::Text : Style::TextMuted),
+                    name.c_str());
+
+                if (clicked) {
+                    ConfigManager::Load(name);
+                    strncpy_s(g_configNameBuf, name.c_str(), sizeof(g_configNameBuf) - 1);
+                }
+
+                ImGui::PopID();
+            }
+        }
+
+        Widgets::EndCard();
+    }
+
+    static void DrawConfigTab() {
+        const float totalW = ImGui::GetContentRegionAvail().x;
+        const float gap = 10.0f;
+        const float colW = (totalW - gap) * 0.5f;
+
+        ImGui::BeginChild("##config_col_left", ImVec2(colW, 0), false,
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
+
+        DrawMenuCard();
+        DrawConfigCard();
+        DrawPanicCard();
+
+        ImGui::EndChild();
+
+        ImGui::SameLine(0, gap);
+
+        ImGui::BeginChild("##config_col_right", ImVec2(colW, 0), false,
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
+
+        DrawSavedConfigsCard();
+
+        ImGui::EndChild();
+
+        if (g_deleteRequested) {
+            g_deleteRequested = false;
+            ImGui::OpenPopup("Delete Config");
+        }
 
         if (ImGui::BeginPopupModal("Delete Config", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
             ImGui::Text("Delete \"%s\"?", g_pendingDelete.c_str());
@@ -1540,69 +1710,67 @@ namespace Menu {
             }
             ImGui::EndPopup();
         }
+    }
 
-        ImGui::Dummy(ImVec2(0, 18));
-        Widgets::SectionHeader("Saved");
+    static const char* kTabTitles[] = {
+        "Legit", "Visuals", "World", "Misc", "Fun", "Config"
+    };
+    static const char* kTabSubtitles[] = {
+        "aim assist", "visual effects", "world effects", "movement & utility",
+        "cards & roulette", "settings"
+    };
 
-        const auto configs = ConfigManager::List();
-        const std::string current = ConfigManager::GetCurrentName();
+    static ImGuiWindow* g_rootWindow = nullptr;
 
-        if (configs.empty()) {
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + sideMargin);
-            Widgets::TextMuted("no configs saved yet");
+    static void DrawWindowShadow(ImVec2 pos, ImVec2 size) {
+        ImDrawList* d = ImGui::GetBackgroundDrawList();
+        for (int i = 10; i >= 1; i--) {
+            const float pad = (float)i;
+            const float alpha = 0.045f * (1.0f - (float)i / 11.0f);
+            d->AddRectFilled(
+                ImVec2(pos.x - pad, pos.y - pad + 2.0f),
+                ImVec2(pos.x + size.x + pad, pos.y + size.y + pad + 2.0f),
+                ImGui::GetColorU32(ImVec4(0.0f, 0.0f, 0.0f, alpha)),
+                Style::Rounding + pad);
         }
-        else {
-            for (const auto& name : configs) {
-                ImGui::PushID(name.c_str());
+    }
 
-                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + sideMargin);
+    static void DrawContentHeader(const char* title, const char* subtitle) {
+        ImGui::PushID("##content_header");
 
-                const ImVec2 startPos = ImGui::GetCursorScreenPos();
-                ImGui::InvisibleButton("##row", ImVec2(innerW, 40.0f));
-                const bool clicked = ImGui::IsItemClicked();
-                const bool hovered = ImGui::IsItemHovered();
-                const bool isCurrent = (name == current);
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        const float avail = ImGui::GetContentRegionAvail().x;
+        const float headerH = 36.0f;
 
-                ImDrawList* d = ImGui::GetWindowDrawList();
-                const ImVec2 bgMin = startPos;
-                const ImVec2 bgMax(startPos.x + innerW, startPos.y + 40.0f);
-
-                ImU32 bg;
-                if (isCurrent) {
-                    bg = ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, 0.14f));
-                }
-                else if (hovered) {
-                    bg = ImGui::GetColorU32(ImVec4(1, 1, 1, 0.05f));
-                }
-                else {
-                    bg = ImGui::GetColorU32(ImVec4(1, 1, 1, 0.028f));
-                }
-                d->AddRectFilled(bgMin, bgMax, bg, 8.0f);
-
-                if (isCurrent) {
-                    d->AddRectFilled(
-                        ImVec2(bgMin.x, bgMin.y + 10),
-                        ImVec2(bgMin.x + 3, bgMax.y - 10),
-                        ImGui::GetColorU32(accent), 1.5f);
-                }
-
-                const ImVec2 ts = ImGui::CalcTextSize(name.c_str());
-                const ImU32 textCol = isCurrent
-                    ? ImGui::GetColorU32(Style::Text)
-                    : ImGui::GetColorU32(ImVec4(Style::Text.x, Style::Text.y, Style::Text.z, 0.85f));
-                d->AddText(
-                    ImVec2(bgMin.x + 18, bgMin.y + 20.0f - ts.y * 0.5f),
-                    textCol, name.c_str());
-
-                if (clicked) {
-                    ConfigManager::Load(name);
-                    strncpy_s(g_configNameBuf, name.c_str(), sizeof(g_configNameBuf) - 1);
-                }
-
-                ImGui::Dummy(ImVec2(0, 6));
-                ImGui::PopID();
-            }
+        ImGui::InvisibleButton("##drag", ImVec2(avail, headerH));
+        if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left) && g_rootWindow) {
+            const ImVec2 delta = ImGui::GetIO().MouseDelta;
+            ImGui::SetWindowPos(g_rootWindow,
+                ImVec2(g_rootWindow->Pos.x + delta.x, g_rootWindow->Pos.y + delta.y));
         }
+
+        ImDrawList* d = ImGui::GetWindowDrawList();
+
+        ImGui::PushFont(Style::Title());
+        const ImVec2 titleSize = ImGui::CalcTextSize(title);
+        d->AddText(ImVec2(pos.x + 2.0f, pos.y + headerH * 0.5f - titleSize.y * 0.5f),
+            ImGui::GetColorU32(Style::Text), title);
+        ImGui::PopFont();
+
+        if (Style::Regular()) {
+            const ImVec2 subSize = ImGui::CalcTextSize(subtitle);
+            d->AddText(Style::Regular(), 12.0f,
+                ImVec2(pos.x + titleSize.x + 14.0f,
+                    pos.y + headerH * 0.5f - subSize.y * 0.5f + 1.0f),
+                ImGui::GetColorU32(Style::TextDim), subtitle);
+        }
+
+        d->AddLine(ImVec2(pos.x, pos.y + headerH),
+            ImVec2(pos.x + avail, pos.y + headerH),
+            ImGui::GetColorU32(Style::Border), 1.0f);
+
+        ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + headerH + 6.0f));
+        ImGui::PopID();
     }
 
     void Draw(float alpha) {
@@ -1626,24 +1794,107 @@ namespace Menu {
             ImGuiWindowFlags_NoSavedSettings;
 
         ImGui::Begin("##lavender_root", nullptr, flags);
+        g_rootWindow = ImGui::GetCurrentWindow();
+
+        const ImVec2 winPos = ImGui::GetWindowPos();
+        const ImVec2 winSize = ImGui::GetWindowSize();
+        DrawWindowShadow(winPos, winSize);
+
+        ImDrawList* rootDraw = ImGui::GetWindowDrawList();
+        rootDraw->AddRect(
+            ImVec2(winPos.x + 0.5f, winPos.y + 0.5f),
+            ImVec2(winPos.x + winSize.x - 0.5f, winPos.y + winSize.y - 0.5f),
+            ImGui::GetColorU32(ImVec4(Style::Border.x, Style::Border.y, Style::Border.z, 0.9f)),
+            Style::Rounding, 0, 1.0f);
+
+        const ImVec4 accent = Style::Accent;
+        rootDraw->AddRectFilledMultiColor(
+            ImVec2(winPos.x + Style::Rounding, winPos.y + 1.0f),
+            ImVec2(winPos.x + winSize.x - Style::Rounding, winPos.y + 2.0f),
+            ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, 0.45f)),
+            ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, 0.04f)),
+            ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, 0.04f)),
+            ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, 0.45f)));
 
         ImGui::BeginChild("##sidebar", ImVec2(Style::SidebarWidth, 0), false);
         {
-            ImGui::Dummy(ImVec2(0, 6));
-            ImGui::PushFont(Style::Medium());
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 14);
-            ImGui::PushStyleColor(ImGuiCol_Text, Style::Accent);
-            ImGui::TextUnformatted("LAVENDER");
-            ImGui::PopStyleColor();
-            ImGui::PopFont();
-            ImGui::Dummy(ImVec2(0, 16));
+            const float sidePad = 14.0f;
+            ImDrawList* sd = ImGui::GetWindowDrawList();
+            const float sideW = ImGui::GetContentRegionAvail().x;
 
-            const char* titles[] = { "Legit", "Visuals", "World", "Misc", "Fun", "Config" };
-            const char* subtitles[] = { "aim assist", "visual effects", "world effects", "movement & utility", "cards & roulette", "settings" };
+            ImGui::Dummy(ImVec2(0, 2));
+
+            const ImVec2 logoStart = ImGui::GetCursorScreenPos();
+            ImGui::Dummy(ImVec2(0, 58));
+
+            const float logoX = logoStart.x + sidePad + 6.0f;
+            const float logoY = logoStart.y + 22.0f;
+
+            sd->AddQuadFilled(
+                ImVec2(logoX, logoY - 6.0f),
+                ImVec2(logoX + 6.0f, logoY),
+                ImVec2(logoX, logoY + 6.0f),
+                ImVec2(logoX - 6.0f, logoY),
+                ImGui::GetColorU32(accent));
+
+            ImGui::PushFont(Style::Title());
+            const ImVec2 brandSize = ImGui::CalcTextSize("LAVENDER");
+            sd->AddText(Style::Title(), 18.0f,
+                ImVec2(logoX + 15.0f, logoY - brandSize.y * 0.5f),
+                ImGui::GetColorU32(Style::Text), "LAVENDER");
+            ImGui::PopFont();
+
+            if (Style::Regular()) {
+                sd->AddText(Style::Regular(), 11.0f,
+                    ImVec2(logoStart.x + sidePad, logoY + 16.0f),
+                    ImGui::GetColorU32(Style::TextDim), "legit cheat");
+            }
+
+            ImVec2 divPos = ImGui::GetCursorScreenPos();
+            sd->AddLine(
+                ImVec2(divPos.x + sidePad, divPos.y),
+                ImVec2(divPos.x + sideW - sidePad, divPos.y),
+                ImGui::GetColorU32(Style::Border), 1.0f);
+
+            ImGui::Dummy(ImVec2(0, 12));
 
             for (int i = 0; i < 6; i++) {
-                Widgets::SidebarItem(titles[i], subtitles[i], &g_activeTab, i);
+                Widgets::SidebarItem(kTabTitles[i], kTabSubtitles[i], &g_activeTab, i);
             }
+
+            const float footerH = 64.0f;
+            const float footerY = ImGui::GetWindowHeight() - footerH;
+            const float footerGap = footerY - ImGui::GetCursorPosY();
+            if (footerGap > 0.0f) {
+                ImGui::Dummy(ImVec2(0, footerGap));
+            }
+
+            const ImVec2 footerPos = ImGui::GetCursorScreenPos();
+            sd->AddLine(
+                ImVec2(footerPos.x + sidePad, footerPos.y),
+                ImVec2(footerPos.x + sideW - sidePad, footerPos.y),
+                ImGui::GetColorU32(Style::Border), 1.0f);
+
+            if (Style::Regular()) {
+                char cfgLabel[96];
+                snprintf(cfgLabel, sizeof(cfgLabel), "config  %s",
+                    ConfigManager::GetCurrentName().c_str());
+
+                char keyName[32];
+                Widgets::KeyName(GetUnloadKey(), keyName, sizeof(keyName));
+
+                char keyLabel[48];
+                snprintf(keyLabel, sizeof(keyLabel), "unload  %s", keyName);
+
+                sd->AddText(Style::Regular(), 12.0f,
+                    ImVec2(footerPos.x + sidePad + 4.0f, footerPos.y + 14.0f),
+                    ImGui::GetColorU32(Style::TextMuted), cfgLabel);
+                sd->AddText(Style::Regular(), 12.0f,
+                    ImVec2(footerPos.x + sidePad + 4.0f, footerPos.y + 34.0f),
+                    ImGui::GetColorU32(Style::TextDim), keyLabel);
+            }
+
+            ImGui::Dummy(ImVec2(0, footerH - 6.0f));
         }
         ImGui::EndChild();
 
@@ -1654,7 +1905,8 @@ namespace Menu {
             ImGuiWindowFlags_NoScrollWithMouse);
         {
             Widgets::SmoothScroll();
-            ImGui::Dummy(ImVec2(0, 6));
+            ImGui::Dummy(ImVec2(0, 4));
+            DrawContentHeader(kTabTitles[g_activeTab], kTabSubtitles[g_activeTab]);
             switch (g_activeTab) {
             case 0: DrawLegitTab();   break;
             case 1: DrawVisualsTab(); break;

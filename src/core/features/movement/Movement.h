@@ -11,12 +11,6 @@ namespace Movement {
     bool IsBhop();
     void SetBhop(bool enabled);
 
-    bool IsAutoStrafe();
-    void SetAutoStrafe(bool enabled);
-
-    bool IsAirStrafe();
-    void SetAirStrafe(bool enabled);
-
     enum class PeekMode : int {
         Toggle = 0,
         Hold = 1,

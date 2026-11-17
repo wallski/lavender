@@ -57,8 +57,8 @@ namespace Widgets {
         DrawRowHover(pos, avail, rowH, g_hoverAnim[hid]);
         DrawRowLabel(pos, rowH, label);
 
-        const float trackW = 30.0f;
-        const float trackH = 16.0f;
+        const float trackW = 32.0f;
+        const float trackH = 17.0f;
         ImVec2 trackPos(pos.x + avail - trackW - Style::RowInnerPad,
             pos.y + rowH * 0.5f - trackH * 0.5f);
 
@@ -82,8 +82,8 @@ namespace Widgets {
             ImVec2(trackPos.x + trackW, trackPos.y + trackH),
             ImGui::GetColorU32(trackCol), trackH * 0.5f);
 
-        float knobR = 5.5f;
-        float knobPad = 2.5f;
+        float knobR = 5.75f;
+        float knobPad = 2.75f;
         float knobX = trackPos.x + knobR + knobPad
             + (trackW - (knobR + knobPad) * 2.0f) * anim;
         float knobY = trackPos.y + trackH * 0.5f;
@@ -128,6 +128,10 @@ namespace Widgets {
             break;
         }
         }
+    }
+
+    void KeyName(int vk, char* out, size_t outSize) {
+        GetKeyName(vk, out, outSize);
     }
 
     static bool AnyKeyHeld() {
@@ -213,6 +217,68 @@ namespace Widgets {
         return changed;
     }
 
+    bool Combo(const char* label, int* current, const char* const* items, int count) {
+        ImGui::PushID(label);
+        ImVec2 pos = ImGui::GetCursorScreenPos();
+        float avail = ImGui::GetContentRegionAvail().x;
+        float rowH = Style::RowHeight;
+
+        ImGui::InvisibleButton("##row", ImVec2(avail, rowH));
+        bool clicked = ImGui::IsItemClicked();
+        bool hovered = ImGui::IsItemHovered();
+
+        ImGuiID hid = ImGui::GetID("##h");
+        TickHover(hid, hovered);
+        DrawRowHover(pos, avail, rowH, g_hoverAnim[hid]);
+        DrawRowLabel(pos, rowH, label);
+
+        if (*current < 0) *current = 0;
+        if (*current >= count) *current = (count > 0) ? count - 1 : 0;
+
+        const char* value = (count > 0) ? items[*current] : "";
+        ImVec2 ts = ImGui::CalcTextSize(value);
+        float boxW = ts.x + 36.0f;
+        if (boxW < 92.0f) boxW = 92.0f;
+        float boxH = 22.0f;
+        ImVec2 boxPos(pos.x + avail - boxW - Style::RowInnerPad,
+            pos.y + rowH * 0.5f - boxH * 0.5f);
+        ImVec2 boxEnd(boxPos.x + boxW, boxPos.y + boxH);
+
+        ImDrawList* d = ImGui::GetWindowDrawList();
+        d->AddRectFilled(boxPos, boxEnd,
+            ImGui::GetColorU32(ImVec4(0.130f, 0.130f, 0.155f, 1.0f)), 4.0f);
+        d->AddText(ImVec2(boxPos.x + 10.0f, boxPos.y + (boxH - ts.y) * 0.5f),
+            ImGui::GetColorU32(Style::Text), value);
+
+        const float cx = boxEnd.x - 12.0f;
+        const float cy = boxPos.y + boxH * 0.5f;
+        d->AddTriangleFilled(
+            ImVec2(cx - 3.0f, cy - 1.5f),
+            ImVec2(cx + 3.0f, cy - 1.5f),
+            ImVec2(cx, cy + 2.5f),
+            ImGui::GetColorU32(Style::TextMuted));
+
+        bool changed = false;
+        if (clicked) ImGui::OpenPopup("##combo_popup");
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(5.0f, 5.0f));
+        if (ImGui::BeginPopup("##combo_popup")) {
+            for (int i = 0; i < count; i++) {
+                const bool selected = (i == *current);
+                if (selected) ImGui::PushStyleColor(ImGuiCol_Text, Style::Accent);
+                if (ImGui::Selectable(items[i], selected)) {
+                    *current = i;
+                    changed = true;
+                }
+                if (selected) ImGui::PopStyleColor();
+            }
+            ImGui::EndPopup();
+        }
+        ImGui::PopStyleVar();
+
+        ImGui::PopID();
+        return changed;
+    }
+
     bool ColorPicker(const char* label, float col[4]) {
         ImGui::PushID(label);
         ImVec2 pos = ImGui::GetCursorScreenPos();
@@ -268,7 +334,7 @@ namespace Widgets {
         DrawRowHover(pos, avail, rowH, g_hoverAnim[hid]);
         DrawRowLabel(pos, rowH, label);
 
-        const float trackW = 130.0f;
+        const float trackW = 150.0f;
         const float trackH = 4.0f;
         ImVec2 trackPos(pos.x + avail - trackW - Style::RowInnerPad,
             pos.y + rowH * 0.5f - trackH * 0.5f);
@@ -439,13 +505,14 @@ namespace Widgets {
         ImVec2 pos = ImGui::GetCursorScreenPos();
         float avail = ImGui::GetContentRegionAvail().x;
 
-        const float headerH = 26.0f;
-        const float padY = 4.0f;
+        const float headerH = 28.0f;
+        const float padY = 5.0f;
         float cardH = headerH + padY * 2 + rows * Style::RowHeight;
+        ImVec2 cardEnd(pos.x + avail, pos.y + cardH);
 
-        d->AddRectFilled(pos, ImVec2(pos.x + avail, pos.y + cardH),
-            ImGui::GetColorU32(ImVec4(1, 1, 1, 0.025f)), Style::RoundingSm);
-        d->AddRect(pos, ImVec2(pos.x + avail, pos.y + cardH),
+        d->AddRectFilled(pos, cardEnd,
+            ImGui::GetColorU32(ImVec4(1, 1, 1, 0.028f)), Style::RoundingSm);
+        d->AddRect(pos, cardEnd,
             ImGui::GetColorU32(ImVec4(Style::Border.x, Style::Border.y, Style::Border.z, 0.55f)),
             Style::RoundingSm);
 
@@ -454,6 +521,12 @@ namespace Widgets {
         ImVec2 titlePos(pos.x + Style::RowInnerPad, pos.y + headerH * 0.5f - ts.y * 0.5f);
         d->AddText(titlePos, ImGui::GetColorU32(Style::TextMuted), title);
         ImGui::PopFont();
+
+        d->AddLine(
+            ImVec2(pos.x + Style::RowInnerPad, pos.y + headerH),
+            ImVec2(cardEnd.x - Style::RowInnerPad, pos.y + headerH),
+            ImGui::GetColorU32(ImVec4(Style::Border.x, Style::Border.y, Style::Border.z, 0.38f)),
+            1.0f);
 
         s_cardStack.push_back({ pos, avail, cardH });
 
@@ -467,7 +540,7 @@ namespace Widgets {
         ImGui::PopStyleVar();
         ImGui::PopID();
 
-        ImGui::Dummy(ImVec2(0, 10.0f));
+        ImGui::Dummy(ImVec2(0, 12.0f));
     }
 
     struct SmoothScrollState {

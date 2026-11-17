@@ -12,14 +12,14 @@ namespace Style {
     extern ImVec4 Accent;
     extern ImVec4 AccentDim;
 
-    inline constexpr float WindowWidth = 800.0f;
-    inline constexpr float WindowHeight = 520.0f;
-    inline constexpr float SidebarWidth = 200.0f;
+    inline constexpr float WindowWidth = 980.0f;
+    inline constexpr float WindowHeight = 620.0f;
+    inline constexpr float SidebarWidth = 208.0f;
     inline constexpr float Padding = 12.0f;
     inline constexpr float RowInnerPad = 8.0f;
     inline constexpr float Rounding = 8.0f;
-    inline constexpr float RoundingSm = 5.0f;
-    inline constexpr float RowHeight = 28.0f;
+    inline constexpr float RoundingSm = 6.0f;
+    inline constexpr float RowHeight = 30.0f;
     inline constexpr float FadeDuration = 0.15f;
 
     void Apply();
@@ -27,4 +27,5 @@ namespace Style {
     void SetAccent(float r, float g, float b);
     ImFont* Regular();
     ImFont* Medium();
+    ImFont* Title();
 }

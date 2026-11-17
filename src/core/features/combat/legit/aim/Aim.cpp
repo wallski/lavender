@@ -18,6 +18,7 @@ namespace Aim {
     static volatile LONG g_multiPoint = 1;
     static float g_multiPointScale = 35.0f;
     static volatile LONG g_humanize = 1;
+    static float g_humanizeAmount = 0.10f;
     static volatile LONG g_priority = Priority_Crosshair;
 
     // Time of the previous Tick() so smoothing can be frame-rate independent.
@@ -300,8 +301,8 @@ namespace Aim {
             // Humanize: a touch of wobble only while actually moving, so the
             // crosshair doesn't visibly shake once it has settled.
             if (g_humanize != 0 && (std::fabs(delta.x) > 0.01f || std::fabs(delta.y) > 0.01f)) {
-                finalAngles.x += (Rand01() - 0.5f) * 0.10f;
-                finalAngles.y += (Rand01() - 0.5f) * 0.10f;
+                finalAngles.x += (Rand01() - 0.5f) * g_humanizeAmount;
+                finalAngles.y += (Rand01() - 0.5f) * g_humanizeAmount;
             }
 
             CombatShared::NormalizeAngles(finalAngles);
@@ -352,6 +353,13 @@ namespace Aim {
 
     bool IsHumanize() { return g_humanize != 0; }
     void SetHumanize(bool enabled) { InterlockedExchange(&g_humanize, enabled ? 1 : 0); }
+
+    float GetHumanizeAmount() { return g_humanizeAmount; }
+    void  SetHumanizeAmount(float amount) {
+        if (amount < 0.0f) amount = 0.0f;
+        if (amount > 1.0f) amount = 1.0f;
+        g_humanizeAmount = amount;
+    }
 
     int GetPriority() { return g_priority; }
     void SetPriority(int priority) {

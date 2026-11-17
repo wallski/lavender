@@ -6,7 +6,7 @@ A Counter-Strike 2 internal cheat focused on legit play. It is a Windows x64 DLL
 
 ### Legit
 
-- Aimbot: aim key, FOV, smoothing, humanize, team check, target priority (crosshair, lowest HP, distance), selectable hitboxes, and multipoint with adjustable scale.
+- Aimbot: aim key, FOV, smoothing, humanize with an adjustable amount, team check, target priority (crosshair, lowest HP, distance), selectable hitboxes, and multipoint with adjustable scale.
 - Triggerbot: trigger key, on-target delay, selectable hitboxes, team check.
 
 ### Visuals
@@ -33,7 +33,7 @@ A Counter-Strike 2 internal cheat focused on legit play. It is a Windows x64 DLL
 
 ### Misc
 
-- Movement: auto strafer, air strafer and bunny hop. Bunny hop is experimental and currently unreliable.
+- Movement: bunny hop.
 - Quick peek: saves your position, moves you back to it, draws a ring at the saved spot, and releases movement once you are back. Toggle or hold, configurable key and ring color.
 - Third person: toggle key and camera distance.
 - Radar: reveals enemies on the radar.
@@ -47,7 +47,7 @@ A Counter-Strike 2 internal cheat focused on legit play. It is a Windows x64 DLL
 
 ### Config
 
-- Menu key (default DELETE), accent color, config save, load and delete, saved as plain text files.
+- Menu key (default DELETE), unload key (default END), accent color, config save, load and delete, saved as plain text files.
 
 ## Requirements
 
