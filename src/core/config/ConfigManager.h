@@ -13,6 +13,9 @@ namespace ConfigManager {
 
     void DisableAll();
 
+    void RequestReapply();
+    void ProcessReapply();
+
     std::vector<std::string> List();
 
     const std::string& GetCurrentName();

@@ -54,7 +54,7 @@ namespace Grenade {
         constexpr float kFireCellRadius = 24.0f;
         constexpr ULONGLONG kSmokeLifetimeMs = 18000;
         constexpr ULONGLONG kInfernoScanWindowMs = 2500;
-        constexpr int kMaxAuras = 8;
+        constexpr int kMaxAuras = 24;
         constexpr int kMaxFirePoints = 64;
 
         constexpr ULONGLONG kSimIntervalMs = 33;
@@ -78,6 +78,8 @@ namespace Grenade {
             float     radius = 0.0f;
             ULONGLONG landMs = 0;
             ULONGLONG expiresMs = 0;
+            uintptr_t source = 0;
+            ULONGLONG lastSeen = 0;
             uintptr_t inferno = 0;
             ULONGLONG lastScan = 0;
             ULONGLONG lastRead = 0;
@@ -112,6 +114,7 @@ namespace Grenade {
         static ULONGLONG g_pendingMs = 0;
         static Vec3      g_pendingEndPos{};
         static ULONGLONG g_lastProjectileScan = 0;
+        static ULONGLONG g_lastWorldScan = 0;
 
         static Aura g_auras[kMaxAuras];
 
@@ -541,6 +544,58 @@ namespace Grenade {
             g_lastPreviewMs = GetTickCount64();
         }
 
+        static Aura* AllocAuraSlot() {
+            for (int i = 0; i < kMaxAuras; ++i) {
+                if (!g_auras[i].active) return &g_auras[i];
+            }
+
+            int slot = -1;
+            ULONGLONG oldest = ~0ull;
+            for (int i = 0; i < kMaxAuras; ++i) {
+                if (g_auras[i].landMs < oldest) { oldest = g_auras[i].landMs; slot = i; }
+            }
+            return slot >= 0 ? &g_auras[slot] : nullptr;
+        }
+
+        static Aura* FindLinkedAura(uintptr_t source) {
+            for (Aura& aura : g_auras) {
+                if (aura.active && aura.source == source) return &aura;
+            }
+            return nullptr;
+        }
+
+        static void UpsertLinkedAura(uintptr_t source, bool smoke, const Vec3& pos,
+            uintptr_t inferno, ULONGLONG now) {
+            Aura* aura = FindLinkedAura(source);
+
+            if (!aura) {
+                for (Aura& existing : g_auras) {
+                    if (!existing.active || existing.source != 0) continue;
+                    if (existing.smoke != smoke) continue;
+                    if ((existing.pos - pos).Length() >= 150.0f) continue;
+
+                    aura = &existing;
+                    break;
+                }
+            }
+
+            if (!aura) {
+                aura = AllocAuraSlot();
+                if (!aura) return;
+
+                *aura = Aura{};
+                aura->active = true;
+                aura->smoke = smoke;
+                aura->radius = smoke ? kSmokeRadius : kFireRadius;
+                aura->landMs = now;
+            }
+
+            aura->source = source;
+            aura->lastSeen = now;
+            aura->pos = pos;
+            if (inferno) aura->inferno = inferno;
+        }
+
         static void DeployAuraAt(const Vec3& pos, uint32_t defIndex, ULONGLONG landMs) {
             if (!IsSmoke(defIndex) && !IsFire(defIndex)) return;
 
@@ -585,6 +640,39 @@ namespace Grenade {
             if (sceneNode < 0x10000) return 0;
             out = SafeReadVec3(sceneNode + OffsetConfig::fields.m_vecAbsOrigin);
             return sceneNode;
+        }
+
+        static void ScanWorldSmokes(ULONGLONG now) {
+            const uint32_t smokeBeginOff = SCHEMA("C_SmokeGrenadeProjectile", "m_nSmokeEffectTickBegin"_hash);
+            const uint32_t fireCountOff = SCHEMA("C_Inferno", "m_fireCount"_hash);
+            constexpr int kMaxScan = 2048;
+
+            for (int i = 1; i < kMaxScan; ++i) {
+                const uintptr_t entity = CombatShared::GetEntityByIndex(i);
+                if (!entity) continue;
+
+                const char* name = CombatShared::GetSchemaName(entity);
+                if (!name) continue;
+
+                if (std::strcmp(name, "C_SmokeGrenadeProjectile") == 0) {
+                    if (!smokeBeginOff || SafeReadU32(entity + smokeBeginOff) == 0) continue;
+
+                    Vec3 pos{};
+                    if (!GetAbsOriginPtr(entity, pos)) continue;
+
+                    UpsertLinkedAura(entity, true, pos, 0, now);
+                }
+                else if (std::strcmp(name, "C_Inferno") == 0) {
+                    const int fireCount = fireCountOff
+                        ? (int)SafeReadU32(entity + fireCountOff) : 0;
+                    if (fireCount <= 0 || fireCount > kMaxFirePoints) continue;
+
+                    Vec3 pos{};
+                    if (!GetAbsOriginPtr(entity, pos)) continue;
+
+                    UpsertLinkedAura(entity, false, pos, entity, now);
+                }
+            }
         }
 
 
@@ -802,7 +890,13 @@ namespace Grenade {
             for (Aura& aura : g_auras) {
                 if (!aura.active) continue;
 
-                if (now >= aura.expiresMs) {
+                if (aura.source) {
+                    if (now - aura.lastSeen > 900) {
+                        aura.active = false;
+                        continue;
+                    }
+                }
+                else if (now >= aura.expiresMs) {
                     aura.active = false;
                     continue;
                 }
@@ -1046,6 +1140,7 @@ namespace Grenade {
         g_pendingDefIndex = 0;
         g_pendingMs = 0;
         g_lastProjectileScan = 0;
+        g_lastWorldScan = 0;
         for (Flight& flight : g_flights) flight = Flight{};
         for (Aura& aura : g_auras) aura = Aura{};
     }
@@ -1114,6 +1209,11 @@ namespace Grenade {
                 DeployAuraAt(g_pendingEndPos, g_pendingDefIndex, now);
                 g_pendingThrow = false;
             }
+        }
+
+        if (g_showAura && (now - g_lastWorldScan) >= 250) {
+            g_lastWorldScan = now;
+            ScanWorldSmokes(now);
         }
 
         UpdateFlights(now);

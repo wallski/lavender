@@ -234,6 +234,8 @@ namespace ConfigManager {
 
     static std::string g_directory;
     static std::string g_currentName = "default";
+    static volatile LONG g_configActive = 0;
+    static volatile LONG g_reapplyPending = 0;
 
     static std::string GetDocumentsPath() {
         PWSTR widePath = nullptr;
@@ -1119,6 +1121,7 @@ namespace ConfigManager {
         f << "menu.accent_b=" << Style::Accent.z << "\n";
 
         g_currentName = name;
+        InterlockedExchange(&g_configActive, 1);
         return true;
     }
 
@@ -1363,10 +1366,14 @@ namespace ConfigManager {
         Style::Apply();
 
         g_currentName = name;
+        InterlockedExchange(&g_configActive, 1);
         return true;
     }
 
     void DisableAll() {
+        InterlockedExchange(&g_configActive, 0);
+        InterlockedExchange(&g_reapplyPending, 0);
+
         for (int t = 0; t < (int)Chams::Target::Count; ++t) {
             Chams::SetTargetEnabled((Chams::Target)t, false);
         }
@@ -1436,4 +1443,18 @@ namespace ConfigManager {
 
     const std::string& GetCurrentName() { return g_currentName; }
     const std::string& GetDirectory() { return g_directory; }
+
+    void RequestReapply() {
+        InterlockedExchange(&g_reapplyPending, 1);
+    }
+
+    void ProcessReapply() {
+        if (InterlockedExchange(&g_reapplyPending, 0) == 0) return;
+        if (InterlockedCompareExchange(&g_configActive, 0, 0) == 0) return;
+
+        const std::string name = g_currentName;
+        if (name.empty()) return;
+
+        Load(name);
+    }
 }

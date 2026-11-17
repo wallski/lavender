@@ -152,7 +152,7 @@ namespace Perf {
             }
         }
 
-        if (written > 0) Log("%s\n", line);
+        if (written > 0) LogFile("%s\n", line);
 
         state.windowTicks = now;
         detail::Reset(state);

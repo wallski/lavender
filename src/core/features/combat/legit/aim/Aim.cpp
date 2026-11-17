@@ -21,8 +21,18 @@ namespace Aim {
     static float g_humanizeAmount = 0.10f;
     static volatile LONG g_priority = Priority_Crosshair;
 
-    // Time of the previous Tick() so smoothing can be frame-rate independent.
+    // Time of the previous Tick() so the aim path can detect a fresh engagement.
     static ULONGLONG g_lastTickMs = 0;
+
+    // One smooth, slightly curved path per engagement instead of per-frame noise.
+    static bool      g_pathActive = false;
+    static Vec3      g_pathFrom{};
+    static Vec3      g_pathTo{};
+    static Vec3      g_pathCtrl{};
+    static ULONGLONG g_pathStartMs = 0;
+    static float     g_pathDurationMs = 1.0f;
+    static uintptr_t g_pathPawn = 0;
+    static Vec3      g_pathPoint{};
 
     static constexpr uint32_t HB_HEAD = 1u << 0;
     static constexpr uint32_t HB_NECK = 1u << 1;
@@ -121,32 +131,89 @@ namespace Aim {
         g_mpNextRoll = GetTickCount64() + kMultiPointRerollMs;
     }
 
+    static void StartAimPath(const Vec3& from, const Vec3& to, float bendDeg,
+        float durationMs, uintptr_t pawn) {
+        Vec3 delta = to - from;
+        while (delta.y > 180.0f) delta.y -= 360.0f;
+        while (delta.y < -180.0f) delta.y += 360.0f;
+
+        g_pathFrom = from;
+        g_pathTo = Vec3{ from.x + delta.x, from.y + delta.y, 0.0f };
+        g_pathStartMs = GetTickCount64();
+        g_pathDurationMs = durationMs > 1.0f ? durationMs : 1.0f;
+        g_pathPawn = pawn;
+        g_pathActive = true;
+
+        const float length = std::sqrt(delta.x * delta.x + delta.y * delta.y);
+        float sideX = 0.0f;
+        float sideY = 0.0f;
+        if (length > 0.0001f) {
+            sideX = -delta.y / length;
+            sideY = delta.x / length;
+        }
+
+        // Keep the bend proportional on tiny flicks so a 0.2 degree
+        // correction doesn't swing wide.
+        const float scale = length >= 5.0f ? 1.0f : length / 5.0f;
+        const float sign = (Rand01() < 0.5f) ? -1.0f : 1.0f;
+        const float bend = bendDeg * scale * sign * (0.35f + Rand01() * 0.65f);
+
+        g_pathCtrl.x = from.x + delta.x * 0.5f + sideX * bend;
+        g_pathCtrl.y = from.y + delta.y * 0.5f + sideY * bend;
+    }
+
+    static void EvaluateAimPath(float progress, Vec3& out) {
+        if (progress < 0.0f) progress = 0.0f;
+        if (progress > 1.0f) progress = 1.0f;
+
+        const float remain = 1.0f - progress;
+        const float t = 1.0f - remain * remain * remain;
+        const float u = 1.0f - t;
+
+        out.x = u * u * g_pathFrom.x + 2.0f * u * t * g_pathCtrl.x + t * t * g_pathTo.x;
+        out.y = u * u * g_pathFrom.y + 2.0f * u * t * g_pathCtrl.y + t * t * g_pathTo.y;
+        out.z = 0.0f;
+    }
+
     void Tick() {
         if (g_enabled == 0) return;
 
-        // Frame-rate independent step. dt is measured between Tick() calls so
-        // smoothing feels identical at 60 / 144 / 240 fps.
+        // Frame time since the previous Tick() decides whether this is a fresh
+        // engagement (and so a fresh aim path).
         const ULONGLONG nowMs = GetTickCount64();
-        float dt = 1.0f / 60.0f;
-        if (g_lastTickMs != 0) dt = (float)(nowMs - g_lastTickMs) / 1000.0f;
+        float rawDt = 1.0f / 60.0f;
+        if (g_lastTickMs != 0) rawDt = (float)(nowMs - g_lastTickMs) / 1000.0f;
         g_lastTickMs = nowMs;
-        if (dt <= 0.0f || dt > 0.1f) dt = 1.0f / 60.0f;
 
-        if (Renderer::IsMenuOpen()) return;
-        if (!IsGameFocused()) return;
-        if ((GetAsyncKeyState(g_key) & 0x8000) == 0) return;
+        if (Renderer::IsMenuOpen() || !IsGameFocused() ||
+            (GetAsyncKeyState(g_key) & 0x8000) == 0) {
+            g_pathActive = false;
+            return;
+        }
 
         uintptr_t localPawn = CombatShared::GetLocalPawn();
-        if (!localPawn) return;
+        if (!localPawn) {
+            g_pathActive = false;
+            return;
+        }
 
         Vec3 localEye;
-        if (!CombatShared::GetEyePosition(localPawn, localEye)) return;
+        if (!CombatShared::GetEyePosition(localPawn, localEye)) {
+            g_pathActive = false;
+            return;
+        }
 
         Vec3 currentAngles;
-        if (!ReadViewAngles(currentAngles)) return;
+        if (!ReadViewAngles(currentAngles)) {
+            g_pathActive = false;
+            return;
+        }
 
         const auto enemies = CombatShared::GetEnemiesCached();
-        if (enemies.empty()) return;
+        if (enemies.empty()) {
+            g_pathActive = false;
+            return;
+        }
 
         const uint32_t mask = (uint32_t)g_hitboxes;
         const float maxFov = g_fov;
@@ -177,6 +244,7 @@ namespace Aim {
         }
 
         Vec3 chosenPoint{};
+        uintptr_t chosenPawn = 0;
         bool haveTarget = false;
         float bestScore = 0.0f;
 
@@ -274,10 +342,14 @@ namespace Aim {
                 haveTarget = true;
                 bestScore = score;
                 chosenPoint = point;
+                chosenPawn = e.pawn;
             }
         }
 
-        if (!haveTarget) return;
+        if (!haveTarget) {
+            g_pathActive = false;
+            return;
+        }
 
         const Vec3 targetAngles = CombatShared::CalculateAngle(localEye, chosenPoint);
 
@@ -286,27 +358,55 @@ namespace Aim {
         while (delta.y < -180.0f) delta.y += 360.0f;
 
         const int smooth = g_smooth;
-        Vec3 finalAngles = targetAngles;
-        if (smooth > 1) {
-            // Treat (1 / smooth) as the per-60 fps step and rescale it to the
-            // real frame time, so the speed is identical at any frame rate and
-            // the exponential curve naturally eases out as it closes in.
-            const float per60 = 1.0f / (float)smooth;
-            const float factor = 1.0f - std::pow(1.0f - per60, dt * 60.0f);
+        const float bendDeg = (g_humanize != 0) ? g_humanizeAmount * 8.0f : 0.0f;
+        const float distance = std::sqrt(delta.x * delta.x + delta.y * delta.y);
 
-            finalAngles.x = currentAngles.x + delta.x * factor;
-            finalAngles.y = currentAngles.y + delta.y * factor;
-            finalAngles.z = 0.0f;
+        // Smooth sets how long the curve takes; longer flicks get a bit more
+        // travel time so the motion never looks like a snap.
+        float durationMs = 30.0f + (float)smooth * 22.0f;
+        durationMs *= 0.7f + distance * 0.015f;
+        if (durationMs < 25.0f)   durationMs = 25.0f;
+        if (durationMs > 1000.0f) durationMs = 1000.0f;
 
-            // Humanize: a touch of wobble only while actually moving, so the
-            // crosshair doesn't visibly shake once it has settled.
-            if (g_humanize != 0 && (std::fabs(delta.x) > 0.01f || std::fabs(delta.y) > 0.01f)) {
-                finalAngles.x += (Rand01() - 0.5f) * g_humanizeAmount;
-                finalAngles.y += (Rand01() - 0.5f) * g_humanizeAmount;
-            }
-
-            CombatShared::NormalizeAngles(finalAngles);
+        float progress = 1.0f;
+        if (g_pathActive && g_pathDurationMs > 0.0f) {
+            progress = (float)(nowMs - g_pathStartMs) / g_pathDurationMs;
         }
+
+        // A bone swap or multipoint reroll moves the endpoint a few units;
+        // while locked that would snap the view, so give it a short curve.
+        const bool pointMoved = (chosenPoint - g_pathPoint).Length() > 6.0f;
+        const bool locked = g_pathActive && g_pathPawn == chosenPawn && progress >= 0.999f;
+
+        const bool restart = !g_pathActive
+            || g_pathPawn != chosenPawn
+            || rawDt > 0.20f
+            || (locked && pointMoved);
+
+        if (restart) {
+            float pathMs = durationMs;
+            if (locked) {
+                pathMs = 40.0f + (float)smooth * 8.0f;
+                if (pathMs < 30.0f)  pathMs = 30.0f;
+                if (pathMs > 160.0f) pathMs = 160.0f;
+            }
+            StartAimPath(currentAngles, targetAngles, bendDeg, pathMs, chosenPawn);
+        }
+        else {
+            // Track the live target without restarting the curve: the endpoint
+            // follows the hitbox, the start and bend stay fixed.
+            Vec3 fresh = targetAngles - g_pathFrom;
+            while (fresh.y > 180.0f) fresh.y -= 360.0f;
+            while (fresh.y < -180.0f) fresh.y += 360.0f;
+            g_pathTo = Vec3{ g_pathFrom.x + fresh.x, g_pathFrom.y + fresh.y, 0.0f };
+        }
+
+        g_pathPoint = chosenPoint;
+
+        const float eased = (float)(nowMs - g_pathStartMs) / g_pathDurationMs;
+        Vec3 finalAngles{};
+        EvaluateAimPath(eased, finalAngles);
+        CombatShared::NormalizeAngles(finalAngles);
 
         if (!std::isfinite(finalAngles.x) || !std::isfinite(finalAngles.y)) return;
         WriteViewAngles(finalAngles);

@@ -20,6 +20,7 @@
 #include "../core/features/combat/legit/aim/Aim.h"
 #include "../core/systems/systems.hpp"
 #include "../config/OffsetConfig.h"
+#include "../core/config/ConfigManager.h"
 #include "../core/diagnostics/Perf.h"
 
 LRESULT WINAPI ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -313,6 +314,8 @@ namespace Renderer {
 
         UpdateMouseState();
         CombatShared::BeginFrame();
+
+        ConfigManager::ProcessReapply();
 
         {
             Perf::Scope scopeSystems(Perf::Slot::Systems);

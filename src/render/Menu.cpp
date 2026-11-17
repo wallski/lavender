@@ -1498,7 +1498,7 @@ namespace Menu {
         const float inputW = 190.0f;
         const float inputH = 22.0f;
 
-        ImGui::InvisibleButton("##row", ImVec2(nameAvail, rowH));
+        ImGui::Dummy(ImVec2(nameAvail, rowH));
 
         const ImVec2 nameLabelSize = ImGui::CalcTextSize("Name");
         ImGui::GetWindowDrawList()->AddText(

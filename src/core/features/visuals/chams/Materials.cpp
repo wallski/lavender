@@ -620,15 +620,6 @@ namespace Materials {
     }
 
     void Reinitialize() {
-        bool loaded = true;
-        for (int i = 1; i < (int)Id::Count; i++) {
-            if (!g_materials[i]) {
-                loaded = false;
-                break;
-            }
-        }
-        if (loaded) return;
-
         Shutdown();
         Initialize();
     }

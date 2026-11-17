@@ -4,6 +4,7 @@
 #include "../particles/Particles.h"
 #include "../../../diagnostics/Log.h"
 #include "../../../../config/OffsetConfig.h"
+#include "../../../config/ConfigManager.h"
 #include "../../../../core/memory/PatternScan.h"
 #include "../../../../core/interfaces/InterfaceManager.h"
 #include <cstring>
@@ -230,6 +231,9 @@ namespace Skybox {
             g_savedExistingMatAddr = 0;
             g_savedExistingMatInner = 0;
             Particles::ResetCache();
+
+            Materials::Reinitialize();
+            ConfigManager::RequestReapply();
 
             for (auto& m : g_materials) m = 0;
             InterlockedExchange(&g_requested, -1);

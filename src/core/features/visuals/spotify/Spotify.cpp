@@ -92,6 +92,14 @@ namespace Spotify {
         bool g_dragging = false;
         ImVec2 g_dragOffset(0.0f, 0.0f);
 
+        double g_clockPos = 0.0;
+        int64_t g_clockMs = 0;
+        std::string g_clockKey;
+        bool g_clockValid = false;
+        double g_clockLastReported = 0.0;
+        int64_t g_clockLastSampleMs = 0;
+        int g_clockPausedSamples = 0;
+
         int64_t NowMs() {
             return std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -532,6 +540,7 @@ namespace Spotify {
 
         g_dragging = false;
         g_artKey.clear();
+        g_clockValid = false;
         InterlockedExchange(&g_artClosed, 1);
         InterlockedExchange(&g_artRelease, 1);
     }
@@ -553,6 +562,7 @@ namespace Spotify {
             snapshot = g_snapshot;
         }
         if (!snapshot.hasTrack) {
+            g_clockValid = false;
             if (InterlockedExchange(&g_renderWaitLog, 1) == 0) {
                 Log("[Lavender] Spotify: card enabled, waiting for track data\n");
             }
@@ -561,11 +571,57 @@ namespace Spotify {
 
         UploadArtwork();
 
-        double position = snapshot.position;
-        if (snapshot.playing) {
-            const double elapsed = static_cast<double>(NowMs() - snapshot.updatedMs) / 1000.0;
-            if (elapsed > 0.0) position += elapsed;
+        const int64_t nowMs = NowMs();
+        const std::string clockKey = std::string(snapshot.title) + "\x1f" + snapshot.artist;
+
+        if (!g_clockValid || clockKey != g_clockKey) {
+            g_clockPos = snapshot.position;
+            g_clockMs = nowMs;
+            g_clockKey = clockKey;
+            g_clockValid = true;
+            g_clockLastReported = snapshot.position;
+            g_clockLastSampleMs = snapshot.updatedMs;
+            g_clockPausedSamples = snapshot.playing ? 0 : 1;
         }
+        else {
+            if (snapshot.playing) {
+                g_clockPausedSamples = 0;
+            }
+            else if (g_clockPausedSamples < 8) {
+                g_clockPausedSamples++;
+            }
+
+            const bool advancing = (g_clockPausedSamples <= 2);
+
+            if (advancing) {
+                const double frameSec = static_cast<double>(nowMs - g_clockMs) / 1000.0;
+                if (frameSec > 0.0 && frameSec < 2.0) g_clockPos += frameSec;
+            }
+            g_clockMs = nowMs;
+
+            if (snapshot.updatedMs != g_clockLastSampleMs) {
+                g_clockLastSampleMs = snapshot.updatedMs;
+
+                const double delta = snapshot.position - g_clockLastReported;
+                if (delta < -1.5) {
+                    g_clockPos = snapshot.position;
+                }
+                else if (delta > 0.25) {
+                    g_clockPausedSamples = 0;
+                }
+                g_clockLastReported = snapshot.position;
+            }
+
+            const double error = snapshot.position - g_clockPos;
+            if (error > 1.5) {
+                g_clockPos = snapshot.position;
+            }
+            else if (error > 0.0) {
+                g_clockPos += error * 0.08;
+            }
+        }
+
+        double position = g_clockPos;
         if (snapshot.duration > 0.0 && position > snapshot.duration) position = snapshot.duration;
         if (position < 0.0) position = 0.0;
 
