@@ -476,16 +476,15 @@ namespace World {
 
     static const char* const* WeatherPaths(int type) {
         static const char* const snowPaths[] = {
-            "particles/ambient_fx/snow_drift_128.vpcf",
+            "particles/embedded/snow.vpcf",
             nullptr
         };
         static const char* const rainPaths[] = {
-            "particles/rain_fx/rain.vpcf",
-            "particles/rain_fx/rain_edge.vpcf",
+            "particles/embedded/rain.vpcf",
             nullptr
         };
         static const char* const starPaths[] = {
-            "particles/ambient_fx/stars_skybox.vpcf",
+            "particles/embedded/stars.vpcf",
             nullptr
         };
 

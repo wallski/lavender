@@ -210,6 +210,7 @@
     <ClCompile Include="src\core\features\visuals\skybox\Skybox.cpp" />
     <ClCompile Include="src\core\features\visuals\world\World.cpp" />
     <ClCompile Include="src\core\features\visuals\particles\Particles.cpp" />
+    <ClCompile Include="src\core\features\visuals\particles\ParticleResources.cpp" />
     <ClCompile Include="src\core\features\visuals\effects\Effects.cpp" />
     <ClCompile Include="src\core\features\visuals\radar\Radar.cpp" />
     <ClCompile Include="src\core\features\visuals\spotify\Spotify.cpp" />
@@ -318,6 +319,8 @@
     <ClInclude Include="src\core\features\visuals\skybox\Skybox.h" />
     <ClInclude Include="src\core\features\visuals\world\World.h" />
     <ClInclude Include="src\core\features\visuals\particles\Particles.h" />
+    <ClInclude Include="src\core\features\visuals\particles\ParticleResources.h" />
+    <ClInclude Include="src\core\features\visuals\particles\EmbeddedParticles.h" />
     <ClInclude Include="src\core\features\visuals\effects\Effects.h" />
     <ClInclude Include="src\core\features\visuals\radar\Radar.h" />
     <ClInclude Include="src\core\features\visuals\spotify\Spotify.h" />

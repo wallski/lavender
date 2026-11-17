@@ -13,7 +13,7 @@ namespace Effects {
 
     namespace {
 
-        constexpr const char* kTracerPath = "particles/weapons/cs_weapon_fx/weapon_tracers.vpcf";
+        constexpr const char* kTracerPath = "particles/embedded/tracer.vpcf";
         constexpr int kMaxPending = 16;
 
         struct PendingTracer {

@@ -90,6 +90,9 @@
     <ClCompile Include="src\core\features\visuals\particles\Particles.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\core\features\visuals\particles\ParticleResources.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\core\features\visuals\effects\Effects.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -258,6 +261,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\core\features\visuals\particles\Particles.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\core\features\visuals\particles\ParticleResources.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\core\features\visuals\particles\EmbeddedParticles.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\core\features\visuals\effects\Effects.h">

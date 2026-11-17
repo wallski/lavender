@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Particles.h"
+#include "ParticleResources.h"
 #include "../../../diagnostics/Log.h"
 #include "../../../interfaces/InterfaceManager.h"
 #include "../../../memory/PatternScan.h"
@@ -59,6 +60,8 @@ namespace Particles {
     }
 
     bool Initialize() {
+        ParticleResources::Initialize();
+
         const uintptr_t managerInstr = Memory::FindPattern("client.dll",
             "48 8B 35 ? ? ? ? 44 89 6C 24 ?");
         if (managerInstr) {
@@ -77,17 +80,20 @@ namespace Particles {
             "48 89 5C 24 ? 48 89 6C 24 ? 48 89 74 24 ? 57 48 83 EC ? 48 8B 01");
         g_resourceSystem = (uintptr_t)InterfaceManager::Get<void>("resourcesystem.dll", "ResourceSystem013");
 
-        Log("[Lavender] Particles: manager %s, create %s, control %s, destroy %s, resource %s\n",
+        Log("[Lavender] Particles: manager %s, create %s, control %s, destroy %s, resource %s, embedded %s\n",
             g_managerAddr ? "ok" : "FAILED",
             g_createEffect ? "ok" : "FAILED",
             g_setControlPoint ? "ok" : "FAILED",
             g_destroyEffect ? "ok" : "FAILED",
-            g_resourceSystem ? "ok" : "FAILED");
+            g_resourceSystem ? "ok" : "FAILED",
+            ParticleResources::IsInstalled() ? "ok" : "FAILED");
 
         return g_managerAddr && g_createEffect && g_setControlPoint && g_resourceSystem;
     }
 
     void Shutdown() {
+        ParticleResources::Shutdown();
+
         g_managerAddr = 0;
         g_resourceSystem = 0;
         g_initPathBuffer = nullptr;
