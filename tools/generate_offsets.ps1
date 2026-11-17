@@ -67,7 +67,7 @@ function Get-NamespacedConstant {
     if (-not $nsMatch.Success) { return $null }
 
     $start = $nsMatch.Index + $nsMatch.Length
-    $end = [Math]::Min($start + 16384, $Hpp.Length)
+    $end = [Math]::Min($start + 65536, $Hpp.Length)
     $block = $Hpp.Substring($start, $end - $start)
 
     $pattern = '(?<![A-Za-z0-9_])' + [regex]::Escape($Name) + '\s*=\s*(0x[0-9A-Fa-f]+)'
@@ -121,13 +121,55 @@ $fieldNames = @(
     "m_flFlashScreenshotAlpha",
     "m_flFlashOverlayAlpha",
     "m_flFlashMaxAlpha",
-    "m_flFlashDuration"
+    "m_flFlashDuration",
+    "m_ArmorValue",
+    "m_bHasHelmet",
+    "m_bHasDefuser",
+    "m_bIsScoped",
+    "m_bIsDefusing",
+    "m_iAccount",
+    "m_iPing",
+    "m_pInGameMoneyServices",
+    "m_pItemServices",
+    "m_hOwnerEntity",
+    "m_sceneNodeParent",
+    "m_fRoundStartTime",
+    "m_hObserverPawn",
+    "m_pObserverServices",
+    "m_hObserverTarget",
+    "m_steamID",
+    "m_gamePhase",
+    "m_iShotsFired",
+    "m_entitySpottedState",
+    "m_bSpotted",
+    "m_bSpottedByMask"
 )
 
 $specialFields = @{
     "m_hPlayerPawn"          = @{ Namespace = "CCSPlayerController"; Name = "m_hPlayerPawn" }
     "m_bPawnIsAlive"         = @{ Namespace = "CCSPlayerController"; Name = "m_bPawnIsAlive" }
     "m_sSanitizedPlayerName" = @{ Namespace = "CCSPlayerController"; Name = "m_sSanitizedPlayerName" }
+    "m_ArmorValue"           = @{ Namespace = "C_CSPlayerPawn"; Name = "m_ArmorValue" }
+    "m_bHasHelmet"           = @{ Namespace = "CCSPlayer_ItemServices"; Name = "m_bHasHelmet" }
+    "m_bHasDefuser"          = @{ Namespace = "CCSPlayer_ItemServices"; Name = "m_bHasDefuser" }
+    "m_bIsScoped"            = @{ Namespace = "C_CSPlayerPawn"; Name = "m_bIsScoped" }
+    "m_bIsDefusing"          = @{ Namespace = "C_CSPlayerPawn"; Name = "m_bIsDefusing" }
+    "m_iAccount"             = @{ Namespace = "CCSPlayerController_InGameMoneyServices"; Name = "m_iAccount" }
+    "m_iPing"                = @{ Namespace = "CCSPlayerController"; Name = "m_iPing" }
+    "m_pInGameMoneyServices" = @{ Namespace = "CCSPlayerController"; Name = "m_pInGameMoneyServices" }
+    "m_pItemServices"        = @{ Namespace = "C_BasePlayerPawn"; Name = "m_pItemServices" }
+    "m_hOwnerEntity"         = @{ Namespace = "C_BaseEntity"; Name = "m_hOwnerEntity" }
+    "m_sceneNodeParent"      = @{ Namespace = "CGameSceneNode"; Name = "m_pParent" }
+    "m_fRoundStartTime"      = @{ Namespace = "C_CSGameRules"; Name = "m_fRoundStartTime" }
+    "m_hObserverPawn"        = @{ Namespace = "CCSPlayerController"; Name = "m_hObserverPawn" }
+    "m_pObserverServices"    = @{ Namespace = "C_BasePlayerPawn"; Name = "m_pObserverServices" }
+    "m_hObserverTarget"      = @{ Namespace = "CPlayer_ObserverServices"; Name = "m_hObserverTarget" }
+    "m_steamID"              = @{ Namespace = "CBasePlayerController"; Name = "m_steamID" }
+    "m_gamePhase"            = @{ Namespace = "C_CSGameRules"; Name = "m_gamePhase" }
+    "m_iShotsFired"          = @{ Namespace = "C_CSPlayerPawn"; Name = "m_iShotsFired" }
+    "m_entitySpottedState"   = @{ Namespace = "C_CSPlayerPawn"; Name = "m_entitySpottedState" }
+    "m_bSpotted"             = @{ Namespace = "EntitySpottedState_t"; Name = "m_bSpotted" }
+    "m_bSpottedByMask"       = @{ Namespace = "EntitySpottedState_t"; Name = "m_bSpottedByMask" }
 }
 
 $c4Fields = @(
@@ -135,6 +177,7 @@ $c4Fields = @(
     "m_nBombSite",
     "m_flC4Blow",
     "m_bHasExploded",
+    "m_flTimerLength",
     "m_bBeingDefused",
     "m_flDefuseLength",
     "m_flDefuseCountDown",

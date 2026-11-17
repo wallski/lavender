@@ -6,12 +6,14 @@
 #include "../../combat/CombatShared.h"
 #include "imgui.h"
 #include <cstdio>
+#include <cmath>
 
 namespace BombTimer {
 
     static volatile LONG g_enabled = 0;
     static volatile LONG g_defuseEnabled = 1;
     static volatile LONG g_siteEnabled = 1;
+    static volatile LONG g_hudEnabled = 0;
     static float g_scale = 1.0f;
     static float g_color[4] = { 1.0f, 0.25f, 0.25f, 1.0f };
     static float g_defuseColor[4] = { 0.25f, 0.85f, 0.35f, 1.0f };
@@ -26,6 +28,7 @@ namespace BombTimer {
         int site;
         float timeRemaining;
         float defuseRemaining;
+        float timerLength;
         Vec3 worldPos;
     };
 
@@ -100,6 +103,9 @@ namespace BombTimer {
     bool IsSiteEnabled() { return g_siteEnabled != 0; }
     void SetSiteEnabled(bool enabled) { InterlockedExchange(&g_siteEnabled, enabled ? 1 : 0); }
 
+    bool IsHudEnabled() { return g_hudEnabled != 0; }
+    void SetHudEnabled(bool enabled) { InterlockedExchange(&g_hudEnabled, enabled ? 1 : 0); }
+
     float GetScale() { return g_scale; }
     void SetScale(float scale) {
         if (scale < 0.5f) scale = 0.5f;
@@ -136,7 +142,7 @@ namespace BombTimer {
     void Update() {
         g_state.valid = false;
 
-        if (g_enabled == 0) return;
+        if (g_enabled == 0 && g_hudEnabled == 0) return;
         if (g_c4GlobalAddr == 0) return;
 
         uintptr_t localPawn = CombatShared::GetLocalPawn();
@@ -178,6 +184,9 @@ namespace BombTimer {
             }
         }
 
+        float timerLength = 0.0f;
+        SafeReadF32(c4Entity + GeneratedOffsets::C4::m_flTimerLength, &timerLength);
+
         Vec3 worldPos;
         uintptr_t sceneNode = 0;
         if (SafeReadPtr(c4Entity + OffsetConfig::fields.m_pGameSceneNode, &sceneNode) &&
@@ -194,6 +203,7 @@ namespace BombTimer {
         g_state.site = site;
         g_state.timeRemaining = timeRemaining;
         g_state.defuseRemaining = defuseRemaining;
+        g_state.timerLength = timerLength;
         g_state.worldPos = worldPos;
     }
 
@@ -208,7 +218,136 @@ namespace BombTimer {
         dl->AddText(font, size, pos, color, text);
     }
 
+    static float ComputeBombDamage() {
+        uintptr_t localPawn = CombatShared::GetLocalPawn();
+        if (!localPawn) return 0.0f;
+
+        uintptr_t sceneNode = 0;
+        if (!SafeReadPtr(localPawn + OffsetConfig::fields.m_pGameSceneNode, &sceneNode)) return 0.0f;
+        if (sceneNode < 0x10000) return 0.0f;
+
+        Vec3 pawnOrigin;
+        if (!SafeReadVec3(sceneNode + OffsetConfig::fields.m_vecAbsOrigin, &pawnOrigin)) return 0.0f;
+
+        const Vec3 diff = g_state.worldPos - pawnOrigin;
+        const float distance = diff.Length();
+
+        const float sigma = 2275.0f / 3.0f;
+        float damage = 650.0f * expf(-(distance * distance) / (2.0f * sigma * sigma));
+
+        if (OffsetConfig::fields.m_ArmorValue != 0) {
+            int32_t armor = 0;
+            if (SafeReadI32(localPawn + OffsetConfig::fields.m_ArmorValue, &armor) && armor > 0) {
+                const float armorRatio = 0.5f;
+                const float armorBonus = 0.5f;
+                float armorAbsorbed = damage * armorRatio;
+                float armorCost = (damage - armorAbsorbed) * armorBonus;
+
+                if (armorCost > (float)armor) {
+                    armorCost = (float)armor * (1.0f / armorBonus);
+                    armorAbsorbed = damage - armorCost;
+                }
+
+                damage = armorAbsorbed;
+            }
+        }
+
+        return floorf(damage);
+    }
+
+    static void DrawHudPill(ImDrawList* dl, float& x, float y, float h, const char* text, ImU32 color) {
+        const float padX = 8.0f;
+        const ImVec2 size = ImGui::CalcTextSize(text);
+        const float w = size.x + padX * 2.0f;
+
+        dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(18, 18, 20, 220), 6.0f);
+        dl->AddText(ImVec2(x + padX, y + (h - size.y) * 0.5f), color, text);
+
+        x += w + 2.0f;
+    }
+
+    static void DrawHud() {
+        if (g_hudEnabled == 0 || !g_state.valid) return;
+
+        uintptr_t localPawn = CombatShared::GetLocalPawn();
+        if (!localPawn) return;
+
+        ImDrawList* dl = ImGui::GetBackgroundDrawList();
+        if (!dl) return;
+
+        const bool exploding = g_state.timeRemaining <= 0.0f;
+
+        char timerText[48];
+        if (exploding) {
+            snprintf(timerText, sizeof(timerText), "0.0s exploding");
+        }
+        else if (g_state.beingDefused) {
+            snprintf(timerText, sizeof(timerText), "%.1fs defusing", g_state.timeRemaining);
+        }
+        else {
+            snprintf(timerText, sizeof(timerText), "%.1fs explosion", g_state.timeRemaining);
+        }
+
+        const float damage = ComputeBombDamage();
+        char damageText[32];
+        snprintf(damageText, sizeof(damageText), "-%d health", (int)damage);
+
+        int32_t health = 100;
+        if (OffsetConfig::fields.m_iHealth != 0) {
+            SafeReadI32(localPawn + OffsetConfig::fields.m_iHealth, &health);
+        }
+        const bool lethal = (int)damage >= health;
+
+        const char* siteText = g_state.site == 1 ? "B plant" : "A plant";
+
+        const ImU32 siteColor = ImGui::ColorConvertFloat4ToU32(
+            ImVec4(g_color[0], g_color[1], g_color[2], 1.0f));
+        const ImU32 damageColor = lethal
+            ? IM_COL32(255, 120, 120, 255)
+            : IM_COL32(160, 210, 140, 255);
+
+        ImU32 timerColor;
+        if (exploding) {
+            timerColor = IM_COL32(255, 100, 100, 255);
+        }
+        else if (g_state.beingDefused && g_state.defuseRemaining > 0.0f &&
+            g_state.defuseRemaining < g_state.timeRemaining) {
+            timerColor = ImGui::ColorConvertFloat4ToU32(
+                ImVec4(g_defuseColor[0], g_defuseColor[1], g_defuseColor[2], 1.0f));
+        }
+        else {
+            const float frac = g_state.timerLength > 0.0f
+                ? g_state.timeRemaining / g_state.timerLength : 1.0f;
+            if (frac > 0.5f) {
+                timerColor = ImGui::ColorConvertFloat4ToU32(
+                    ImVec4(g_color[0], g_color[1], g_color[2], 1.0f));
+            }
+            else {
+                const float t = frac / 0.5f;
+                timerColor = ImGui::ColorConvertFloat4ToU32(
+                    ImVec4(1.0f, 0.4f + 0.5f * t, 0.4f + 0.5f * t, 1.0f));
+            }
+        }
+
+        const float h = 24.0f;
+        const float gap = 2.0f;
+        const float wSite = ImGui::CalcTextSize(siteText).x + 16.0f;
+        const float wDamage = ImGui::CalcTextSize(damageText).x + 16.0f;
+        const float wTimer = ImGui::CalcTextSize(timerText).x + 16.0f;
+        const float totalW = wSite + gap + wDamage + gap + wTimer;
+
+        const ImGuiIO& io = ImGui::GetIO();
+        float x = (io.DisplaySize.x - totalW) * 0.5f;
+        const float y = 175.0f;
+
+        DrawHudPill(dl, x, y, h, siteText, siteColor);
+        DrawHudPill(dl, x, y, h, damageText, damageColor);
+        DrawHudPill(dl, x, y, h, timerText, timerColor);
+    }
+
     void Render() {
+        DrawHud();
+
         if (g_enabled == 0) return;
         if (!g_state.valid) return;
 

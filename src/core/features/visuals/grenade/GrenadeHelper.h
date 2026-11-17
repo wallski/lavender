@@ -17,6 +17,8 @@ namespace GrenadeHelper {
 
     void DrawMenu();
 
+    void DrawTrajectoryCard();
+
     void DrawPopups();
 
     bool IsEnabled();

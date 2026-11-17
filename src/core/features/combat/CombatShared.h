@@ -28,6 +28,19 @@ struct BoneData {
 
 namespace CombatShared {
 
+    enum class ItemGroup : int {
+        None = -1,
+        Pistol = 0,
+        Smg = 1,
+        Rifle = 2,
+        Shotgun = 3,
+        Sniper = 4,
+        Other = 5,
+    };
+
+    ItemGroup GetItemGroupFromSchema(uint32_t schemaHash);
+    bool      IsWorldItem(uintptr_t entity);
+
     void  Initialize();
     void  Shutdown();
 
@@ -69,12 +82,33 @@ namespace CombatShared {
         int       ammo;
         int       maxAmmo;
         bool      hasWeapon;
+        int       armor;
+        bool      hasHelmet;
+        bool      hasDefuser;
+        bool      isScoped;
+        bool      isDefusing;
+        bool      isFlashed;
+        int       money;
+        int       ping;
+        float     distance;
     };
 
     std::vector<Enemy> GetEnemies();
 
     void BeginFrame();
     std::vector<Enemy> GetEnemiesCached();
+
+    struct WorldItem {
+        uintptr_t entity;
+        uint32_t  schemaHash;
+        Vec3      origin;
+        float     distance;
+        char      name[64];
+    };
+
+    std::vector<WorldItem> GetWorldItemsCached();
+
+    std::vector<std::string> GetSpectatorsCached();
 
     bool  IsVisible(const Vec3& start, const Vec3& end, uintptr_t skipEntity, uintptr_t targetEntity);
 }

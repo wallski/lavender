@@ -15,6 +15,15 @@ namespace Materials {
         GlowIgnoreZ,
         OutlinesIgnoreZ,
         BloomIgnoreZ,
+        Liquid,
+        Metallic,
+        Electric,
+        Distortion,
+        Hologram,
+        Pearl,
+        LiquidIgnoreZ,
+        DistortionIgnoreZ,
+        HologramIgnoreZ,
         Count
     };
 
@@ -28,4 +37,7 @@ namespace Materials {
     uintptr_t Get(Id id);
     const char* GetName(Id id);
     int GetCount();
+
+    Id IgnoreZ(Id id);
+    bool HasIgnoreZ(Id id);
 }

@@ -98,6 +98,27 @@ namespace OffsetConfig {
         fields.m_flFlashOverlayAlpha = GeneratedOffsets::Fields::m_flFlashOverlayAlpha;
         fields.m_flFlashMaxAlpha = GeneratedOffsets::Fields::m_flFlashMaxAlpha;
         fields.m_flFlashDuration = GeneratedOffsets::Fields::m_flFlashDuration;
+        fields.m_ArmorValue = GeneratedOffsets::Fields::m_ArmorValue;
+        fields.m_bHasHelmet = GeneratedOffsets::Fields::m_bHasHelmet;
+        fields.m_bHasDefuser = GeneratedOffsets::Fields::m_bHasDefuser;
+        fields.m_bIsScoped = GeneratedOffsets::Fields::m_bIsScoped;
+        fields.m_bIsDefusing = GeneratedOffsets::Fields::m_bIsDefusing;
+        fields.m_iAccount = GeneratedOffsets::Fields::m_iAccount;
+        fields.m_iPing = GeneratedOffsets::Fields::m_iPing;
+        fields.m_pInGameMoneyServices = GeneratedOffsets::Fields::m_pInGameMoneyServices;
+        fields.m_pItemServices = GeneratedOffsets::Fields::m_pItemServices;
+        fields.m_hOwnerEntity = GeneratedOffsets::Fields::m_hOwnerEntity;
+        fields.m_sceneNodeParent = GeneratedOffsets::Fields::m_sceneNodeParent;
+        fields.m_fRoundStartTime = GeneratedOffsets::Fields::m_fRoundStartTime;
+        fields.m_hObserverPawn = GeneratedOffsets::Fields::m_hObserverPawn;
+        fields.m_pObserverServices = GeneratedOffsets::Fields::m_pObserverServices;
+        fields.m_hObserverTarget = GeneratedOffsets::Fields::m_hObserverTarget;
+        fields.m_steamID = GeneratedOffsets::Fields::m_steamID;
+        fields.m_gamePhase = GeneratedOffsets::Fields::m_gamePhase;
+        fields.m_iShotsFired = GeneratedOffsets::Fields::m_iShotsFired;
+        fields.m_entitySpottedState = GeneratedOffsets::Fields::m_entitySpottedState;
+        fields.m_bSpotted = GeneratedOffsets::Fields::m_bSpotted;
+        fields.m_bSpottedByMask = GeneratedOffsets::Fields::m_bSpottedByMask;
 
         if (globals.dwEntityList == 0 ||
             globals.dwLocalPlayerPawn == 0 ||

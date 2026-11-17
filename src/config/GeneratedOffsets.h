@@ -49,6 +49,27 @@ namespace GeneratedOffsets {
         constexpr uint32_t m_flFlashOverlayAlpha = 0x1504;
         constexpr uint32_t m_flFlashMaxAlpha = 0x150C;
         constexpr uint32_t m_flFlashDuration = 0x1510;
+        constexpr uint32_t m_ArmorValue = 0x1F00;
+        constexpr uint32_t m_bHasHelmet = 0x49;
+        constexpr uint32_t m_bHasDefuser = 0x48;
+        constexpr uint32_t m_bIsScoped = 0x1ED0;
+        constexpr uint32_t m_bIsDefusing = 0x1ED2;
+        constexpr uint32_t m_iAccount = 0x40;
+        constexpr uint32_t m_iPing = 0x838;
+        constexpr uint32_t m_pInGameMoneyServices = 0x818;
+        constexpr uint32_t m_pItemServices = 0x12F8;
+        constexpr uint32_t m_hOwnerEntity = 0x520;
+        constexpr uint32_t m_sceneNodeParent = 0x38;
+        constexpr uint32_t m_fRoundStartTime = 0x70;
+        constexpr uint32_t m_hObserverPawn = 0x930;
+        constexpr uint32_t m_pObserverServices = 0x1308;
+        constexpr uint32_t m_hObserverTarget = 0x4C;
+        constexpr uint32_t m_steamID = 0x788;
+        constexpr uint32_t m_gamePhase = 0x84;
+        constexpr uint32_t m_iShotsFired = 0x1EE8;
+        constexpr uint32_t m_entitySpottedState = 0x1EB8;
+        constexpr uint32_t m_bSpotted = 0x8;
+        constexpr uint32_t m_bSpottedByMask = 0xC;
     }
 
     namespace C4 {
@@ -56,6 +77,7 @@ namespace GeneratedOffsets {
         constexpr uint32_t m_nBombSite = 0x128C;
         constexpr uint32_t m_flC4Blow = 0x12B8;
         constexpr uint32_t m_bHasExploded = 0x12BD;
+        constexpr uint32_t m_flTimerLength = 0x12C0;
         constexpr uint32_t m_bBeingDefused = 0x12C4;
         constexpr uint32_t m_flDefuseLength = 0x12D4;
         constexpr uint32_t m_flDefuseCountDown = 0x12D8;

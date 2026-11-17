@@ -3,7 +3,9 @@
 #include "../../combat/CombatShared.h"
 #include "../../combat/legit/aim/Aim.h"
 #include "../../../../config/OffsetConfig.h"
+#include "../../../../render/Renderer.h"
 #include "imgui.h"
+#include "imgui_internal.h"
 #include <cfloat>
 #include <cstdio>
 #include <cmath>
@@ -51,6 +53,45 @@ namespace Esp {
 
     static volatile LONG g_fovCircleEnabled = 0;
     static float g_fovCircleColor[4] = { 0.659f, 0.333f, 0.969f, 0.85f };
+
+    static volatile LONG g_weaponEnabled = 0;
+    static float g_weaponColor[4] = { 1.00f, 1.00f, 1.00f, 1.00f };
+    static float g_weaponOccludedColor[4] = { 0.850f, 0.500f, 0.500f, 1.00f };
+
+    static volatile LONG g_flagsEnabled = 0;
+    static volatile LONG g_flags = (1 << 1) | (1 << 7);
+
+    static volatile LONG g_oofEnabled = 0;
+    static float g_oofRadiusX = 200.0f;
+    static float g_oofRadiusY = 200.0f;
+    static float g_oofWidth = 20.0f;
+    static float g_oofHeight = 15.0f;
+    static float g_oofVisibleColor[4] = { 1.000f, 0.671f, 0.918f, 1.00f };
+    static float g_oofOccludedColor[4] = { 0.678f, 0.753f, 1.000f, 1.00f };
+
+    static volatile LONG g_itemOverlayEnabled = 0;
+    static volatile LONG g_itemOverlayText = 1;
+    static volatile LONG g_itemOverlayDistance = 1;
+    static float g_itemOverlayMaxDistance = 30.0f;
+    static float g_itemOverlayColor[4] = { 1.00f, 1.00f, 1.00f, 1.00f };
+
+    static volatile LONG g_spectatorListEnabled = 0;
+    static float g_spectatorListColor[4] = { 0.659f, 0.333f, 0.969f, 1.00f };
+    static float g_spectatorListPos[2] = { -1.0f, -1.0f };
+    static bool g_spectatorDragging = false;
+    static ImVec2 g_spectatorDragOffset(0.0f, 0.0f);
+
+    enum InfoFlag : uint32_t {
+        FlagMoney = 1 << 0,
+        FlagArmor = 1 << 1,
+        FlagKit = 1 << 2,
+        FlagScoped = 1 << 3,
+        FlagDefusing = 1 << 4,
+        FlagFlashed = 1 << 5,
+        FlagPing = 1 << 6,
+        FlagDistance = 1 << 7,
+        FlagCount = 8
+    };
 
     struct Bounds {
         float minX;
@@ -418,6 +459,150 @@ namespace Esp {
         DrawOutlinedText(dl, x, y, e.name, ToU32(col));
     }
 
+    static void DrawWeapon(ImDrawList* dl, const Bounds& b,
+        const CombatShared::Enemy& e, SideOffsets& off)
+    {
+        if (g_weaponEnabled == 0) return;
+        if (!e.hasWeapon) return;
+        if (e.weaponName[0] == '\0') return;
+
+        const char* name = e.weaponName;
+        if (strncmp(name, "weapon_", 7) == 0) name += 7;
+        if (name[0] == '\0') return;
+
+        const ImVec2 ts = ImGui::CalcTextSize(name);
+        const float x = b.minX + ((b.maxX - b.minX) * 0.5f) - (ts.x * 0.5f);
+        const float y = b.maxY + 2.0f + off.bottom;
+        off.bottom += ts.y + 2.0f;
+
+        const float* col = e.visible ? g_weaponColor : g_weaponOccludedColor;
+        DrawOutlinedText(dl, x, y, name, ToU32(col));
+    }
+
+    static void DrawFlags(ImDrawList* dl, const Bounds& b, const CombatShared::Enemy& e) {
+        if (g_flagsEnabled == 0) return;
+
+        const LONG flags = g_flags;
+        if (flags == 0) return;
+
+        const float x = b.maxX + 4.0f;
+        float y = b.minY;
+        char buf[32];
+
+        const auto drawFlag = [&](const char* text, ImU32 color) {
+            DrawOutlinedText(dl, x, y, text, color);
+            y += ImGui::GetTextLineHeight();
+        };
+
+        if (flags & FlagMoney) {
+            snprintf(buf, sizeof(buf), "$%d", e.money);
+            drawFlag(buf, IM_COL32(120, 230, 120, 255));
+        }
+
+        if ((flags & FlagArmor) && e.armor > 0) {
+            drawFlag(e.hasHelmet ? "hk" : "k", IM_COL32(120, 180, 255, 255));
+        }
+
+        if ((flags & FlagKit) && e.hasDefuser) {
+            drawFlag("kit", IM_COL32(120, 235, 235, 255));
+        }
+
+        if ((flags & FlagScoped) && e.isScoped) {
+            drawFlag("zoom", IM_COL32(250, 220, 120, 255));
+        }
+
+        if ((flags & FlagDefusing) && e.isDefusing) {
+            drawFlag("defusing", IM_COL32(250, 160, 90, 255));
+        }
+
+        if ((flags & FlagFlashed) && e.isFlashed) {
+            drawFlag("flashed", IM_COL32(255, 255, 180, 255));
+        }
+
+        if (flags & FlagPing) {
+            ImU32 pingColor;
+            if (e.ping <= 20)      pingColor = IM_COL32(98, 217, 109, 255);
+            else if (e.ping <= 50) pingColor = IM_COL32(230, 206, 137, 255);
+            else if (e.ping <= 70) pingColor = IM_COL32(230, 156, 110, 255);
+            else                   pingColor = IM_COL32(222, 59, 59, 255);
+            snprintf(buf, sizeof(buf), "%dms", e.ping);
+            drawFlag(buf, pingColor);
+        }
+
+        if (flags & FlagDistance) {
+            snprintf(buf, sizeof(buf), "%.0fm", e.distance);
+            drawFlag(buf, IM_COL32(235, 235, 235, 255));
+        }
+    }
+
+    static bool ReadViewAngles(Vec3& out) {
+        if (!OffsetConfig::globals.dwViewAngles) return false;
+        __try {
+            out = *reinterpret_cast<Vec3*>(OffsetConfig::globals.dwViewAngles);
+            return true;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) {
+            return false;
+        }
+    }
+
+    static void DrawOofArrow(ImDrawList* dl, const CombatShared::Enemy& e,
+        const Vec3& localEye, const Vec3& viewAngles)
+    {
+        if (g_oofEnabled == 0) return;
+        if (e.headPos.Length() < 1.0f) return;
+
+        ImGuiIO& io = ImGui::GetIO();
+        const float sw = io.DisplaySize.x;
+        const float sh = io.DisplaySize.y;
+        if (sw < 100.0f || sh < 100.0f) return;
+
+        Vec3 headScreen;
+        if (CombatShared::WorldToScreen(e.headPos, headScreen)) {
+            if (headScreen.x >= 0.0f && headScreen.x <= sw &&
+                headScreen.y >= 0.0f && headScreen.y <= sh) {
+                return;
+            }
+        }
+
+        const Vec3 toTarget = e.origin - localEye;
+        if (toTarget.Length2D() < 1.0f) return;
+
+        const float targetYaw = atan2f(toTarget.y, toTarget.x);
+        const float viewYaw = viewAngles.y * 3.14159265f / 180.0f;
+        const float angle = viewYaw - targetYaw - 1.57079632679f;
+
+        const float rx = g_oofRadiusX;
+        const float ry = g_oofRadiusY;
+        const float width = g_oofWidth;
+        const float height = g_oofHeight;
+        if (rx < 1.0f || ry < 1.0f || width < 1.0f || height < 1.0f) return;
+
+        const float cx = sw * 0.5f;
+        const float cy = sh * 0.5f;
+
+        const float fx = cosf(angle);
+        const float fy = sinf(angle);
+        const float px = -fy;
+        const float py = fx;
+
+        const float tipX = cx + fx * rx;
+        const float tipY = cy + fy * ry;
+
+        const float baseCx = tipX - fx * height;
+        const float baseCy = tipY - fy * height;
+        const float halfW = width * 0.5f;
+
+        const float blX = baseCx - px * halfW;
+        const float blY = baseCy - py * halfW;
+        const float brX = baseCx + px * halfW;
+        const float brY = baseCy + py * halfW;
+
+        const float* col = e.visible ? g_oofVisibleColor : g_oofOccludedColor;
+        dl->AddTriangleFilled(
+            ImVec2(tipX, tipY), ImVec2(blX, blY), ImVec2(brX, brY), ToU32(col));
+    }
+
     static void DrawBoneDebug(ImDrawList* dl, const CombatShared::Enemy& e) {
         const ImU32 dotCol = IM_COL32(255, 255, 0, 255);
         const ImU32 textCol = IM_COL32(255, 255, 255, 255);
@@ -517,7 +702,143 @@ namespace Esp {
         dl->AddCircle(ImVec2(cx, cy), radius, ToU32(g_fovCircleColor), 0, 1.5f);
     }
 
+    static void DrawItemOverlay(ImDrawList* dl) {
+        if (g_itemOverlayEnabled == 0) return;
+        if (g_itemOverlayText == 0 && g_itemOverlayDistance == 0) return;
+        if (!CombatShared::GetLocalPawn()) return;
+
+        const auto items = CombatShared::GetWorldItemsCached();
+        if (items.empty()) return;
+
+        const ImU32 color = ToU32(g_itemOverlayColor);
+
+        for (const auto& item : items) {
+            if (g_itemOverlayMaxDistance > 0.0f && item.distance > g_itemOverlayMaxDistance) continue;
+
+            Vec3 screen;
+            if (!CombatShared::WorldToScreen(item.origin, screen)) continue;
+
+            const bool showText = g_itemOverlayText != 0 && item.name[0] != '\0';
+            const bool showDistance = g_itemOverlayDistance != 0;
+
+            char label[128];
+            if (showText && showDistance) {
+                snprintf(label, sizeof(label), "%s [%.0fm]", item.name, item.distance);
+            }
+            else if (showText) {
+                snprintf(label, sizeof(label), "%s", item.name);
+            }
+            else {
+                snprintf(label, sizeof(label), "[%.0fm]", item.distance);
+            }
+
+            const ImVec2 size = ImGui::CalcTextSize(label);
+            DrawOutlinedText(dl, screen.x - size.x * 0.5f, screen.y, label, color);
+        }
+    }
+
+    static void ClampSpectatorPosition(float& x, float& y, float width, float height) {
+        const ImVec2 display = ImGui::GetIO().DisplaySize;
+        if (x < 0.0f) x = 0.0f;
+        if (y < 0.0f) y = 0.0f;
+        if (x > display.x - width) x = display.x - width;
+        if (y > display.y - height) y = display.y - height;
+        if (x < 0.0f) x = 0.0f;
+        if (y < 0.0f) y = 0.0f;
+    }
+
+    static bool PointerOverMenu(const ImVec2& pos) {
+        ImGuiWindow* menu = ImGui::FindWindowByName("##lavender_root");
+        if (!menu || !menu->WasActive) return false;
+        return pos.x >= menu->Pos.x && pos.x <= menu->Pos.x + menu->Size.x
+            && pos.y >= menu->Pos.y && pos.y <= menu->Pos.y + menu->Size.y;
+    }
+
+    static void UpdateSpectatorDrag(float x, float y, float width, float height) {
+        const ImGuiIO& io = ImGui::GetIO();
+        const ImVec2 mouse = io.MousePos;
+
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) g_spectatorDragging = false;
+
+        const bool hovered = mouse.x >= x && mouse.x <= x + width
+            && mouse.y >= y && mouse.y <= y + height;
+
+        const bool popupOpen = ImGui::IsPopupOpen(nullptr,
+            ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+
+        if (!g_spectatorDragging && hovered && !popupOpen && !PointerOverMenu(mouse)
+            && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            g_spectatorDragging = true;
+            g_spectatorDragOffset = ImVec2(mouse.x - x, mouse.y - y);
+        }
+
+        if (!g_spectatorDragging) return;
+
+        float nx = mouse.x - g_spectatorDragOffset.x;
+        float ny = mouse.y - g_spectatorDragOffset.y;
+        ClampSpectatorPosition(nx, ny, width, height);
+
+        g_spectatorListPos[0] = nx;
+        g_spectatorListPos[1] = ny;
+    }
+
+    static void DrawSpectatorList(ImDrawList* dl) {
+        if (g_spectatorListEnabled == 0) return;
+        if (!CombatShared::GetLocalPawn()) return;
+
+        const auto spectators = CombatShared::GetSpectatorsCached();
+        if (spectators.empty()) return;
+
+        const ImGuiIO& io = ImGui::GetIO();
+        const float margin = 12.0f;
+        const float pad = 8.0f;
+        const float rowH = ImGui::GetTextLineHeight() + 6.0f;
+
+        float maxWidth = ImGui::CalcTextSize("Spectators").x;
+        for (const auto& s : spectators) {
+            const float w = ImGui::CalcTextSize(s.c_str()).x;
+            if (w > maxWidth) maxWidth = w;
+        }
+
+        const float boxW = maxWidth + pad * 2.0f;
+        const float boxH = rowH * (float)(spectators.size() + 1);
+
+        const bool hasPosition = g_spectatorListPos[0] >= 0.0f && g_spectatorListPos[1] >= 0.0f;
+        float x = hasPosition ? g_spectatorListPos[0] : io.DisplaySize.x - boxW - margin;
+        float y = hasPosition ? g_spectatorListPos[1] : io.DisplaySize.y * 0.5f - boxH * 0.5f;
+
+        if (Renderer::IsMenuOpen()) {
+            UpdateSpectatorDrag(x, y, boxW, boxH);
+
+            if (g_spectatorListPos[0] >= 0.0f && g_spectatorListPos[1] >= 0.0f) {
+                x = g_spectatorListPos[0];
+                y = g_spectatorListPos[1];
+            }
+        }
+
+        ClampSpectatorPosition(x, y, boxW, boxH);
+
+        dl->AddRectFilled(ImVec2(x, y), ImVec2(x + boxW, y + boxH), IM_COL32(12, 12, 14, 200), 4.0f);
+        dl->AddRect(ImVec2(x, y), ImVec2(x + boxW, y + boxH), IM_COL32(0, 0, 0, 200), 4.0f);
+
+        const ImU32 headerColor = ImGui::ColorConvertFloat4ToU32(
+            ImVec4(g_spectatorListColor[0], g_spectatorListColor[1], g_spectatorListColor[2], 1.0f));
+        dl->AddText(ImVec2(x + pad, y + 3.0f), headerColor, "Spectators");
+
+        float ty = y + rowH;
+        for (const auto& s : spectators) {
+            dl->AddText(ImVec2(x + pad, ty + 3.0f), IM_COL32(235, 235, 235, 255), s.c_str());
+            ty += rowH;
+        }
+    }
+
     void Render() {
+        ImDrawList* dl = ImGui::GetBackgroundDrawList();
+        if (!dl) return;
+
+        DrawItemOverlay(dl);
+        DrawSpectatorList(dl);
+
         if (g_enabled == 0) return;
 
         uintptr_t localPawn = CombatShared::GetLocalPawn();
@@ -526,19 +847,15 @@ namespace Esp {
         const int localTeam = ReadTeam(localPawn);
 
         const auto enemies = CombatShared::GetEnemiesCached();
-        if (enemies.empty()) return;
-
-        ImDrawList* dl = ImGui::GetBackgroundDrawList();
-        if (!dl) return;
 
         Vec3 localEye;
         const bool haveEye = CombatShared::GetEyePosition(localPawn, localEye);
 
+        Vec3 viewAngles;
+        const bool haveViewAngles = ReadViewAngles(viewAngles);
+
         for (const auto& e : enemies) {
             if (g_teamCheck != 0 && e.team == localTeam) continue;
-
-            Bounds b;
-            if (!ComputeBounds(e.pawn, e.origin, b)) continue;
 
             bool visible = false;
             if (haveEye && e.headPos.Length() > 1.0f) {
@@ -547,6 +864,13 @@ namespace Esp {
 
             CombatShared::Enemy shaded = e;
             shaded.visible = visible;
+
+            if (haveEye && haveViewAngles) {
+                DrawOofArrow(dl, shaded, localEye, viewAngles);
+            }
+
+            Bounds b;
+            if (!ComputeBounds(e.pawn, e.origin, b)) continue;
 
             if (g_skeletonDebug != 0) {
                 DrawBoneDebug(dl, shaded);
@@ -560,6 +884,8 @@ namespace Esp {
             DrawHealthBar(dl, b, shaded, off);
             DrawAmmoBar(dl, b, shaded, off);
             DrawName(dl, b, shaded, off);
+            DrawWeapon(dl, b, shaded, off);
+            DrawFlags(dl, b, shaded);
         }
 
         DrawFovCircle(dl);
@@ -767,5 +1093,140 @@ namespace Esp {
         g_fovCircleColor[1] = color[1];
         g_fovCircleColor[2] = color[2];
         g_fovCircleColor[3] = color[3];
+    }
+
+    bool IsWeaponEnabled() { return g_weaponEnabled != 0; }
+    void SetWeaponEnabled(bool enabled) { InterlockedExchange(&g_weaponEnabled, enabled ? 1 : 0); }
+
+    float* GetWeaponColor() { return g_weaponColor; }
+    float* GetWeaponOccludedColor() { return g_weaponOccludedColor; }
+
+    void SetWeaponColor(const float color[4]) {
+        g_weaponColor[0] = color[0];
+        g_weaponColor[1] = color[1];
+        g_weaponColor[2] = color[2];
+        g_weaponColor[3] = color[3];
+    }
+
+    void SetWeaponOccludedColor(const float color[4]) {
+        g_weaponOccludedColor[0] = color[0];
+        g_weaponOccludedColor[1] = color[1];
+        g_weaponOccludedColor[2] = color[2];
+        g_weaponOccludedColor[3] = color[3];
+    }
+
+    bool IsFlagsEnabled() { return g_flagsEnabled != 0; }
+    void SetFlagsEnabled(bool enabled) { InterlockedExchange(&g_flagsEnabled, enabled ? 1 : 0); }
+
+    uint32_t GetFlags() { return (uint32_t)g_flags; }
+
+    void SetFlags(uint32_t flags) {
+        InterlockedExchange(&g_flags, (LONG)(flags & ((1u << FlagCount) - 1u)));
+    }
+
+    bool GetFlag(int index) {
+        if (index < 0 || index >= FlagCount) return false;
+        return (g_flags & (1 << index)) != 0;
+    }
+
+    void SetFlag(int index, bool enabled) {
+        if (index < 0 || index >= FlagCount) return;
+        LONG current = InterlockedCompareExchange(&g_flags, 0, 0);
+        LONG updated;
+        do {
+            updated = enabled ? (current | (1 << index)) : (current & ~(1 << index));
+            LONG previous = InterlockedCompareExchange(&g_flags, updated, current);
+            if (previous == current) break;
+            current = previous;
+        } while (true);
+    }
+
+    bool IsOofEnabled() { return g_oofEnabled != 0; }
+    void SetOofEnabled(bool enabled) { InterlockedExchange(&g_oofEnabled, enabled ? 1 : 0); }
+
+    float GetOofRadiusX() { return g_oofRadiusX; }
+    void SetOofRadiusX(float radius) {
+        if (radius < 50.0f) radius = 50.0f;
+        if (radius > 1000.0f) radius = 1000.0f;
+        g_oofRadiusX = radius;
+    }
+
+    float GetOofRadiusY() { return g_oofRadiusY; }
+    void SetOofRadiusY(float radius) {
+        if (radius < 50.0f) radius = 50.0f;
+        if (radius > 1000.0f) radius = 1000.0f;
+        g_oofRadiusY = radius;
+    }
+
+    float GetOofWidth() { return g_oofWidth; }
+    void SetOofWidth(float width) {
+        if (width < 4.0f) width = 4.0f;
+        if (width > 80.0f) width = 80.0f;
+        g_oofWidth = width;
+    }
+
+    float GetOofHeight() { return g_oofHeight; }
+    void SetOofHeight(float height) {
+        if (height < 4.0f) height = 4.0f;
+        if (height > 80.0f) height = 80.0f;
+        g_oofHeight = height;
+    }
+
+    float* GetOofVisibleColor() { return g_oofVisibleColor; }
+    float* GetOofOccludedColor() { return g_oofOccludedColor; }
+
+    void SetOofVisibleColor(const float color[4]) {
+        g_oofVisibleColor[0] = color[0];
+        g_oofVisibleColor[1] = color[1];
+        g_oofVisibleColor[2] = color[2];
+        g_oofVisibleColor[3] = color[3];
+    }
+
+    void SetOofOccludedColor(const float color[4]) {
+        g_oofOccludedColor[0] = color[0];
+        g_oofOccludedColor[1] = color[1];
+        g_oofOccludedColor[2] = color[2];
+        g_oofOccludedColor[3] = color[3];
+    }
+
+    bool IsItemOverlayEnabled() { return g_itemOverlayEnabled != 0; }
+    void SetItemOverlayEnabled(bool enabled) { InterlockedExchange(&g_itemOverlayEnabled, enabled ? 1 : 0); }
+
+    bool IsItemOverlayText() { return g_itemOverlayText != 0; }
+    void SetItemOverlayText(bool enabled) { InterlockedExchange(&g_itemOverlayText, enabled ? 1 : 0); }
+
+    bool IsItemOverlayDistance() { return g_itemOverlayDistance != 0; }
+    void SetItemOverlayDistance(bool enabled) { InterlockedExchange(&g_itemOverlayDistance, enabled ? 1 : 0); }
+
+    float GetItemOverlayMaxDistance() { return g_itemOverlayMaxDistance; }
+    void SetItemOverlayMaxDistance(float distance) {
+        if (distance < 0.0f) distance = 0.0f;
+        if (distance > 200.0f) distance = 200.0f;
+        g_itemOverlayMaxDistance = distance;
+    }
+
+    float* GetItemOverlayColor() { return g_itemOverlayColor; }
+    void SetItemOverlayColor(const float color[4]) {
+        g_itemOverlayColor[0] = color[0];
+        g_itemOverlayColor[1] = color[1];
+        g_itemOverlayColor[2] = color[2];
+        g_itemOverlayColor[3] = color[3];
+    }
+
+    bool IsSpectatorListEnabled() { return g_spectatorListEnabled != 0; }
+    void SetSpectatorListEnabled(bool enabled) { InterlockedExchange(&g_spectatorListEnabled, enabled ? 1 : 0); }
+
+    float* GetSpectatorListColor() { return g_spectatorListColor; }
+    void SetSpectatorListColor(const float color[4]) {
+        g_spectatorListColor[0] = color[0];
+        g_spectatorListColor[1] = color[1];
+        g_spectatorListColor[2] = color[2];
+        g_spectatorListColor[3] = color[3];
+    }
+
+    float* GetSpectatorListPosition() { return g_spectatorListPos; }
+    void SetSpectatorListPosition(const float position[2]) {
+        g_spectatorListPos[0] = position[0];
+        g_spectatorListPos[1] = position[1];
     }
 }

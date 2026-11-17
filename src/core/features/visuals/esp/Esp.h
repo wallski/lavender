@@ -101,4 +101,61 @@ namespace Esp {
 
     float* GetFovCircleColor();
     void SetFovCircleColor(const float color[4]);
+
+    bool IsWeaponEnabled();
+    void SetWeaponEnabled(bool enabled);
+
+    float* GetWeaponColor();
+    float* GetWeaponOccludedColor();
+    void SetWeaponColor(const float color[4]);
+    void SetWeaponOccludedColor(const float color[4]);
+
+    bool IsFlagsEnabled();
+    void SetFlagsEnabled(bool enabled);
+
+    uint32_t GetFlags();
+    void SetFlags(uint32_t flags);
+    bool GetFlag(int index);
+    void SetFlag(int index, bool enabled);
+
+    bool IsOofEnabled();
+    void SetOofEnabled(bool enabled);
+
+    float GetOofRadiusX();
+    void SetOofRadiusX(float radius);
+    float GetOofRadiusY();
+    void SetOofRadiusY(float radius);
+    float GetOofWidth();
+    void SetOofWidth(float width);
+    float GetOofHeight();
+    void SetOofHeight(float height);
+
+    float* GetOofVisibleColor();
+    float* GetOofOccludedColor();
+    void SetOofVisibleColor(const float color[4]);
+    void SetOofOccludedColor(const float color[4]);
+
+    bool IsItemOverlayEnabled();
+    void SetItemOverlayEnabled(bool enabled);
+
+    bool IsItemOverlayText();
+    void SetItemOverlayText(bool enabled);
+
+    bool IsItemOverlayDistance();
+    void SetItemOverlayDistance(bool enabled);
+
+    float GetItemOverlayMaxDistance();
+    void SetItemOverlayMaxDistance(float distance);
+
+    float* GetItemOverlayColor();
+    void SetItemOverlayColor(const float color[4]);
+
+    bool IsSpectatorListEnabled();
+    void SetSpectatorListEnabled(bool enabled);
+
+    float* GetSpectatorListColor();
+    void SetSpectatorListColor(const float color[4]);
+
+    float* GetSpectatorListPosition();
+    void SetSpectatorListPosition(const float position[2]);
 }

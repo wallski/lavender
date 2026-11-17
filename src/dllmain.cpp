@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "config/OffsetConfig.h"
 #include "core/config/ConfigManager.h"
+#include "core/diagnostics/Log.h"
 #include "core/hooks/PresentHook.h"
 #include "core/systems/systems.hpp"
 #include "core/systems/Tracing.h"
@@ -13,7 +14,12 @@
 #include "core/features/visuals/chams/Chams.h"
 #include "core/features/visuals/chams/Materials.h"
 #include "core/features/visuals/esp/Esp.h"
+#include "core/features/visuals/glow/Glow.h"
 #include "core/features/visuals/skybox/Skybox.h"
+#include "core/features/visuals/world/World.h"
+#include "core/features/visuals/particles/Particles.h"
+#include "core/features/visuals/effects/Effects.h"
+#include "core/features/visuals/radar/Radar.h"
 #include "core/features/visuals/removals/Removals.h"
 #include "core/features/visuals/bombtimer/BombTimer.h"
 #include "core/features/visuals/thirdperson/ThirdPerson.h"
@@ -54,7 +60,7 @@ static void LogInit(const char* anchor) {
     }
 }
 
-static void Log(const char* fmt, ...) {
+void Log(const char* fmt, ...) {
     char buf[4096];
     va_list args;
     va_start(args, fmt);
@@ -175,9 +181,6 @@ void MainThread(HMODULE hModule) {
     }
     OffsetConfig::Resolve();
 
-    Chams::SetEntityListGlobal(OffsetConfig::globals.dwEntityList);
-    Chams::SetLocalPawnGlobal(OffsetConfig::globals.dwLocalPlayerPawn);
-
     ConfigManager::Initialize();
 
     if (!Materials::Initialize()) Log("[Lavender] Materials failed\n");
@@ -217,6 +220,19 @@ void MainThread(HMODULE hModule) {
         Log("[Lavender] Sort pattern NOT FOUND\n");
     }
 
+    if (Chams::Initialize()) Log("[Lavender] Chams hook installed\n");
+    else                     Log("[Lavender] Chams hook install FAILED\n");
+
+    if (Glow::Initialize()) Log("[Lavender] Glow hooks installed\n");
+    else                    Log("[Lavender] Glow hooks install FAILED\n");
+
+    if (World::Initialize()) Log("[Lavender] World hooks installed\n");
+    else                     Log("[Lavender] World hooks install FAILED\n");
+
+    if (!Particles::Initialize()) Log("[Lavender] Particles unavailable\n");
+    Effects::Initialize();
+    Radar::Initialize();
+
     Log("[Lavender] Ready.\n");
 
     while (!Renderer::ShouldUnload()) {
@@ -229,11 +245,17 @@ void MainThread(HMODULE hModule) {
     Grenade::Shutdown();
     GrenadeHelper::Shutdown();
     ThirdPerson::Shutdown();
+    Effects::Shutdown();
+    Radar::Shutdown();
     CreateMoveHook::Shutdown();
     InputHelper::Shutdown();
     BombTimer::Shutdown();
     Removals::Shutdown();
     RestoreSortHook();
+    Chams::Shutdown();
+    Glow::Shutdown();
+    World::Shutdown();
+    Particles::Shutdown();
     Lagcomp::Shutdown();
     Tracing::Shutdown();
     CombatShared::Shutdown();

@@ -11,6 +11,8 @@ namespace ConfigManager {
     bool Delete(const std::string& name);
     bool Exists(const std::string& name);
 
+    void DisableAll();
+
     std::vector<std::string> List();
 
     const std::string& GetCurrentName();

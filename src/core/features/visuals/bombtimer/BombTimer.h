@@ -18,6 +18,9 @@ namespace BombTimer {
     bool IsSiteEnabled();
     void SetSiteEnabled(bool enabled);
 
+    bool IsHudEnabled();
+    void SetHudEnabled(bool enabled);
+
     float GetScale();
     void SetScale(float scale);
 

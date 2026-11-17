@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "GrenadeHelper.h"
+#include "Grenade.h"
 #include "core/config/ConfigManager.h"
 #include "core/features/combat/CombatShared.h"
 #include "config/OffsetConfig.h"
@@ -1160,6 +1161,49 @@ namespace GrenadeHelper {
         }
     }
 
+    void DrawTrajectoryCard() {
+        bool enabled = Grenade::IsEnabled();
+        bool bounces = Grenade::IsShowBounces();
+        bool landing = Grenade::IsShowLanding();
+        bool aura = Grenade::IsShowAura();
+        float thickness = Grenade::GetThickness();
+        float color[4];
+        float smokeColor[4];
+        float fireColor[4];
+        memcpy(color, Grenade::GetColor(), sizeof(color));
+        memcpy(smokeColor, Grenade::GetSmokeColor(), sizeof(smokeColor));
+        memcpy(fireColor, Grenade::GetFireColor(), sizeof(fireColor));
+
+        Widgets::BeginCard("GRENADE TRAJECTORY", 8);
+
+        if (Widgets::Toggle("Enabled", &enabled)) {
+            Grenade::SetEnabled(enabled);
+        }
+        if (Widgets::Toggle("Show bounces", &bounces)) {
+            Grenade::SetShowBounces(bounces);
+        }
+        if (Widgets::Toggle("Show landing", &landing)) {
+            Grenade::SetShowLanding(landing);
+        }
+        if (Widgets::Toggle("Show smoke/fire area", &aura)) {
+            Grenade::SetShowAura(aura);
+        }
+        if (Widgets::ColorPicker("Trajectory color", color)) {
+            Grenade::SetColor(color);
+        }
+        if (Widgets::ColorPicker("Smoke color", smokeColor)) {
+            Grenade::SetSmokeColor(smokeColor);
+        }
+        if (Widgets::ColorPicker("Fire color", fireColor)) {
+            Grenade::SetFireColor(fireColor);
+        }
+        if (Widgets::SliderFloat("Thickness", &thickness, 1.0f, 5.0f, "%.1f")) {
+            Grenade::SetThickness(thickness);
+        }
+
+        Widgets::EndCard();
+    }
+
     void DrawMenu() {
         const float totalW = ImGui::GetContentRegionAvail().x;
         const float gap = 10.0f;
@@ -1205,6 +1249,9 @@ namespace GrenadeHelper {
         if (Widgets::Toggle("Frag", &frag)) SetFilter(2, frag);
         if (Widgets::Toggle("Flash", &flash)) SetFilter(3, flash);
         Widgets::EndCard();
+
+        ImGui::Dummy(ImVec2(0, 4));
+        DrawTrajectoryCard();
 
         ImGui::EndChild();
 

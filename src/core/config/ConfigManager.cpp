@@ -2,9 +2,13 @@
 #include "ConfigManager.h"
 #include "../features/visuals/chams/Chams.h"
 #include "../features/visuals/chams/Materials.h"
+#include "../features/visuals/glow/Glow.h"
 #include "../features/visuals/esp/Esp.h"
 #include "../features/visuals/removals/Removals.h"
 #include "../features/visuals/skybox/Skybox.h"
+#include "../features/visuals/world/World.h"
+#include "../features/visuals/effects/Effects.h"
+#include "../features/visuals/radar/Radar.h"
 #include "../features/visuals/bombtimer/BombTimer.h"
 #include "../features/visuals/thirdperson/ThirdPerson.h"
 #include "../features/visuals/backtrack/Backtrack.h"
@@ -14,6 +18,7 @@
 #include "../features/visuals/grenade/Grenade.h"
 #include "../features/visuals/grenade/GrenadeHelper.h"
 #include "../features/movement/Movement.h"
+#include "../diagnostics/Log.h"
 #include "../../render/Renderer.h"
 #include "../../render/Style.h"
 #include <ShlObj.h>
@@ -25,14 +30,6 @@
 #pragma comment(lib, "shell32.lib")
 
 namespace ConfigManager {
-
-    struct ChamsData {
-        bool enabled = false;
-        int material = 2;
-        bool occluded = false;
-        bool teamCheck = false;
-        float color[4] = { 0.0f, 1.0f, 0.4f, 1.0f };
-    };
 
     struct EspData {
         bool enabled = true;
@@ -74,6 +71,34 @@ namespace ConfigManager {
 
         bool fovCircleEnabled = false;
         float fovCircleColor[4] = { 0.659f, 0.333f, 0.969f, 0.85f };
+
+        bool weaponEnabled = false;
+        float weaponColor[4] = { 1.00f, 1.00f, 1.00f, 1.00f };
+        float weaponOccluded[4] = { 0.850f, 0.500f, 0.500f, 1.00f };
+
+        bool flagsEnabled = false;
+        int flags = 0x82;
+
+        bool oofEnabled = false;
+        float oofRadiusX = 200.0f;
+        float oofRadiusY = 200.0f;
+        float oofWidth = 20.0f;
+        float oofHeight = 15.0f;
+        float oofVisible[4] = { 1.000f, 0.671f, 0.918f, 1.00f };
+        float oofOccluded[4] = { 0.678f, 0.753f, 1.000f, 1.00f };
+
+        bool itemOverlayEnabled = false;
+        bool itemOverlayText = true;
+        bool itemOverlayDistance = true;
+        float itemOverlayMaxDistance = 30.0f;
+        float itemOverlayColor[4] = { 1.00f, 1.00f, 1.00f, 1.00f };
+
+        bool spectatorListEnabled = false;
+        float spectatorListColor[4] = { 0.659f, 0.333f, 0.969f, 1.00f };
+        float spectatorListX = -1.0f;
+        float spectatorListY = -1.0f;
+
+        bool radarEnabled = false;
     };
 
     struct BacktrackData {
@@ -108,6 +133,7 @@ namespace ConfigManager {
         float grenadeThickness = 2.0f;
 
         bool bombTimerEnabled = false;
+        bool bombTimerHud = false;
         bool bombTimerDefuse = true;
         bool bombTimerSite = true;
         float bombTimerScale = 1.0f;
@@ -116,6 +142,41 @@ namespace ConfigManager {
 
         bool skyboxEnabled = false;
         int skyboxIndex = 0;
+
+        bool fogEnabled = false;
+        float fogDensity = 0.5f;
+        float fogAnisotropy = 0.5f;
+        float fogDrawDistance = 8000.0f;
+        float fogColor[4] = { 0.627f, 0.686f, 0.824f, 1.0f };
+
+        bool bloomEnabled = false;
+        float bloomValue = 2.0f;
+
+        bool gammaEnabled = false;
+        float gammaValue = 2.2f;
+
+        bool dofEnabled = false;
+        float dofNearBlurry = 0.0f;
+        float dofNearCrisp = 5.0f;
+        float dofFarCrisp = 600.0f;
+        float dofFarBlurry = 1400.0f;
+
+        bool wetnessEnabled = false;
+        float wetnessDensity = 1.8f;
+        float wetnessSpeed = 0.8f;
+
+        bool windEnabled = false;
+        float windStrength = 3.0f;
+        float windDirection = 0.0f;
+        float windTurbulence = 1.0f;
+
+        bool weatherEnabled = false;
+        int weatherType = 0;
+        float weatherColor[4] = { 0.459f, 0.471f, 0.557f, 0.565f };
+
+        bool tracerEnabled = false;
+        float tracerColor[4] = { 1.0f, 0.85f, 0.35f, 1.0f };
+        float tracerDuration = 0.4f;
 
         bool thirdPersonEnabled = false;
         int thirdPersonKey = VK_MBUTTON;
@@ -200,15 +261,112 @@ namespace ConfigManager {
         catch (...) { return fallback; }
     }
 
-    static void ParseChamsKey(const std::string& key, const std::string& val, ChamsData& d) {
-        if (key == "chams.enabled") d.enabled = ParseBool(val);
-        else if (key == "chams.material") d.material = ParseInt(val, d.material);
-        else if (key == "chams.occluded") d.occluded = ParseBool(val);
-        else if (key == "chams.team_check") d.teamCheck = ParseBool(val);
-        else if (key == "chams.color_r") d.color[0] = ParseFloat(val, d.color[0]);
-        else if (key == "chams.color_g") d.color[1] = ParseFloat(val, d.color[1]);
-        else if (key == "chams.color_b") d.color[2] = ParseFloat(val, d.color[2]);
-        else if (key == "chams.color_a") d.color[3] = ParseFloat(val, d.color[3]);
+    static bool ParseChamsKey(const std::string& key, const std::string& val) {
+        static const char* targetKeys[] = {
+            "enemy", "team", "local", "enemy_ragdoll", "team_ragdoll", "local_ragdoll",
+            "item_pistol", "item_smg", "item_rifle", "item_shotgun", "item_sniper", "item_other"
+        };
+        static const char* layerKeys[] = { "primary", "secondary", "overlay" };
+
+        for (int t = 0; t < (int)Chams::Target::Count; ++t) {
+            const std::string targetBase = std::string("chams.") + targetKeys[t] + ".";
+            if (key == targetBase + "enabled") {
+                Chams::SetTargetEnabled((Chams::Target)t, ParseBool(val));
+                return true;
+            }
+
+            for (int l = 0; l < (int)Chams::Layer::Count; ++l) {
+                const std::string layerBase = targetBase + layerKeys[l] + ".";
+                if (key.rfind(layerBase, 0) != 0) continue;
+
+                const std::string field = key.substr(layerBase.size());
+                const Chams::Target target = (Chams::Target)t;
+                const Chams::Layer layer = (Chams::Layer)l;
+
+                if (field == "enabled") {
+                    Chams::SetLayerEnabled(target, layer, ParseBool(val));
+                }
+                else if (field == "material") {
+                    Chams::SetLayerMaterial(target, layer, ParseInt(val, Chams::GetLayerMaterial(target, layer)));
+                }
+                else if (field == "occluded") {
+                    Chams::SetLayerOccluded(target, layer, ParseBool(val));
+                }
+                else if (field.rfind("color_", 0) == 0) {
+                    float color[4];
+                    memcpy(color, Chams::GetLayerColor(target, layer), sizeof(color));
+                    if      (field == "color_r") color[0] = ParseFloat(val, color[0]);
+                    else if (field == "color_g") color[1] = ParseFloat(val, color[1]);
+                    else if (field == "color_b") color[2] = ParseFloat(val, color[2]);
+                    else if (field == "color_a") color[3] = ParseFloat(val, color[3]);
+                    else return false;
+                    Chams::SetLayerColor(target, layer, color);
+                }
+                else {
+                    return false;
+                }
+
+                return true;
+            }
+        }
+
+        const Chams::Target enemy = Chams::Target::Enemy;
+        const Chams::Layer primary = Chams::Layer::Primary;
+
+        if (key == "chams.enabled") Chams::SetTargetEnabled(enemy, ParseBool(val));
+        else if (key == "chams.material") Chams::SetLayerMaterial(enemy, primary, ParseInt(val, Chams::GetLayerMaterial(enemy, primary)));
+        else if (key == "chams.occluded") Chams::SetLayerOccluded(enemy, primary, ParseBool(val));
+        else if (key.rfind("chams.color_", 0) == 0) {
+            float color[4];
+            memcpy(color, Chams::GetLayerColor(enemy, primary), sizeof(color));
+            if      (key == "chams.color_r") color[0] = ParseFloat(val, color[0]);
+            else if (key == "chams.color_g") color[1] = ParseFloat(val, color[1]);
+            else if (key == "chams.color_b") color[2] = ParseFloat(val, color[2]);
+            else if (key == "chams.color_a") color[3] = ParseFloat(val, color[3]);
+            else return false;
+            Chams::SetLayerColor(enemy, primary, color);
+        }
+        else {
+            return false;
+        }
+
+        return true;
+    }
+
+    static bool ParseGlowKey(const std::string& key, const std::string& val) {
+        static const char* targetKeys[] = {
+            "enemy", "team", "local", "enemy_ragdoll", "team_ragdoll", "local_ragdoll",
+            "item_pistol", "item_smg", "item_rifle", "item_shotgun", "item_sniper", "item_other"
+        };
+
+        for (int t = 0; t < (int)Glow::Target::Count; ++t) {
+            const std::string base = std::string("glow.") + targetKeys[t] + ".";
+            if (key.rfind(base, 0) != 0) continue;
+
+            const std::string field = key.substr(base.size());
+            const Glow::Target target = (Glow::Target)t;
+
+            if (field == "enabled") {
+                Glow::SetEnabled(target, ParseBool(val));
+            }
+            else if (field.rfind("color_", 0) == 0) {
+                float color[4];
+                memcpy(color, Glow::GetColor(target), sizeof(color));
+                if      (field == "color_r") color[0] = ParseFloat(val, color[0]);
+                else if (field == "color_g") color[1] = ParseFloat(val, color[1]);
+                else if (field == "color_b") color[2] = ParseFloat(val, color[2]);
+                else if (field == "color_a") color[3] = ParseFloat(val, color[3]);
+                else return false;
+                Glow::SetColor(target, color);
+            }
+            else {
+                return false;
+            }
+
+            return true;
+        }
+
+        return false;
     }
 
     static void ParseBacktrackKey(const std::string& key, const std::string& val, BacktrackData& d) {
@@ -301,6 +459,51 @@ namespace ConfigManager {
         else if (key == "esp.fov_circle_color_g") d.fovCircleColor[1] = ParseFloat(val, d.fovCircleColor[1]);
         else if (key == "esp.fov_circle_color_b") d.fovCircleColor[2] = ParseFloat(val, d.fovCircleColor[2]);
         else if (key == "esp.fov_circle_color_a") d.fovCircleColor[3] = ParseFloat(val, d.fovCircleColor[3]);
+
+        else if (key == "esp.weapon_enabled") d.weaponEnabled = ParseBool(val);
+        else if (key == "esp.weapon_color_r") d.weaponColor[0] = ParseFloat(val, d.weaponColor[0]);
+        else if (key == "esp.weapon_color_g") d.weaponColor[1] = ParseFloat(val, d.weaponColor[1]);
+        else if (key == "esp.weapon_color_b") d.weaponColor[2] = ParseFloat(val, d.weaponColor[2]);
+        else if (key == "esp.weapon_color_a") d.weaponColor[3] = ParseFloat(val, d.weaponColor[3]);
+        else if (key == "esp.weapon_occluded_r") d.weaponOccluded[0] = ParseFloat(val, d.weaponOccluded[0]);
+        else if (key == "esp.weapon_occluded_g") d.weaponOccluded[1] = ParseFloat(val, d.weaponOccluded[1]);
+        else if (key == "esp.weapon_occluded_b") d.weaponOccluded[2] = ParseFloat(val, d.weaponOccluded[2]);
+        else if (key == "esp.weapon_occluded_a") d.weaponOccluded[3] = ParseFloat(val, d.weaponOccluded[3]);
+
+        else if (key == "esp.flags_enabled") d.flagsEnabled = ParseBool(val);
+        else if (key == "esp.flags") d.flags = ParseInt(val, d.flags);
+
+        else if (key == "esp.oof_enabled") d.oofEnabled = ParseBool(val);
+        else if (key == "esp.oof_radius_x") d.oofRadiusX = ParseFloat(val, d.oofRadiusX);
+        else if (key == "esp.oof_radius_y") d.oofRadiusY = ParseFloat(val, d.oofRadiusY);
+        else if (key == "esp.oof_width") d.oofWidth = ParseFloat(val, d.oofWidth);
+        else if (key == "esp.oof_height") d.oofHeight = ParseFloat(val, d.oofHeight);
+        else if (key == "esp.oof_visible_r") d.oofVisible[0] = ParseFloat(val, d.oofVisible[0]);
+        else if (key == "esp.oof_visible_g") d.oofVisible[1] = ParseFloat(val, d.oofVisible[1]);
+        else if (key == "esp.oof_visible_b") d.oofVisible[2] = ParseFloat(val, d.oofVisible[2]);
+        else if (key == "esp.oof_visible_a") d.oofVisible[3] = ParseFloat(val, d.oofVisible[3]);
+        else if (key == "esp.oof_occluded_r") d.oofOccluded[0] = ParseFloat(val, d.oofOccluded[0]);
+        else if (key == "esp.oof_occluded_g") d.oofOccluded[1] = ParseFloat(val, d.oofOccluded[1]);
+        else if (key == "esp.oof_occluded_b") d.oofOccluded[2] = ParseFloat(val, d.oofOccluded[2]);
+        else if (key == "esp.oof_occluded_a") d.oofOccluded[3] = ParseFloat(val, d.oofOccluded[3]);
+
+        else if (key == "esp.item_overlay_enabled") d.itemOverlayEnabled = ParseBool(val);
+        else if (key == "esp.item_overlay_text") d.itemOverlayText = ParseBool(val);
+        else if (key == "esp.item_overlay_distance") d.itemOverlayDistance = ParseBool(val);
+        else if (key == "esp.item_overlay_max_distance") d.itemOverlayMaxDistance = ParseFloat(val, d.itemOverlayMaxDistance);
+        else if (key == "esp.item_overlay_color_r") d.itemOverlayColor[0] = ParseFloat(val, d.itemOverlayColor[0]);
+        else if (key == "esp.item_overlay_color_g") d.itemOverlayColor[1] = ParseFloat(val, d.itemOverlayColor[1]);
+        else if (key == "esp.item_overlay_color_b") d.itemOverlayColor[2] = ParseFloat(val, d.itemOverlayColor[2]);
+        else if (key == "esp.item_overlay_color_a") d.itemOverlayColor[3] = ParseFloat(val, d.itemOverlayColor[3]);
+
+        else if (key == "esp.spectator_list_enabled") d.spectatorListEnabled = ParseBool(val);
+        else if (key == "esp.radar_enabled") d.radarEnabled = ParseBool(val);
+        else if (key == "esp.spectator_list_color_r") d.spectatorListColor[0] = ParseFloat(val, d.spectatorListColor[0]);
+        else if (key == "esp.spectator_list_color_g") d.spectatorListColor[1] = ParseFloat(val, d.spectatorListColor[1]);
+        else if (key == "esp.spectator_list_color_b") d.spectatorListColor[2] = ParseFloat(val, d.spectatorListColor[2]);
+        else if (key == "esp.spectator_list_color_a") d.spectatorListColor[3] = ParseFloat(val, d.spectatorListColor[3]);
+        else if (key == "esp.spectator_list_x") d.spectatorListX = ParseFloat(val, d.spectatorListX);
+        else if (key == "esp.spectator_list_y") d.spectatorListY = ParseFloat(val, d.spectatorListY);
         else return false;
 
         return true;
@@ -311,6 +514,7 @@ namespace ConfigManager {
         else if (key == "removals.smoke") d.removalsSmoke = ParseBool(val);
 
         else if (key == "bombtimer.enabled") d.bombTimerEnabled = ParseBool(val);
+        else if (key == "bombtimer.hud") d.bombTimerHud = ParseBool(val);
         else if (key == "bombtimer.defuse") d.bombTimerDefuse = ParseBool(val);
         else if (key == "bombtimer.site") d.bombTimerSite = ParseBool(val);
         else if (key == "bombtimer.scale") d.bombTimerScale = ParseFloat(val, d.bombTimerScale);
@@ -325,6 +529,50 @@ namespace ConfigManager {
 
         else if (key == "world.skybox_enabled") d.skyboxEnabled = ParseBool(val);
         else if (key == "world.skybox_index") d.skyboxIndex = ParseInt(val, d.skyboxIndex);
+
+        else if (key == "world.fog_enabled") d.fogEnabled = ParseBool(val);
+        else if (key == "world.fog_density") d.fogDensity = ParseFloat(val, d.fogDensity);
+        else if (key == "world.fog_anisotropy") d.fogAnisotropy = ParseFloat(val, d.fogAnisotropy);
+        else if (key == "world.fog_draw_distance") d.fogDrawDistance = ParseFloat(val, d.fogDrawDistance);
+        else if (key == "world.fog_color_r") d.fogColor[0] = ParseFloat(val, d.fogColor[0]);
+        else if (key == "world.fog_color_g") d.fogColor[1] = ParseFloat(val, d.fogColor[1]);
+        else if (key == "world.fog_color_b") d.fogColor[2] = ParseFloat(val, d.fogColor[2]);
+        else if (key == "world.fog_color_a") d.fogColor[3] = ParseFloat(val, d.fogColor[3]);
+
+        else if (key == "world.bloom_enabled") d.bloomEnabled = ParseBool(val);
+        else if (key == "world.bloom_value") d.bloomValue = ParseFloat(val, d.bloomValue);
+
+        else if (key == "world.gamma_enabled") d.gammaEnabled = ParseBool(val);
+        else if (key == "world.gamma_value") d.gammaValue = ParseFloat(val, d.gammaValue);
+
+        else if (key == "world.dof_enabled") d.dofEnabled = ParseBool(val);
+        else if (key == "world.dof_near_blurry") d.dofNearBlurry = ParseFloat(val, d.dofNearBlurry);
+        else if (key == "world.dof_near_crisp") d.dofNearCrisp = ParseFloat(val, d.dofNearCrisp);
+        else if (key == "world.dof_far_crisp") d.dofFarCrisp = ParseFloat(val, d.dofFarCrisp);
+        else if (key == "world.dof_far_blurry") d.dofFarBlurry = ParseFloat(val, d.dofFarBlurry);
+
+        else if (key == "world.wetness_enabled") d.wetnessEnabled = ParseBool(val);
+        else if (key == "world.wetness_density") d.wetnessDensity = ParseFloat(val, d.wetnessDensity);
+        else if (key == "world.wetness_speed") d.wetnessSpeed = ParseFloat(val, d.wetnessSpeed);
+
+        else if (key == "world.wind_enabled") d.windEnabled = ParseBool(val);
+        else if (key == "world.wind_strength") d.windStrength = ParseFloat(val, d.windStrength);
+        else if (key == "world.wind_direction") d.windDirection = ParseFloat(val, d.windDirection);
+        else if (key == "world.wind_turbulence") d.windTurbulence = ParseFloat(val, d.windTurbulence);
+
+        else if (key == "world.weather_enabled") d.weatherEnabled = ParseBool(val);
+        else if (key == "world.weather_type") d.weatherType = ParseInt(val, d.weatherType);
+        else if (key == "world.weather_color_r") d.weatherColor[0] = ParseFloat(val, d.weatherColor[0]);
+        else if (key == "world.weather_color_g") d.weatherColor[1] = ParseFloat(val, d.weatherColor[1]);
+        else if (key == "world.weather_color_b") d.weatherColor[2] = ParseFloat(val, d.weatherColor[2]);
+        else if (key == "world.weather_color_a") d.weatherColor[3] = ParseFloat(val, d.weatherColor[3]);
+
+        else if (key == "world.tracer_enabled") d.tracerEnabled = ParseBool(val);
+        else if (key == "world.tracer_color_r") d.tracerColor[0] = ParseFloat(val, d.tracerColor[0]);
+        else if (key == "world.tracer_color_g") d.tracerColor[1] = ParseFloat(val, d.tracerColor[1]);
+        else if (key == "world.tracer_color_b") d.tracerColor[2] = ParseFloat(val, d.tracerColor[2]);
+        else if (key == "world.tracer_color_a") d.tracerColor[3] = ParseFloat(val, d.tracerColor[3]);
+        else if (key == "world.tracer_duration") d.tracerDuration = ParseFloat(val, d.tracerDuration);
 
         else if (key == "grenade.enabled") d.grenadeEnabled = ParseBool(val);
         else if (key == "grenade.bounces") d.grenadeBounces = ParseBool(val);
@@ -461,15 +709,46 @@ namespace ConfigManager {
         std::ofstream f(PathFor(name), std::ios::trunc);
         if (!f.is_open()) return false;
 
-        f << "chams.enabled=" << (Chams::IsEnabled() ? 1 : 0) << "\n";
-        f << "chams.material=" << (int)Chams::GetMaterial() << "\n";
-        f << "chams.occluded=" << (Chams::IsOccluded() ? 1 : 0) << "\n";
-        f << "chams.team_check=" << (Chams::IsTeamCheck() ? 1 : 0) << "\n";
-        const float* c = Chams::GetColor();
-        f << "chams.color_r=" << c[0] << "\n";
-        f << "chams.color_g=" << c[1] << "\n";
-        f << "chams.color_b=" << c[2] << "\n";
-        f << "chams.color_a=" << c[3] << "\n";
+        static const char* kChamsTargetKeys[] = {
+            "enemy", "team", "local", "enemy_ragdoll", "team_ragdoll", "local_ragdoll",
+            "item_pistol", "item_smg", "item_rifle", "item_shotgun", "item_sniper", "item_other"
+        };
+        static const char* kChamsLayerKeys[] = { "primary", "secondary", "overlay" };
+
+        for (int t = 0; t < (int)Chams::Target::Count; ++t) {
+            const Chams::Target target = (Chams::Target)t;
+            const std::string prefix = std::string("chams.") + kChamsTargetKeys[t] + ".";
+            f << prefix << "enabled=" << (Chams::IsTargetEnabled(target) ? 1 : 0) << "\n";
+
+            for (int l = 0; l < (int)Chams::Layer::Count; ++l) {
+                const Chams::Layer layer = (Chams::Layer)l;
+                const std::string layerPrefix = prefix + kChamsLayerKeys[l] + ".";
+                f << layerPrefix << "enabled=" << (Chams::IsLayerEnabled(target, layer) ? 1 : 0) << "\n";
+                f << layerPrefix << "material=" << Chams::GetLayerMaterial(target, layer) << "\n";
+                f << layerPrefix << "occluded=" << (Chams::IsLayerOccluded(target, layer) ? 1 : 0) << "\n";
+                const float* cc = Chams::GetLayerColor(target, layer);
+                f << layerPrefix << "color_r=" << cc[0] << "\n";
+                f << layerPrefix << "color_g=" << cc[1] << "\n";
+                f << layerPrefix << "color_b=" << cc[2] << "\n";
+                f << layerPrefix << "color_a=" << cc[3] << "\n";
+            }
+        }
+
+        static const char* kGlowTargetKeys[] = {
+            "enemy", "team", "local", "enemy_ragdoll", "team_ragdoll", "local_ragdoll",
+            "item_pistol", "item_smg", "item_rifle", "item_shotgun", "item_sniper", "item_other"
+        };
+
+        for (int t = 0; t < (int)Glow::Target::Count; ++t) {
+            const Glow::Target target = (Glow::Target)t;
+            const std::string prefix = std::string("glow.") + kGlowTargetKeys[t] + ".";
+            f << prefix << "enabled=" << (Glow::IsEnabled(target) ? 1 : 0) << "\n";
+            const float* gc = Glow::GetColor(target);
+            f << prefix << "color_r=" << gc[0] << "\n";
+            f << prefix << "color_g=" << gc[1] << "\n";
+            f << prefix << "color_b=" << gc[2] << "\n";
+            f << prefix << "color_a=" << gc[3] << "\n";
+        }
 
         f << "esp.enabled=" << (Esp::IsEnabled() ? 1 : 0) << "\n";
         f << "esp.team_check=" << (Esp::IsTeamCheck() ? 1 : 0) << "\n";
@@ -559,6 +838,58 @@ namespace ConfigManager {
         f << "esp.fov_circle_color_b=" << fcc[2] << "\n";
         f << "esp.fov_circle_color_a=" << fcc[3] << "\n";
 
+        f << "esp.weapon_enabled=" << (Esp::IsWeaponEnabled() ? 1 : 0) << "\n";
+        const float* wc = Esp::GetWeaponColor();
+        f << "esp.weapon_color_r=" << wc[0] << "\n";
+        f << "esp.weapon_color_g=" << wc[1] << "\n";
+        f << "esp.weapon_color_b=" << wc[2] << "\n";
+        f << "esp.weapon_color_a=" << wc[3] << "\n";
+        const float* woc = Esp::GetWeaponOccludedColor();
+        f << "esp.weapon_occluded_r=" << woc[0] << "\n";
+        f << "esp.weapon_occluded_g=" << woc[1] << "\n";
+        f << "esp.weapon_occluded_b=" << woc[2] << "\n";
+        f << "esp.weapon_occluded_a=" << woc[3] << "\n";
+
+        f << "esp.flags_enabled=" << (Esp::IsFlagsEnabled() ? 1 : 0) << "\n";
+        f << "esp.flags=" << (int)Esp::GetFlags() << "\n";
+
+        f << "esp.oof_enabled=" << (Esp::IsOofEnabled() ? 1 : 0) << "\n";
+        f << "esp.oof_radius_x=" << Esp::GetOofRadiusX() << "\n";
+        f << "esp.oof_radius_y=" << Esp::GetOofRadiusY() << "\n";
+        f << "esp.oof_width=" << Esp::GetOofWidth() << "\n";
+        f << "esp.oof_height=" << Esp::GetOofHeight() << "\n";
+        const float* ovc = Esp::GetOofVisibleColor();
+        f << "esp.oof_visible_r=" << ovc[0] << "\n";
+        f << "esp.oof_visible_g=" << ovc[1] << "\n";
+        f << "esp.oof_visible_b=" << ovc[2] << "\n";
+        f << "esp.oof_visible_a=" << ovc[3] << "\n";
+        const float* ooc = Esp::GetOofOccludedColor();
+        f << "esp.oof_occluded_r=" << ooc[0] << "\n";
+        f << "esp.oof_occluded_g=" << ooc[1] << "\n";
+        f << "esp.oof_occluded_b=" << ooc[2] << "\n";
+        f << "esp.oof_occluded_a=" << ooc[3] << "\n";
+
+        f << "esp.item_overlay_enabled=" << (Esp::IsItemOverlayEnabled() ? 1 : 0) << "\n";
+        f << "esp.item_overlay_text=" << (Esp::IsItemOverlayText() ? 1 : 0) << "\n";
+        f << "esp.item_overlay_distance=" << (Esp::IsItemOverlayDistance() ? 1 : 0) << "\n";
+        f << "esp.item_overlay_max_distance=" << Esp::GetItemOverlayMaxDistance() << "\n";
+        const float* ioc = Esp::GetItemOverlayColor();
+        f << "esp.item_overlay_color_r=" << ioc[0] << "\n";
+        f << "esp.item_overlay_color_g=" << ioc[1] << "\n";
+        f << "esp.item_overlay_color_b=" << ioc[2] << "\n";
+        f << "esp.item_overlay_color_a=" << ioc[3] << "\n";
+
+        f << "esp.spectator_list_enabled=" << (Esp::IsSpectatorListEnabled() ? 1 : 0) << "\n";
+        const float* slc = Esp::GetSpectatorListColor();
+        f << "esp.spectator_list_color_r=" << slc[0] << "\n";
+        f << "esp.spectator_list_color_g=" << slc[1] << "\n";
+        f << "esp.spectator_list_color_b=" << slc[2] << "\n";
+        f << "esp.spectator_list_color_a=" << slc[3] << "\n";
+
+        const float* slp = Esp::GetSpectatorListPosition();
+        f << "esp.spectator_list_x=" << slp[0] << "\n";
+        f << "esp.spectator_list_y=" << slp[1] << "\n";
+
         f << "backtrack.enabled=" << (Backtrack::IsEnabled() ? 1 : 0) << "\n";
         f << "backtrack.team_check=" << (Backtrack::IsTeamCheck() ? 1 : 0) << "\n";
         const float* bvc = Backtrack::GetVisibleColor();
@@ -579,6 +910,7 @@ namespace ConfigManager {
         f << "removals.smoke=" << (Removals::IsSmokeEnabled() ? 1 : 0) << "\n";
 
         f << "bombtimer.enabled=" << (BombTimer::IsEnabled() ? 1 : 0) << "\n";
+        f << "bombtimer.hud=" << (BombTimer::IsHudEnabled() ? 1 : 0) << "\n";
         f << "bombtimer.defuse=" << (BombTimer::IsDefuseEnabled() ? 1 : 0) << "\n";
         f << "bombtimer.site=" << (BombTimer::IsSiteEnabled() ? 1 : 0) << "\n";
         f << "bombtimer.scale=" << BombTimer::GetScale() << "\n";
@@ -595,6 +927,48 @@ namespace ConfigManager {
 
         f << "world.skybox_enabled=" << (Skybox::IsEnabled() ? 1 : 0) << "\n";
         f << "world.skybox_index=" << Skybox::GetSelectedIndex() << "\n";
+        f << "world.fog_enabled=" << (World::IsFogEnabled() ? 1 : 0) << "\n";
+        f << "world.fog_density=" << World::GetFogDensity() << "\n";
+        f << "world.fog_anisotropy=" << World::GetFogAnisotropy() << "\n";
+        f << "world.fog_draw_distance=" << World::GetFogDrawDistance() << "\n";
+        const float* wfc = World::GetFogColor();
+        f << "world.fog_color_r=" << wfc[0] << "\n";
+        f << "world.fog_color_g=" << wfc[1] << "\n";
+        f << "world.fog_color_b=" << wfc[2] << "\n";
+        f << "world.fog_color_a=" << wfc[3] << "\n";
+        f << "world.bloom_enabled=" << (World::IsBloomEnabled() ? 1 : 0) << "\n";
+        f << "world.bloom_value=" << World::GetBloomValue() << "\n";
+        f << "world.gamma_enabled=" << (World::IsGammaEnabled() ? 1 : 0) << "\n";
+        f << "world.gamma_value=" << World::GetGammaValue() << "\n";
+        f << "world.dof_enabled=" << (World::IsDofEnabled() ? 1 : 0) << "\n";
+        f << "world.dof_near_blurry=" << World::GetDofNearBlurry() << "\n";
+        f << "world.dof_near_crisp=" << World::GetDofNearCrisp() << "\n";
+        f << "world.dof_far_crisp=" << World::GetDofFarCrisp() << "\n";
+        f << "world.dof_far_blurry=" << World::GetDofFarBlurry() << "\n";
+        f << "world.wetness_enabled=" << (World::IsWetnessEnabled() ? 1 : 0) << "\n";
+        f << "world.wetness_density=" << World::GetWetnessDensity() << "\n";
+        f << "world.wetness_speed=" << World::GetWetnessSpeed() << "\n";
+        f << "world.wind_enabled=" << (World::IsWindEnabled() ? 1 : 0) << "\n";
+        f << "world.wind_strength=" << World::GetWindStrength() << "\n";
+        f << "world.wind_direction=" << World::GetWindDirection() << "\n";
+        f << "world.wind_turbulence=" << World::GetWindTurbulence() << "\n";
+        f << "world.weather_enabled=" << (World::IsWeatherEnabled() ? 1 : 0) << "\n";
+        f << "world.weather_type=" << World::GetWeatherType() << "\n";
+        const float* wwc = World::GetWeatherColor();
+        f << "world.weather_color_r=" << wwc[0] << "\n";
+        f << "world.weather_color_g=" << wwc[1] << "\n";
+        f << "world.weather_color_b=" << wwc[2] << "\n";
+        f << "world.weather_color_a=" << wwc[3] << "\n";
+
+        f << "world.tracer_enabled=" << (Effects::IsTracerEnabled() ? 1 : 0) << "\n";
+        const float* ttc = Effects::GetTracerColor();
+        f << "world.tracer_color_r=" << ttc[0] << "\n";
+        f << "world.tracer_color_g=" << ttc[1] << "\n";
+        f << "world.tracer_color_b=" << ttc[2] << "\n";
+        f << "world.tracer_color_a=" << ttc[3] << "\n";
+        f << "world.tracer_duration=" << Effects::GetTracerDuration() << "\n";
+
+        f << "esp.radar_enabled=" << (Radar::IsEnabled() ? 1 : 0) << "\n";
 
         f << "grenade.enabled=" << (Grenade::IsEnabled() ? 1 : 0) << "\n";
         f << "grenade.bounces=" << (Grenade::IsShowBounces() ? 1 : 0) << "\n";
@@ -697,7 +1071,6 @@ namespace ConfigManager {
         std::ifstream f(PathFor(name));
         if (!f.is_open()) return false;
 
-        ChamsData chams;
         EspData esp;
         BacktrackData backtrackData;
         MiscData misc;
@@ -723,7 +1096,10 @@ namespace ConfigManager {
                 lagcompMaxTicks = ParseInt(val, lagcompMaxTicks);
             }
             else if (key.rfind("chams.", 0) == 0) {
-                ParseChamsKey(key, val, chams);
+                ParseChamsKey(key, val);
+            }
+            else if (key.rfind("glow.", 0) == 0) {
+                ParseGlowKey(key, val);
             }
             else if (key.rfind("esp.", 0) == 0) {
                 ParseEspKey(key, val, esp);
@@ -741,12 +1117,6 @@ namespace ConfigManager {
                 ParseMiscKey(key, val, misc);
             }
         }
-
-        Chams::SetEnabled(chams.enabled);
-        Chams::SetMaterial((Materials::Id)chams.material);
-        Chams::SetOccluded(chams.occluded);
-        Chams::SetTeamCheck(chams.teamCheck);
-        Chams::SetColor(chams.color);
 
         Esp::SetEnabled(esp.enabled);
         Esp::SetTeamCheck(esp.teamCheck);
@@ -788,6 +1158,31 @@ namespace ConfigManager {
         Esp::SetFovCircleEnabled(esp.fovCircleEnabled);
         Esp::SetFovCircleColor(esp.fovCircleColor);
 
+        Esp::SetWeaponEnabled(esp.weaponEnabled);
+        Esp::SetWeaponColor(esp.weaponColor);
+        Esp::SetWeaponOccludedColor(esp.weaponOccluded);
+
+        Esp::SetFlagsEnabled(esp.flagsEnabled);
+        Esp::SetFlags((uint32_t)esp.flags);
+
+        Esp::SetOofEnabled(esp.oofEnabled);
+        Esp::SetOofRadiusX(esp.oofRadiusX);
+        Esp::SetOofRadiusY(esp.oofRadiusY);
+        Esp::SetOofWidth(esp.oofWidth);
+        Esp::SetOofHeight(esp.oofHeight);
+        Esp::SetOofVisibleColor(esp.oofVisible);
+        Esp::SetOofOccludedColor(esp.oofOccluded);
+        Esp::SetItemOverlayEnabled(esp.itemOverlayEnabled);
+        Esp::SetItemOverlayText(esp.itemOverlayText);
+        Esp::SetItemOverlayDistance(esp.itemOverlayDistance);
+        Esp::SetItemOverlayMaxDistance(esp.itemOverlayMaxDistance);
+        Esp::SetItemOverlayColor(esp.itemOverlayColor);
+        Esp::SetSpectatorListEnabled(esp.spectatorListEnabled);
+        Esp::SetSpectatorListColor(esp.spectatorListColor);
+
+        const float spectatorPosition[2] = { esp.spectatorListX, esp.spectatorListY };
+        Esp::SetSpectatorListPosition(spectatorPosition);
+
         Backtrack::SetEnabled(backtrackData.enabled);
         Backtrack::SetTeamCheck(backtrackData.teamCheck);
         Backtrack::SetVisibleColor(backtrackData.visibleColor);
@@ -800,6 +1195,7 @@ namespace ConfigManager {
         Removals::SetSmokeEnabled(misc.removalsSmoke);
 
         BombTimer::SetEnabled(misc.bombTimerEnabled);
+        BombTimer::SetHudEnabled(misc.bombTimerHud);
         BombTimer::SetDefuseEnabled(misc.bombTimerDefuse);
         BombTimer::SetSiteEnabled(misc.bombTimerSite);
         BombTimer::SetScale(misc.bombTimerScale);
@@ -808,6 +1204,37 @@ namespace ConfigManager {
 
         Skybox::SetEnabled(misc.skyboxEnabled);
         Skybox::SetSelectedIndex(misc.skyboxIndex);
+
+        World::SetFogEnabled(misc.fogEnabled);
+        World::SetFogDensity(misc.fogDensity);
+        World::SetFogAnisotropy(misc.fogAnisotropy);
+        World::SetFogDrawDistance(misc.fogDrawDistance);
+        World::SetFogColor(misc.fogColor);
+        World::SetBloomEnabled(misc.bloomEnabled);
+        World::SetBloomValue(misc.bloomValue);
+        World::SetGammaEnabled(misc.gammaEnabled);
+        World::SetGammaValue(misc.gammaValue);
+        World::SetDofEnabled(misc.dofEnabled);
+        World::SetDofNearBlurry(misc.dofNearBlurry);
+        World::SetDofNearCrisp(misc.dofNearCrisp);
+        World::SetDofFarCrisp(misc.dofFarCrisp);
+        World::SetDofFarBlurry(misc.dofFarBlurry);
+        World::SetWetnessEnabled(misc.wetnessEnabled);
+        World::SetWetnessDensity(misc.wetnessDensity);
+        World::SetWetnessSpeed(misc.wetnessSpeed);
+        World::SetWindEnabled(misc.windEnabled);
+        World::SetWindStrength(misc.windStrength);
+        World::SetWindDirection(misc.windDirection);
+        World::SetWindTurbulence(misc.windTurbulence);
+        World::SetWeatherEnabled(misc.weatherEnabled);
+        World::SetWeatherType(misc.weatherType);
+        World::SetWeatherColor(misc.weatherColor);
+
+        Effects::SetTracerEnabled(misc.tracerEnabled);
+        Effects::SetTracerColor(misc.tracerColor);
+        Effects::SetTracerDuration(misc.tracerDuration);
+
+        Radar::SetEnabled(esp.radarEnabled);
 
         Grenade::SetEnabled(misc.grenadeEnabled);
         Grenade::SetShowBounces(misc.grenadeBounces);
@@ -868,6 +1295,68 @@ namespace ConfigManager {
 
         g_currentName = name;
         return true;
+    }
+
+    void DisableAll() {
+        for (int t = 0; t < (int)Chams::Target::Count; ++t) {
+            Chams::SetTargetEnabled((Chams::Target)t, false);
+        }
+
+        for (int t = 0; t < (int)Glow::Target::Count; ++t) {
+            Glow::SetEnabled((Glow::Target)t, false);
+        }
+
+        Esp::SetEnabled(false);
+        Esp::SetBoxEnabled(false);
+        Esp::SetBoxFillEnabled(false);
+        Esp::SetBoxOutlineEnabled(false);
+        Esp::SetHealthEnabled(false);
+        Esp::SetAmmoEnabled(false);
+        Esp::SetNameEnabled(false);
+        Esp::SetSkeletonEnabled(false);
+        Esp::SetFovCircleEnabled(false);
+        Esp::SetWeaponEnabled(false);
+        Esp::SetFlagsEnabled(false);
+        Esp::SetOofEnabled(false);
+        Esp::SetItemOverlayEnabled(false);
+        Esp::SetSpectatorListEnabled(false);
+
+        Backtrack::SetEnabled(false);
+        Removals::SetFlashEnabled(false);
+        Removals::SetSmokeEnabled(false);
+
+        BombTimer::SetEnabled(false);
+        BombTimer::SetHudEnabled(false);
+        BombTimer::SetDefuseEnabled(false);
+        BombTimer::SetSiteEnabled(false);
+
+        Skybox::SetEnabled(false);
+
+        World::SetFogEnabled(false);
+        World::SetBloomEnabled(false);
+        World::SetGammaEnabled(false);
+        World::SetDofEnabled(false);
+        World::SetWetnessEnabled(false);
+        World::SetWindEnabled(false);
+        World::SetWeatherEnabled(false);
+
+        Effects::SetTracerEnabled(false);
+        Radar::SetEnabled(false);
+
+        Grenade::SetEnabled(false);
+        ThirdPerson::SetEnabled(false);
+        Triggerbot::SetEnabled(false);
+        Aim::SetEnabled(false);
+
+        Movement::SetBhop(false);
+        Movement::SetAutoStrafe(false);
+        Movement::SetAirStrafe(false);
+        Movement::SetQuickPeek(false);
+        Movement::SetQuickPeekMode(0);
+
+        GrenadeHelper::SetEnabled(false);
+
+        Log("[Lavender] Panic: all features disabled\n");
     }
 
     bool Delete(const std::string& name) {

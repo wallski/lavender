@@ -5,6 +5,8 @@
 
 namespace Skybox {
 
+    using FrameStageCallback = void(*)(int stage);
+
     struct Entry {
         std::string name;
         std::string path;
@@ -22,4 +24,6 @@ namespace Skybox {
     const std::vector<Entry>& GetEntries();
 
     void OnSkyboxDraw(void* mesh_array, uint32_t count);
+
+    bool AddFrameStageCallback(FrameStageCallback callback);
 }

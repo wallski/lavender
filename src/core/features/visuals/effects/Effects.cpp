@@ -1,0 +1,160 @@
+#include "pch.h"
+#include "Effects.h"
+#include "../../../../config/OffsetConfig.h"
+#include "../../../diagnostics/Log.h"
+#include "../../../hooks/CreateMoveHook.h"
+#include "../../../math/math.hpp"
+#include "../../../systems/Tracing.h"
+#include "../../combat/CombatShared.h"
+#include "../particles/Particles.h"
+
+namespace Effects {
+
+    namespace {
+
+        constexpr const char* kTracerPath = "particles/fx/fx_tracer.vpcf";
+
+        static volatile LONG g_tracerEnabled = 0;
+        static float g_tracerColor[4] = { 1.0f, 0.85f, 0.35f, 1.0f };
+        static float g_tracerDuration = 0.4f;
+
+        static uintptr_t g_lastPawn = 0;
+        static int g_lastShots = 0;
+
+        static volatile LONG g_tracerCreatedLog = 0;
+        static volatile LONG g_tracerFailedLog = 0;
+        static volatile LONG g_tracerUnavailableLog = 0;
+
+        static int ReadShotsFired(uintptr_t pawn) {
+            if (!pawn || !OffsetConfig::fields.m_iShotsFired) return 0;
+            __try {
+                return *reinterpret_cast<int*>(pawn + OffsetConfig::fields.m_iShotsFired);
+            }
+            __except (EXCEPTION_EXECUTE_HANDLER) {
+                return 0;
+            }
+        }
+
+        static Vec3 ReadEyeAngles(uintptr_t pawn) {
+            if (!pawn || !OffsetConfig::fields.m_angEyeAngles) return Vec3();
+            __try {
+                return *reinterpret_cast<Vec3*>(pawn + OffsetConfig::fields.m_angEyeAngles);
+            }
+            __except (EXCEPTION_EXECUTE_HANDLER) {
+                return Vec3();
+            }
+        }
+
+        static void SpawnTracer(uintptr_t localPawn) {
+            if (!Particles::IsReady()) {
+                if (InterlockedExchange(&g_tracerUnavailableLog, 1) == 0) {
+                    Log("[Lavender] Tracer: particle hooks unavailable\n");
+                }
+                return;
+            }
+
+            Vec3 eye;
+            if (!CombatShared::GetEyePosition(localPawn, eye)) return;
+
+            const Vec3 angles = ReadEyeAngles(localPawn);
+            math::vector3 forward;
+            math::vector3(angles.x, angles.y, angles.z).to_directions(&forward, nullptr, nullptr);
+
+            const Vec3 start(eye.x, eye.y, eye.z);
+            Vec3 end = start + Vec3(forward.x, forward.y, forward.z) * 8192.0f;
+
+            const Tracing::Filter filter = Tracing::MakeFilter(localPawn, 0x1c3003, 4);
+            const Tracing::Result result = Tracing::Trace(
+                math::vector3(start.x, start.y, start.z),
+                math::vector3(end.x, end.y, end.z), filter);
+            if (result.fraction < 1.0f) {
+                end = Vec3(result.position.x, result.position.y, result.position.z);
+            }
+
+            const int effect = Particles::Create(kTracerPath);
+            if (effect < 0) {
+                if (InterlockedExchange(&g_tracerFailedLog, 1) == 0) {
+                    Log("[Lavender] Tracer: particle create FAILED\n");
+                }
+                return;
+            }
+
+            const float cpStart[3] = { start.x, start.y, start.z };
+            const float cpEnd[3] = { end.x, end.y, end.z };
+            const float cpColor[3] = {
+                g_tracerColor[0] * 255.0f,
+                g_tracerColor[1] * 255.0f,
+                g_tracerColor[2] * 255.0f
+            };
+            const float cpLifetime[3] = { g_tracerDuration, 0.0f, 0.0f };
+
+            Particles::SetControlPoint(effect, 0, cpStart);
+            Particles::SetControlPoint(effect, 1, cpEnd);
+            Particles::SetControlPoint(effect, 2, cpColor);
+            Particles::SetControlPoint(effect, 3, cpLifetime);
+
+            if (InterlockedExchange(&g_tracerCreatedLog, 1) == 0) {
+                Log("[Lavender] Tracer: particle created\n");
+            }
+        }
+
+        static void OnCreateMove(void*) {
+            __try {
+                if (g_tracerEnabled == 0) {
+                    g_lastPawn = 0;
+                    g_lastShots = 0;
+                    return;
+                }
+
+                const uintptr_t localPawn = CombatShared::GetLocalPawn();
+                if (!localPawn) {
+                    g_lastPawn = 0;
+                    g_lastShots = 0;
+                    return;
+                }
+
+                const int shots = ReadShotsFired(localPawn);
+                if (localPawn != g_lastPawn) {
+                    g_lastPawn = localPawn;
+                    g_lastShots = shots;
+                    return;
+                }
+
+                if (shots > g_lastShots) {
+                    SpawnTracer(localPawn);
+                }
+
+                g_lastShots = shots;
+            }
+            __except (EXCEPTION_EXECUTE_HANDLER) {
+            }
+        }
+    }
+
+    bool Initialize() {
+        CreateMoveHook::Register(&OnCreateMove);
+
+        Log("[Lavender] Effects: tracer particles %s\n",
+            Particles::IsReady() ? "ready" : "unavailable");
+        return true;
+    }
+
+    void Shutdown() {
+        g_lastPawn = 0;
+        g_lastShots = 0;
+    }
+
+    bool  IsTracerEnabled() { return g_tracerEnabled != 0; }
+    void  SetTracerEnabled(bool enabled) { InterlockedExchange(&g_tracerEnabled, enabled ? 1 : 0); }
+
+    float* GetTracerColor() { return g_tracerColor; }
+    void   SetTracerColor(const float color[4]) {
+        g_tracerColor[0] = color[0];
+        g_tracerColor[1] = color[1];
+        g_tracerColor[2] = color[2];
+        g_tracerColor[3] = color[3];
+    }
+
+    float GetTracerDuration() { return g_tracerDuration; }
+    void  SetTracerDuration(float duration) { g_tracerDuration = duration; }
+}

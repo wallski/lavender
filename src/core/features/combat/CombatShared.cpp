@@ -4,6 +4,7 @@
 #include "../../../core/memory/PatternScan.h"
 #include "../../systems/Tracing.h"
 #include "../../math/math.hpp"
+#include "../../math/hash.hpp"
 #include <cmath>
 #include <mutex>
 
@@ -13,6 +14,14 @@ namespace CombatShared {
     static volatile LONG g_frameId = 0;
     static volatile LONG g_cacheFrame = -1;
     static std::mutex g_enemyCacheMtx;
+
+    static std::vector<WorldItem> g_worldItemCache;
+    static volatile LONG g_worldItemFrame = -1;
+    static std::mutex g_worldItemCacheMtx;
+
+    static std::vector<std::string> g_spectatorCache;
+    static volatile LONG g_spectatorFrame = -1;
+    static std::mutex g_spectatorCacheMtx;
 
     static constexpr uintptr_t kPtrMin = 0x0000000000010000;
     static constexpr uintptr_t kPtrMax = 0x00007FFFFFFFFFFF;
@@ -79,10 +88,24 @@ namespace CombatShared {
         return static_cast<int>(v);
     }
 
+    static uint32_t ReadU32(uintptr_t addr) {
+        uint32_t v = 0;
+        __try { v = *reinterpret_cast<uint32_t*>(addr); }
+        __except (EXCEPTION_EXECUTE_HANDLER) { v = 0; }
+        return v;
+    }
+
     static bool ReadBool(uintptr_t addr) {
         uint8_t v = 0;
         SafeReadU8(addr, &v);
         return v != 0;
+    }
+
+    static float ReadFloat(uintptr_t addr) {
+        float v = 0.0f;
+        __try { v = *reinterpret_cast<float*>(addr); }
+        __except (EXCEPTION_EXECUTE_HANDLER) { v = 0.0f; }
+        return v;
     }
 
     static Vec3 ReadVec3(uintptr_t addr) {
@@ -394,6 +417,8 @@ namespace CombatShared {
     struct ControllerRecord {
         uintptr_t entity;
         uintptr_t pawn;
+        int money;
+        int ping;
         char name[128];
     };
 
@@ -442,7 +467,24 @@ namespace CombatShared {
             controllers[ctrlCount].entity = entity;
             controllers[ctrlCount].pawn = pawn;
             controllers[ctrlCount].name[0] = '\0';
+            controllers[ctrlCount].money = 0;
+            controllers[ctrlCount].ping = 0;
             ReadControllerNameRaw(entity, controllers[ctrlCount].name, sizeof(controllers[ctrlCount].name));
+
+            if (OffsetConfig::fields.m_pInGameMoneyServices != 0 &&
+                OffsetConfig::fields.m_iAccount != 0) {
+                const uintptr_t moneyServices =
+                    ReadPtr(entity + OffsetConfig::fields.m_pInGameMoneyServices);
+                if (IsUserPtr(moneyServices)) {
+                    controllers[ctrlCount].money =
+                        ReadInt(moneyServices + OffsetConfig::fields.m_iAccount);
+                }
+            }
+
+            if (OffsetConfig::fields.m_iPing != 0) {
+                controllers[ctrlCount].ping = ReadInt(entity + OffsetConfig::fields.m_iPing);
+            }
+
             ctrlCount++;
         }
 
@@ -471,14 +513,47 @@ namespace CombatShared {
             for (int j = 0; j < ctrlCount; j++) {
                 if (controllers[j].pawn == entity) {
                     e.controller = controllers[j].entity;
+                    e.money = controllers[j].money;
+                    e.ping = controllers[j].ping;
                     CopyStringSafe(e.name, sizeof(e.name), controllers[j].name);
                     break;
+                }
+            }
+
+            if (OffsetConfig::fields.m_ArmorValue != 0) {
+                e.armor = ReadInt(entity + OffsetConfig::fields.m_ArmorValue);
+            }
+            if (OffsetConfig::fields.m_bIsScoped != 0) {
+                e.isScoped = ReadBool(entity + OffsetConfig::fields.m_bIsScoped);
+            }
+            if (OffsetConfig::fields.m_bIsDefusing != 0) {
+                e.isDefusing = ReadBool(entity + OffsetConfig::fields.m_bIsDefusing);
+            }
+            if (OffsetConfig::fields.m_flFlashBangTime != 0) {
+                e.isFlashed = ReadFloat(entity + OffsetConfig::fields.m_flFlashBangTime) > 0.0f;
+            }
+            if (OffsetConfig::fields.m_pItemServices != 0) {
+                const uintptr_t itemServices =
+                    ReadPtr(entity + OffsetConfig::fields.m_pItemServices);
+                if (IsUserPtr(itemServices)) {
+                    if (OffsetConfig::fields.m_bHasHelmet != 0) {
+                        e.hasHelmet = ReadBool(itemServices + OffsetConfig::fields.m_bHasHelmet);
+                    }
+                    if (OffsetConfig::fields.m_bHasDefuser != 0) {
+                        e.hasDefuser = ReadBool(itemServices + OffsetConfig::fields.m_bHasDefuser);
+                    }
                 }
             }
 
             float origin[3] = { 0.0f, 0.0f, 0.0f };
             if (ReadOriginRaw(entity, origin)) {
                 e.origin = Vec3(origin[0], origin[1], origin[2]);
+            }
+
+            e.distance = 0.0f;
+            Vec3 localEye;
+            if (GetEyePosition(localPawn, localEye)) {
+                e.distance = (e.origin - localEye).Length() * 0.01905f;
             }
 
             uintptr_t boneCache = 0;
@@ -543,5 +618,241 @@ namespace CombatShared {
         }
 
         return g_enemyCache;
+    }
+
+    static bool CopyCStringRaw(uintptr_t src, char* out, size_t outSize) {
+        out[0] = '\0';
+        if (!IsUserPtr(src) || outSize == 0) return false;
+
+        size_t i = 0;
+        __try {
+            while (i < outSize - 1) {
+                const char c = *reinterpret_cast<const char*>(src + i);
+                if (c == '\0') break;
+                out[i] = c;
+                i++;
+            }
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) {
+            out[0] = '\0';
+            return false;
+        }
+
+        out[i] = '\0';
+        return out[0] != '\0';
+    }
+
+    static std::vector<WorldItem> BuildWorldItems() {
+        std::vector<WorldItem> out;
+
+        uintptr_t localPawn = GetLocalPawn();
+        Vec3 eye;
+        const bool hasEye = IsUserPtr(localPawn) && GetEyePosition(localPawn, eye);
+        const bool canReadName = (OffsetConfig::fields.m_nSubclassID != 0 &&
+            OffsetConfig::fields.m_szName != 0);
+
+        for (int i = 0; i < kMaxEntityIndex; i++) {
+            uintptr_t entity = GetEntityByIndex(i);
+            if (!entity) continue;
+
+            const char* schema = GetSchemaName(entity);
+            if (!schema || !schema[0]) continue;
+
+            const uint32_t hash = fnv1a::runtime_hash(schema);
+            if (GetItemGroupFromSchema(hash) == ItemGroup::None) continue;
+            if (!IsWorldItem(entity)) continue;
+
+            const uintptr_t node = ReadPtr(entity + OffsetConfig::fields.m_pGameSceneNode);
+            if (!IsUserPtr(node)) continue;
+            if (OffsetConfig::fields.m_bDormant != 0 && ReadBool(node + OffsetConfig::fields.m_bDormant)) continue;
+
+            WorldItem item{};
+            item.entity = entity;
+            item.schemaHash = hash;
+            item.origin = ReadVec3(node + OffsetConfig::fields.m_vecAbsOrigin);
+            item.distance = hasEye ? (item.origin - eye).Length() * 0.01905f : 0.0f;
+            item.name[0] = '\0';
+
+            if (canReadName) {
+                const uintptr_t vdata = ReadPtr(entity + OffsetConfig::fields.m_nSubclassID + 0x8);
+                if (IsUserPtr(vdata)) {
+                    const char* namePtr = (const char*)ReadPtr(vdata + OffsetConfig::fields.m_szName);
+                    if (IsUserPtr((uintptr_t)namePtr)) {
+                        char raw[64] = {};
+                        if (CopyCStringRaw((uintptr_t)namePtr, raw, sizeof(raw))) {
+                            const char* src = raw;
+                            if (strncmp(src, "weapon_", 7) == 0) src += 7;
+                            CopyStringSafe(item.name, sizeof(item.name), src);
+                        }
+                    }
+                }
+            }
+
+            out.push_back(item);
+        }
+
+        return out;
+    }
+
+    std::vector<WorldItem> GetWorldItemsCached() {
+        std::lock_guard<std::mutex> lock(g_worldItemCacheMtx);
+
+        const LONG cur = g_frameId;
+        if (cur != g_worldItemFrame) {
+            g_worldItemCache = BuildWorldItems();
+            InterlockedExchange(&g_worldItemFrame, cur);
+        }
+
+        return g_worldItemCache;
+    }
+
+    static std::vector<std::string> BuildSpectators() {
+        std::vector<std::string> out;
+
+        const uintptr_t viewPawn = GetLocalPawn();
+        const uintptr_t localController = GetLocalController();
+        if (!IsUserPtr(viewPawn)) return out;
+
+        if (OffsetConfig::fields.m_gamePhase != 0 && OffsetConfig::globals.dwGameRules) {
+            const uintptr_t rules = ReadPtr(OffsetConfig::globals.dwGameRules);
+            if (IsUserPtr(rules) && ReadInt(rules + OffsetConfig::fields.m_gamePhase) >= 4) return out;
+        }
+
+        if (OffsetConfig::fields.m_hObserverPawn == 0 ||
+            OffsetConfig::fields.m_pObserverServices == 0 ||
+            OffsetConfig::fields.m_hObserverTarget == 0) {
+            return out;
+        }
+
+        for (int i = 0; i < kMaxEntityIndex; i++) {
+            uintptr_t controller = GetEntityByIndex(i);
+            if (!controller) continue;
+            if (controller == localController) continue;
+
+            const char* schema = GetSchemaName(controller);
+            if (!schema || strstr(schema, "PlayerController") == nullptr) continue;
+
+            if (ReadBool(controller + OffsetConfig::fields.m_bPawnIsAlive)) continue;
+
+            const uint32_t observerPawnHandle =
+                ReadU32(controller + OffsetConfig::fields.m_hObserverPawn);
+            if (!observerPawnHandle || observerPawnHandle == 0xffffffff) continue;
+
+            const uintptr_t observerPawn = GetEntityByHandle(observerPawnHandle);
+            if (!IsUserPtr(observerPawn)) continue;
+
+            const uintptr_t observerServices = ReadPtr(observerPawn + OffsetConfig::fields.m_pObserverServices);
+            if (!IsUserPtr(observerServices)) continue;
+
+            const uint32_t targetHandle = ReadU32(observerServices + OffsetConfig::fields.m_hObserverTarget);
+            if (!targetHandle) continue;
+
+            const uintptr_t target = GetEntityByHandle(targetHandle);
+            if (target != viewPawn) continue;
+
+            char name[64] = {};
+            ReadControllerNameRaw(controller, name, sizeof(name));
+            if (name[0]) out.push_back(std::string(name));
+        }
+
+        return out;
+    }
+
+    std::vector<std::string> GetSpectatorsCached() {
+        std::lock_guard<std::mutex> lock(g_spectatorCacheMtx);
+
+        const LONG cur = g_frameId;
+        if (cur != g_spectatorFrame) {
+            g_spectatorCache = BuildSpectators();
+            InterlockedExchange(&g_spectatorFrame, cur);
+        }
+
+        return g_spectatorCache;
+    }
+
+    ItemGroup GetItemGroupFromSchema(uint32_t hash) {
+        switch (hash) {
+        case "C_DEagle"_hash:
+        case "C_WeaponElite"_hash:
+        case "C_WeaponFiveSeven"_hash:
+        case "C_WeaponGlock"_hash:
+        case "C_WeaponHKP2000"_hash:
+        case "C_WeaponUSPSilencer"_hash:
+        case "C_WeaponP250"_hash:
+        case "C_WeaponCZ75a"_hash:
+        case "C_WeaponTec9"_hash:
+        case "C_WeaponRevolver"_hash:
+            return ItemGroup::Pistol;
+
+        case "C_WeaponMAC10"_hash:
+        case "C_WeaponMP5SD"_hash:
+        case "C_WeaponMP7"_hash:
+        case "C_WeaponMP9"_hash:
+        case "C_WeaponBizon"_hash:
+        case "C_WeaponP90"_hash:
+        case "C_WeaponUMP45"_hash:
+            return ItemGroup::Smg;
+
+        case "C_AK47"_hash:
+        case "C_WeaponM4A1"_hash:
+        case "C_WeaponM4A1Silencer"_hash:
+        case "C_WeaponAug"_hash:
+        case "C_WeaponFamas"_hash:
+        case "C_WeaponGalilAR"_hash:
+        case "C_WeaponSG556"_hash:
+            return ItemGroup::Rifle;
+
+        case "C_WeaponNOVA"_hash:
+        case "C_WeaponSawedoff"_hash:
+        case "C_WeaponXM1014"_hash:
+        case "C_WeaponMag7"_hash:
+            return ItemGroup::Shotgun;
+
+        case "C_WeaponAWP"_hash:
+        case "C_WeaponG3SG1"_hash:
+        case "C_WeaponSCAR20"_hash:
+        case "C_WeaponSSG08"_hash:
+        case "C_WeaponM249"_hash:
+        case "C_WeaponNegev"_hash:
+            return ItemGroup::Sniper;
+
+        case "C_HEGrenade"_hash:
+        case "C_Flashbang"_hash:
+        case "C_SmokeGrenade"_hash:
+        case "C_MolotovGrenade"_hash:
+        case "C_IncendiaryGrenade"_hash:
+        case "C_DecoyGrenade"_hash:
+        case "C_C4"_hash:
+        case "C_WeaponTaser"_hash:
+        case "C_Item_Healthshot"_hash:
+        case "C_Knife"_hash:
+            return ItemGroup::Other;
+
+        default:
+            return ItemGroup::None;
+        }
+    }
+
+    bool IsWorldItem(uintptr_t entity) {
+        if (!IsUserPtr(entity)) return false;
+
+        __try {
+            const uint32_t ownerHandle =
+                *reinterpret_cast<uint32_t*>(entity + OffsetConfig::fields.m_hOwnerEntity);
+            if (ownerHandle && ownerHandle != 0xffffffff) return false;
+
+            const uintptr_t node =
+                *reinterpret_cast<uintptr_t*>(entity + OffsetConfig::fields.m_pGameSceneNode);
+            if (IsUserPtr(node)) {
+                const uintptr_t parent =
+                    *reinterpret_cast<uintptr_t*>(node + OffsetConfig::fields.m_sceneNodeParent);
+                if (IsUserPtr(parent)) return false;
+            }
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) {
+            return false;
+        }
+
+        return true;
     }
 }

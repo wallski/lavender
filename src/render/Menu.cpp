@@ -8,8 +8,12 @@
 #include "../core/features/visuals/chams/Chams.h"
 #include "../core/features/visuals/chams/Materials.h"
 #include "../core/features/visuals/esp/Esp.h"
+#include "../core/features/visuals/glow/Glow.h"
 #include "../core/features/visuals/removals/Removals.h"
 #include "../core/features/visuals/skybox/Skybox.h"
+#include "../core/features/visuals/world/World.h"
+#include "../core/features/visuals/effects/Effects.h"
+#include "../core/features/visuals/radar/Radar.h"
 #include "../core/features/visuals/bombtimer/BombTimer.h"
 #include "../core/features/visuals/thirdperson/ThirdPerson.h"
 #include "../core/features/visuals/backtrack/Backtrack.h"
@@ -33,12 +37,41 @@ namespace Menu {
     static std::string g_pendingDelete;
 
     static const char* kLegitSubTabs[] = { "Aim", "Trigger" };
-    static const char* kVisualsSubTabs[] = { "Chams", "ESP", "Info", "Backtrack" };
+    static const char* kVisualsSubTabs[] = { "Chams", "Glow", "ESP", "Info", "Backtrack", "Items" };
     static const char* kWorldSubTabs[] = { "Effects", "Grenades" };
 
     static const char* kMaterialNames[] = {
-        "None", "Matte", "Flat", "Glow", "Outlines", "Bloom"
+        "None", "Matte", "Flat", "Glow", "Outlines", "Bloom",
+        "Liquid", "Metallic", "Electric", "Distortion", "Hologram", "Pearl"
     };
+
+    static const int kMaterialIds[] = {
+        (int)Materials::Id::None,
+        (int)Materials::Id::Matte,
+        (int)Materials::Id::Flat,
+        (int)Materials::Id::Glow,
+        (int)Materials::Id::Outlines,
+        (int)Materials::Id::Bloom,
+        (int)Materials::Id::Liquid,
+        (int)Materials::Id::Metallic,
+        (int)Materials::Id::Electric,
+        (int)Materials::Id::Distortion,
+        (int)Materials::Id::Hologram,
+        (int)Materials::Id::Pearl
+    };
+
+    static_assert(IM_ARRAYSIZE(kMaterialNames) == IM_ARRAYSIZE(kMaterialIds),
+        "material names and ids must match");
+
+    static const char* kChamsTargetNames[] = {
+        "Enemy", "Team", "Local", "Enemy ragdoll", "Team ragdoll", "Local ragdoll"
+    };
+
+    static const char* kChamsLayerNames[] = { "Primary", "Secondary", "Overlay" };
+
+    static const char* kItemGroupNames[] = { "Pistol", "SMG", "Rifle", "Shotgun", "Sniper", "Other" };
+    static const char* kItemSectionNames[] = { "Chams", "Glow", "Overlay" };
+    static const char* kWeatherTypeNames[] = { "Snow", "Rain", "Stars" };
 
     static const char* kHitboxNames[] = {
         "Head", "Neck", "Chest", "Stomach", "Pelvis", "Arms", "Legs"
@@ -51,6 +84,10 @@ namespace Menu {
     static const char* kBarPositionNames[] = { "Left", "Top", "Bottom" };
     static const char* kNamePositionNames[] = { "Above", "Below" };
     static const char* kHealthStyleNames[] = { "Static", "Gradient" };
+
+    static const char* kFlagNames[] = {
+        "Money", "Armor", "Kit", "Scoped", "Defusing", "Flashed", "Ping", "Distance"
+    };
 
     int GetMenuKey() { return g_menuKey; }
     void SetMenuKey(int key) { g_menuKey = key; }
@@ -108,6 +145,7 @@ namespace Menu {
     }
 
     static void DrawSubTabBar(const char* const* names, int count, int* current) {
+        ImGui::PushID(names);
         ImGui::Dummy(ImVec2(0, 2));
         for (int i = 0; i < count; i++) {
             Widgets::TopTab(names[i], current, i);
@@ -122,6 +160,7 @@ namespace Menu {
             ImGui::GetColorU32(Style::Border), 1.0f);
 
         ImGui::Dummy(ImVec2(0, 8));
+        ImGui::PopID();
     }
 
     static void DrawAimCard() {
@@ -277,33 +316,209 @@ namespace Menu {
         }
     }
 
-    static void DrawChamsCard() {
-        bool enabled = Chams::IsEnabled();
-        float* cur = Chams::GetColor();
-        float color[4] = { cur[0], cur[1], cur[2], cur[3] };
-        int mat = (int)Chams::GetMaterial();
-        bool occluded = Chams::IsOccluded();
-        bool chamsTeamCheck = Chams::IsTeamCheck();
+    static void DrawChamsEditor(const char* id, const char* const* names, int count, int base,
+        int* targetState, int* layerState)
+    {
+        DrawSubTabBar(names, count, targetState);
 
-        Widgets::BeginCard("CHAMS", 5);
+        const Chams::Target targetId = (Chams::Target)(base + *targetState);
+        const Chams::Layer layerId = (Chams::Layer)*layerState;
 
-        if (Widgets::Toggle("Enabled", &enabled)) {
-            Chams::SetEnabled(enabled);
+        const float totalW = ImGui::GetContentRegionAvail().x;
+        const float gap = 10.0f;
+        const float colW = (totalW - gap) * 0.5f;
+
+        ImGui::PushID(id);
+
+        ImGui::BeginChild("chams_col_left", ImVec2(colW, 0), false,
+            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+
+        bool targetEnabled = Chams::IsTargetEnabled(targetId);
+
+        Widgets::BeginCard("TARGET", 1);
+        if (Widgets::Toggle("Enabled", &targetEnabled)) {
+            Chams::SetTargetEnabled(targetId, targetEnabled);
         }
-        if (Widgets::ColorPicker("Color", color)) {
-            Chams::SetColor(color);
+        Widgets::EndCard();
+
+        ImGui::EndChild();
+
+        ImGui::SameLine(0, gap);
+
+        ImGui::BeginChild("chams_col_right", ImVec2(colW, 0), false,
+            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+
+        DrawSubTabBar(kChamsLayerNames, IM_ARRAYSIZE(kChamsLayerNames), layerState);
+
+        bool layerEnabled = Chams::IsLayerEnabled(targetId, layerId);
+        int material = Chams::GetLayerMaterial(targetId, layerId);
+        bool occluded = Chams::IsLayerOccluded(targetId, layerId);
+        float color[4];
+        memcpy(color, Chams::GetLayerColor(targetId, layerId), sizeof(color));
+
+        if (material < 0 || material >= (int)Materials::Id::Count) material = 0;
+
+        int materialChoice = 0;
+        for (int i = 0; i < IM_ARRAYSIZE(kMaterialIds); i++) {
+            if (kMaterialIds[i] == material) {
+                materialChoice = i;
+                break;
+            }
         }
-        if (ImGui::Combo("Material", &mat, kMaterialNames, IM_ARRAYSIZE(kMaterialNames))) {
-            Chams::SetMaterial((Materials::Id)mat);
+
+        Widgets::BeginCard("LAYER", 4);
+
+        if (Widgets::Toggle("Enabled", &layerEnabled)) {
+            Chams::SetLayerEnabled(targetId, layerId, layerEnabled);
+        }
+        if (ImGui::Combo("Material", &materialChoice, kMaterialNames, IM_ARRAYSIZE(kMaterialNames))) {
+            Chams::SetLayerMaterial(targetId, layerId, kMaterialIds[materialChoice]);
         }
         if (Widgets::Toggle("Occluded", &occluded)) {
-            Chams::SetOccluded(occluded);
+            Chams::SetLayerOccluded(targetId, layerId, occluded);
         }
-        if (Widgets::Toggle("Team check", &chamsTeamCheck)) {
-            Chams::SetTeamCheck(chamsTeamCheck);
+        if (Widgets::ColorPicker("Color", color)) {
+            Chams::SetLayerColor(targetId, layerId, color);
         }
 
         Widgets::EndCard();
+
+        ImGui::EndChild();
+
+        ImGui::PopID();
+    }
+
+    static void DrawChamsCard() {
+        static int target = 0;
+        static int layer = 0;
+        DrawChamsEditor("chams", kChamsTargetNames, IM_ARRAYSIZE(kChamsTargetNames), 0, &target, &layer);
+    }
+
+    static void DrawGlowEditor(const char* id, const char* const* names, int count, int base,
+        int* targetState)
+    {
+        DrawSubTabBar(names, count, targetState);
+
+        const Glow::Target targetId = (Glow::Target)(base + *targetState);
+        bool enabled = Glow::IsEnabled(targetId);
+        float color[4];
+        memcpy(color, Glow::GetColor(targetId), sizeof(color));
+
+        const float totalW = ImGui::GetContentRegionAvail().x;
+        const float gap = 10.0f;
+        const float colW = (totalW - gap) * 0.5f;
+
+        ImGui::PushID(id);
+
+        ImGui::BeginChild("glow_col_left", ImVec2(colW, 0), false,
+            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+
+        Widgets::BeginCard("GLOW", 1);
+        if (Widgets::Toggle("Enabled", &enabled)) {
+            Glow::SetEnabled(targetId, enabled);
+        }
+        Widgets::EndCard();
+
+        ImGui::EndChild();
+
+        ImGui::SameLine(0, gap);
+
+        ImGui::BeginChild("glow_col_right", ImVec2(colW, 0), false,
+            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+
+        Widgets::BeginCard("COLOR", 1);
+        if (Widgets::ColorPicker("Color", color)) {
+            Glow::SetColor(targetId, color);
+        }
+        Widgets::EndCard();
+
+        ImGui::EndChild();
+
+        ImGui::PopID();
+    }
+
+    static void DrawGlowCard() {
+        static int target = 0;
+        DrawGlowEditor("glow", kChamsTargetNames, IM_ARRAYSIZE(kChamsTargetNames), 0, &target);
+    }
+
+    static void DrawItemOverlayCard() {
+        bool enabled = Esp::IsItemOverlayEnabled();
+        bool text = Esp::IsItemOverlayText();
+        bool distance = Esp::IsItemOverlayDistance();
+        float maxDistance = Esp::GetItemOverlayMaxDistance();
+        float color[4];
+        memcpy(color, Esp::GetItemOverlayColor(), sizeof(color));
+
+        int rows = 3;
+        if (enabled) rows += 2;
+
+        Widgets::BeginCard("ITEM OVERLAY", rows);
+
+        if (Widgets::Toggle("Enabled", &enabled)) {
+            Esp::SetItemOverlayEnabled(enabled);
+        }
+        if (Widgets::Toggle("Name", &text)) {
+            Esp::SetItemOverlayText(text);
+        }
+        if (Widgets::Toggle("Distance", &distance)) {
+            Esp::SetItemOverlayDistance(distance);
+        }
+        if (enabled) {
+            if (Widgets::SliderFloat("Max distance", &maxDistance, 0.0f, 100.0f, "%.0fm")) {
+                Esp::SetItemOverlayMaxDistance(maxDistance);
+            }
+            if (Widgets::ColorPicker("Color", color)) {
+                Esp::SetItemOverlayColor(color);
+            }
+        }
+
+        Widgets::EndCard();
+    }
+
+    static void DrawSpectatorListCard() {
+        bool enabled = Esp::IsSpectatorListEnabled();
+        float color[4];
+        memcpy(color, Esp::GetSpectatorListColor(), sizeof(color));
+
+        Widgets::BeginCard("SPECTATOR LIST", 2);
+
+        if (Widgets::Toggle("Enabled", &enabled)) {
+            Esp::SetSpectatorListEnabled(enabled);
+        }
+        if (Widgets::ColorPicker("Color", color)) {
+            Esp::SetSpectatorListColor(color);
+        }
+
+        Widgets::EndCard();
+    }
+
+    static void DrawItemsTab() {
+        static int section = 0;
+        static int chamsGroup = 0;
+        static int chamsLayer = 0;
+        static int glowGroup = 0;
+
+        DrawSubTabBar(kItemSectionNames, IM_ARRAYSIZE(kItemSectionNames), &section);
+
+        if (section == 0) {
+            DrawChamsEditor("item_chams", kItemGroupNames, IM_ARRAYSIZE(kItemGroupNames),
+                (int)Chams::Target::ItemPistol, &chamsGroup, &chamsLayer);
+        }
+        else if (section == 1) {
+            DrawGlowEditor("item_glow", kItemGroupNames, IM_ARRAYSIZE(kItemGroupNames),
+                (int)Glow::Target::ItemPistol, &glowGroup);
+        }
+        else {
+            const float totalW = ImGui::GetContentRegionAvail().x;
+            const float gap = 10.0f;
+            const float colW = (totalW - gap) * 0.5f;
+
+            ImGui::BeginChild("##item_overlay_col_left", ImVec2(colW, 0), false,
+                ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            DrawItemOverlayCard();
+            ImGui::EndChild();
+        }
     }
 
     static void DrawEspCard() {
@@ -413,22 +628,144 @@ namespace Menu {
         Widgets::EndCard();
     }
 
+    static void DrawEspWeaponCard() {
+        bool enabled = Esp::IsWeaponEnabled();
+        float color[4];
+        float occludedColor[4];
+        memcpy(color, Esp::GetWeaponColor(), sizeof(color));
+        memcpy(occludedColor, Esp::GetWeaponOccludedColor(), sizeof(occludedColor));
+
+        Widgets::BeginCard("WEAPON", 3);
+
+        if (Widgets::Toggle("Enabled", &enabled)) {
+            Esp::SetWeaponEnabled(enabled);
+        }
+        if (Widgets::ColorPicker("Visible color", color)) {
+            Esp::SetWeaponColor(color);
+        }
+        if (Widgets::ColorPicker("Occluded color", occludedColor)) {
+            Esp::SetWeaponOccludedColor(occludedColor);
+        }
+
+        Widgets::EndCard();
+    }
+
+    static void DrawEspFlagsCard() {
+        bool enabled = Esp::IsFlagsEnabled();
+        uint32_t flags = Esp::GetFlags();
+
+        Widgets::BeginCard("FLAGS", 2);
+
+        if (Widgets::Toggle("Enabled", &enabled)) {
+            Esp::SetFlagsEnabled(enabled);
+        }
+
+        constexpr float rowH = 30.0f;
+        ImGui::PushID("esp_flags");
+        ImVec2 pos = ImGui::GetCursorScreenPos();
+        float avail = ImGui::GetContentRegionAvail().x;
+
+        ImGui::InvisibleButton("##row", ImVec2(avail, rowH));
+        bool clicked = ImGui::IsItemClicked();
+        bool hovered = ImGui::IsItemHovered();
+
+        ImDrawList* d = ImGui::GetWindowDrawList();
+        if (hovered) {
+            d->AddRectFilled(pos, ImVec2(pos.x + avail, pos.y + rowH),
+                ImGui::GetColorU32(ImVec4(1, 1, 1, 0.030f)), 4.0f);
+        }
+
+        ImVec2 labelSize = ImGui::CalcTextSize("Flags");
+        d->AddText(ImVec2(pos.x + Style::RowInnerPad, pos.y + rowH * 0.5f - labelSize.y * 0.5f),
+            ImGui::GetColorU32(Style::Text), "Flags");
+
+        char preview[128] = "";
+        for (int i = 0; i < IM_ARRAYSIZE(kFlagNames); i++) {
+            if (flags & (1u << i)) {
+                if (preview[0]) strcat_s(preview, ", ");
+                strcat_s(preview, kFlagNames[i]);
+            }
+        }
+        if (!preview[0]) strcpy_s(preview, "None");
+
+        ImVec2 ts = ImGui::CalcTextSize(preview);
+        d->AddText(ImVec2(pos.x + avail - ts.x - Style::RowInnerPad, pos.y + rowH * 0.5f - ts.y * 0.5f),
+            ImGui::GetColorU32(Style::TextMuted), preview);
+
+        if (clicked) ImGui::OpenPopup("##flags_popup");
+
+        if (ImGui::BeginPopup("##flags_popup")) {
+            for (int i = 0; i < IM_ARRAYSIZE(kFlagNames); i++) {
+                bool on = (flags & (1u << i)) != 0;
+                if (ImGui::Checkbox(kFlagNames[i], &on)) {
+                    Esp::SetFlag(i, on);
+                    flags = Esp::GetFlags();
+                }
+            }
+            ImGui::EndPopup();
+        }
+
+        ImGui::PopID();
+        Widgets::EndCard();
+    }
+
+    static void DrawEspOofCard() {
+        bool enabled = Esp::IsOofEnabled();
+        float radiusX = Esp::GetOofRadiusX();
+        float radiusY = Esp::GetOofRadiusY();
+        float width = Esp::GetOofWidth();
+        float height = Esp::GetOofHeight();
+        float visibleColor[4];
+        float occludedColor[4];
+        memcpy(visibleColor, Esp::GetOofVisibleColor(), sizeof(visibleColor));
+        memcpy(occludedColor, Esp::GetOofOccludedColor(), sizeof(occludedColor));
+
+        Widgets::BeginCard("OFFSCREEN", 7);
+
+        if (Widgets::Toggle("Enabled", &enabled)) {
+            Esp::SetOofEnabled(enabled);
+        }
+        if (Widgets::SliderFloat("Radius X", &radiusX, 50.0f, 800.0f, "%.0f")) {
+            Esp::SetOofRadiusX(radiusX);
+        }
+        if (Widgets::SliderFloat("Radius Y", &radiusY, 50.0f, 800.0f, "%.0f")) {
+            Esp::SetOofRadiusY(radiusY);
+        }
+        if (Widgets::SliderFloat("Width", &width, 4.0f, 80.0f, "%.0f")) {
+            Esp::SetOofWidth(width);
+        }
+        if (Widgets::SliderFloat("Height", &height, 4.0f, 80.0f, "%.0f")) {
+            Esp::SetOofHeight(height);
+        }
+        if (Widgets::ColorPicker("Visible color", visibleColor)) {
+            Esp::SetOofVisibleColor(visibleColor);
+        }
+        if (Widgets::ColorPicker("Occluded color", occludedColor)) {
+            Esp::SetOofOccludedColor(occludedColor);
+        }
+
+        Widgets::EndCard();
+    }
+
     static void DrawEspSubTab() {
         const float totalW = ImGui::GetContentRegionAvail().x;
         const float gap = 10.0f;
         const float colW = (totalW - gap) * 0.5f;
 
         ImGui::BeginChild("##esp_col_left", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            ImGuiWindowFlags_NoScrollbar);
         DrawEspCard();
+        DrawEspWeaponCard();
         DrawSkeletonCard();
         ImGui::EndChild();
 
         ImGui::SameLine(0, gap);
 
         ImGui::BeginChild("##esp_col_right", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            ImGuiWindowFlags_NoScrollbar);
         DrawEspBoxCard();
+        DrawEspFlagsCard();
+        DrawEspOofCard();
         ImGui::EndChild();
     }
 
@@ -481,6 +818,16 @@ namespace Menu {
             Esp::SetHealthThickness(thickness);
         }
 
+        Widgets::EndCard();
+    }
+
+    static void DrawRadarCard() {
+        bool enabled = Radar::IsEnabled();
+
+        Widgets::BeginCard("RADAR", 1);
+        if (Widgets::Toggle("Reveal enemies", &enabled)) {
+            Radar::SetEnabled(enabled);
+        }
         Widgets::EndCard();
     }
 
@@ -549,6 +896,8 @@ namespace Menu {
         ImGui::BeginChild("##info_col_left", ImVec2(colW, 0), false,
             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
         DrawEspHealthCard();
+        DrawRadarCard();
+        DrawSpectatorListCard();
         ImGui::EndChild();
 
         ImGui::SameLine(0, gap);
@@ -610,53 +959,12 @@ namespace Menu {
 
         switch (g_visualsSubTab) {
         case 0: DrawChamsCard();        break;
-        case 1: DrawEspSubTab();        break;
-        case 2: DrawInfoSubTab();       break;
-        case 3: DrawBacktrackSubTab();  break;
+        case 1: DrawGlowCard();         break;
+        case 2: DrawEspSubTab();        break;
+        case 3: DrawInfoSubTab();       break;
+        case 4: DrawBacktrackSubTab();  break;
+        case 5: DrawItemsTab();         break;
         }
-    }
-
-    static void DrawGrenadeCard() {
-        bool enabled = Grenade::IsEnabled();
-        bool bounces = Grenade::IsShowBounces();
-        bool landing = Grenade::IsShowLanding();
-        bool aura = Grenade::IsShowAura();
-        float thickness = Grenade::GetThickness();
-        float color[4];
-        float smokeColor[4];
-        float fireColor[4];
-        memcpy(color, Grenade::GetColor(), sizeof(color));
-        memcpy(smokeColor, Grenade::GetSmokeColor(), sizeof(smokeColor));
-        memcpy(fireColor, Grenade::GetFireColor(), sizeof(fireColor));
-
-        Widgets::BeginCard("GRENADE TRAJECTORY", 8);
-
-        if (Widgets::Toggle("Enabled", &enabled)) {
-            Grenade::SetEnabled(enabled);
-        }
-        if (Widgets::Toggle("Show bounces", &bounces)) {
-            Grenade::SetShowBounces(bounces);
-        }
-        if (Widgets::Toggle("Show landing", &landing)) {
-            Grenade::SetShowLanding(landing);
-        }
-        if (Widgets::Toggle("Show smoke/fire area", &aura)) {
-            Grenade::SetShowAura(aura);
-        }
-        if (Widgets::ColorPicker("Trajectory color", color)) {
-            Grenade::SetColor(color);
-        }
-        if (Widgets::ColorPicker("Smoke color", smokeColor)) {
-            Grenade::SetSmokeColor(smokeColor);
-        }
-        if (Widgets::ColorPicker("Fire color", fireColor)) {
-            Grenade::SetFireColor(fireColor);
-        }
-        if (Widgets::SliderFloat("Thickness", &thickness, 1.0f, 5.0f, "%.1f")) {
-            Grenade::SetThickness(thickness);
-        }
-
-        Widgets::EndCard();
     }
 
     static void DrawRemovalsCard() {
@@ -673,13 +981,187 @@ namespace Menu {
         Widgets::EndCard();
     }
 
+    static void DrawFogCard() {
+        bool enabled = World::IsFogEnabled();
+        float density = World::GetFogDensity();
+        float anisotropy = World::GetFogAnisotropy();
+        float drawDistance = World::GetFogDrawDistance();
+        float color[4];
+        memcpy(color, World::GetFogColor(), sizeof(color));
+
+        Widgets::BeginCard("FOG", 5);
+
+        if (Widgets::Toggle("Enabled", &enabled)) {
+            World::SetFogEnabled(enabled);
+        }
+        if (Widgets::SliderFloat("Density", &density, 0.0f, 1.0f, "%.2f")) {
+            World::SetFogDensity(density);
+        }
+        if (Widgets::SliderFloat("Anisotropy", &anisotropy, 0.0f, 1.0f, "%.2f")) {
+            World::SetFogAnisotropy(anisotropy);
+        }
+        if (Widgets::SliderFloat("Draw distance", &drawDistance, 100.0f, 20000.0f, "%.0f")) {
+            World::SetFogDrawDistance(drawDistance);
+        }
+        if (Widgets::ColorPicker("Color", color)) {
+            World::SetFogColor(color);
+        }
+
+        Widgets::EndCard();
+    }
+
+    static void DrawBloomCard() {
+        bool enabled = World::IsBloomEnabled();
+        float value = World::GetBloomValue();
+
+        Widgets::BeginCard("BLOOM", 2);
+        if (Widgets::Toggle("Enabled", &enabled)) {
+            World::SetBloomEnabled(enabled);
+        }
+        if (Widgets::SliderFloat("Value", &value, 0.0f, 3.0f, "%.2f")) {
+            World::SetBloomValue(value);
+        }
+        Widgets::EndCard();
+    }
+
+    static void DrawGammaCard() {
+        bool enabled = World::IsGammaEnabled();
+        float value = World::GetGammaValue();
+
+        Widgets::BeginCard("GAMMA", 2);
+        if (Widgets::Toggle("Enabled", &enabled)) {
+            World::SetGammaEnabled(enabled);
+        }
+        if (Widgets::SliderFloat("Value", &value, 0.0f, 5.0f, "%.2f")) {
+            World::SetGammaValue(value);
+        }
+        Widgets::EndCard();
+    }
+
+    static void DrawDofCard() {
+        bool enabled = World::IsDofEnabled();
+        float nearBlurry = World::GetDofNearBlurry();
+        float nearCrisp = World::GetDofNearCrisp();
+        float farCrisp = World::GetDofFarCrisp();
+        float farBlurry = World::GetDofFarBlurry();
+
+        Widgets::BeginCard("DEPTH OF FIELD", 5);
+        if (Widgets::Toggle("Enabled", &enabled)) {
+            World::SetDofEnabled(enabled);
+        }
+        if (Widgets::SliderFloat("Near blurry", &nearBlurry, 0.0f, 200.0f, "%.0f")) {
+            World::SetDofNearBlurry(nearBlurry);
+        }
+        if (Widgets::SliderFloat("Near crisp", &nearCrisp, 0.0f, 500.0f, "%.0f")) {
+            World::SetDofNearCrisp(nearCrisp);
+        }
+        if (Widgets::SliderFloat("Far crisp", &farCrisp, 0.0f, 5000.0f, "%.0f")) {
+            World::SetDofFarCrisp(farCrisp);
+        }
+        if (Widgets::SliderFloat("Far blurry", &farBlurry, 0.0f, 10000.0f, "%.0f")) {
+            World::SetDofFarBlurry(farBlurry);
+        }
+        Widgets::EndCard();
+    }
+
+    static void DrawTracerCard() {
+        bool enabled = Effects::IsTracerEnabled();
+        float color[4];
+        memcpy(color, Effects::GetTracerColor(), sizeof(color));
+        float duration = Effects::GetTracerDuration();
+
+        int rows = 1;
+        if (enabled) rows += 2;
+
+        Widgets::BeginCard("BULLET TRACERS", rows);
+        if (Widgets::Toggle("Enabled", &enabled)) {
+            Effects::SetTracerEnabled(enabled);
+        }
+        if (enabled) {
+            if (Widgets::ColorPicker("Color", color)) {
+                Effects::SetTracerColor(color);
+            }
+            if (Widgets::SliderFloat("Duration", &duration, 0.1f, 2.0f, "%.2f")) {
+                Effects::SetTracerDuration(duration);
+            }
+        }
+        Widgets::EndCard();
+    }
+
+    static void DrawWeatherCard() {
+        bool weather = World::IsWeatherEnabled();
+        int weatherType = World::GetWeatherType();
+        float weatherColor[4];
+        memcpy(weatherColor, World::GetWeatherColor(), sizeof(weatherColor));
+
+        bool wetness = World::IsWetnessEnabled();
+        float wetnessDensity = World::GetWetnessDensity();
+        float wetnessSpeed = World::GetWetnessSpeed();
+        bool wind = World::IsWindEnabled();
+        float windStrength = World::GetWindStrength();
+        float windDirection = World::GetWindDirection();
+        float windTurbulence = World::GetWindTurbulence();
+
+        int rows = 1;
+        if (weather) rows += 2;
+        if (weatherType < 0 || weatherType >= IM_ARRAYSIZE(kWeatherTypeNames)) weatherType = 0;
+
+        rows += 1;
+        if (wetness) rows += 2;
+        rows += 1;
+        if (wind) rows += 3;
+
+        Widgets::BeginCard("WEATHER", rows);
+
+        if (Widgets::Toggle("Particles", &weather)) {
+            World::SetWeatherEnabled(weather);
+        }
+        if (weather) {
+            if (ImGui::Combo("Type", &weatherType, kWeatherTypeNames, IM_ARRAYSIZE(kWeatherTypeNames))) {
+                World::SetWeatherType(weatherType);
+            }
+            if (Widgets::ColorPicker("Color", weatherColor)) {
+                World::SetWeatherColor(weatherColor);
+            }
+        }
+
+        if (Widgets::Toggle("Wetness", &wetness)) {
+            World::SetWetnessEnabled(wetness);
+        }
+        if (wetness) {
+            if (Widgets::SliderFloat("Wetness density", &wetnessDensity, 0.0f, 5.0f, "%.2f")) {
+                World::SetWetnessDensity(wetnessDensity);
+            }
+            if (Widgets::SliderFloat("Wetness speed", &wetnessSpeed, 0.0f, 3.0f, "%.2f")) {
+                World::SetWetnessSpeed(wetnessSpeed);
+            }
+        }
+
+        if (Widgets::Toggle("Wind", &wind)) {
+            World::SetWindEnabled(wind);
+        }
+        if (wind) {
+            if (Widgets::SliderFloat("Wind strength", &windStrength, 0.0f, 20.0f, "%.2f")) {
+                World::SetWindStrength(windStrength);
+            }
+            if (Widgets::SliderFloat("Wind direction", &windDirection, 0.0f, 360.0f, "%.0f")) {
+                World::SetWindDirection(windDirection);
+            }
+            if (Widgets::SliderFloat("Wind turbulence", &windTurbulence, 0.0f, 10.0f, "%.2f")) {
+                World::SetWindTurbulence(windTurbulence);
+            }
+        }
+
+        Widgets::EndCard();
+    }
+
     static void DrawWorldEffectsTab() {
         const float totalW = ImGui::GetContentRegionAvail().x;
         const float gap = 10.0f;
         const float colW = (totalW - gap) * 0.5f;
 
         ImGui::BeginChild("##world_col_left", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            ImGuiWindowFlags_NoScrollbar);
 
         bool enabled = Skybox::IsEnabled();
         int sel = Skybox::GetSelectedIndex();
@@ -700,14 +1182,20 @@ namespace Menu {
         }
         Widgets::EndCard();
 
-        DrawRemovalsCard();
+        DrawFogCard();
+        DrawBloomCard();
+        DrawGammaCard();
         ImGui::EndChild();
 
         ImGui::SameLine(0, gap);
 
         ImGui::BeginChild("##world_col_right", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-        DrawGrenadeCard();
+            ImGuiWindowFlags_NoScrollbar);
+
+        DrawDofCard();
+        DrawWeatherCard();
+        DrawTracerCard();
+        DrawRemovalsCard();
         ImGui::EndChild();
     }
 
@@ -748,19 +1236,23 @@ namespace Menu {
         bool enabled = BombTimer::IsEnabled();
         bool defuse = BombTimer::IsDefuseEnabled();
         bool site = BombTimer::IsSiteEnabled();
+        bool hud = BombTimer::IsHudEnabled();
         float scale = BombTimer::GetScale();
         float color[4];
         float defuseColor[4];
         memcpy(color, BombTimer::GetColor(), sizeof(color));
         memcpy(defuseColor, BombTimer::GetDefuseColor(), sizeof(defuseColor));
 
-        int rows = 5;
+        int rows = 6;
         if (defuse) rows += 1;
 
         Widgets::BeginCard("BOMB TIMER", rows);
 
         if (Widgets::Toggle("Enabled", &enabled)) {
             BombTimer::SetEnabled(enabled);
+        }
+        if (Widgets::Toggle("Screen HUD", &hud)) {
+            BombTimer::SetHudEnabled(hud);
         }
         if (Widgets::Toggle("Defuse timer", &defuse)) {
             BombTimer::SetDefuseEnabled(defuse);
@@ -934,6 +1426,20 @@ namespace Menu {
         }
         ImGui::PopStyleColor(3);
 
+        ImGui::PopStyleVar(2);
+
+        ImGui::Dummy(ImVec2(0, 8));
+
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + sideMargin);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 12));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8);
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.30f, 0.09f, 0.10f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.45f, 0.12f, 0.13f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.55f, 0.15f, 0.16f, 1.0f));
+        if (ImGui::Button("Panic##cfg_panic", ImVec2(innerW, 0))) {
+            ConfigManager::DisableAll();
+        }
+        ImGui::PopStyleColor(3);
         ImGui::PopStyleVar(2);
 
         if (ImGui::BeginPopupModal("Delete Config", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {

@@ -45,6 +45,10 @@ namespace Skybox {
     static uint8_t* g_fsn_stub = nullptr;
     static uint8_t g_fsn_original[5] = { 0 };
 
+    static constexpr int kMaxFrameStageCallbacks = 4;
+    static FrameStageCallback g_fsnCallbacks[kMaxFrameStageCallbacks] = {};
+    static volatile LONG g_fsnCallbackCount = 0;
+
     static uintptr_t g_savedExistingMatAddr = 0;
     static uintptr_t g_savedExistingMatInner = 0;
 
@@ -137,7 +141,7 @@ namespace Skybox {
 
     void TryBuildRequested();
 
-    extern "C" void SkyboxFSNHandler() {
+    extern "C" void SkyboxFSNHandler(uintptr_t, int stage) {
         static bool s_wasInLevel = false;
         uintptr_t pawn = SafeReadLocalPawn();
         const bool inLevel = (pawn != 0);
@@ -151,6 +155,12 @@ namespace Skybox {
             if (g_selected > 0) InterlockedExchange(&g_requested, g_selected);
         }
         s_wasInLevel = inLevel;
+
+        const LONG callbackCount = g_fsnCallbackCount;
+        for (LONG i = 0; i < callbackCount && i < kMaxFrameStageCallbacks; i++) {
+            FrameStageCallback callback = g_fsnCallbacks[i];
+            if (callback) callback(stage);
+        }
 
         TryBuildRequested();
     }
@@ -231,9 +241,13 @@ namespace Skybox {
         *p++ = 0x41; *p++ = 0x52;
         *p++ = 0x41; *p++ = 0x53;
 
+        *p++ = 0x48; *p++ = 0x83; *p++ = 0xEC; *p++ = 0x20;
+
         *p++ = 0x48; *p++ = 0xB8;
         *(uint64_t*)p = (uint64_t)&SkyboxFSNHandler; p += 8;
         *p++ = 0xFF; *p++ = 0xD0;
+
+        *p++ = 0x48; *p++ = 0x83; *p++ = 0xC4; *p++ = 0x20;
 
         *p++ = 0x41; *p++ = 0x5B;
         *p++ = 0x41; *p++ = 0x5A;
@@ -429,7 +443,21 @@ namespace Skybox {
         UninstallHooks();
         g_draw_hook_fn = 0;
         g_fsn_hook_fn = 0;
+        InterlockedExchange(&g_fsnCallbackCount, 0);
         g_materials.clear();
+    }
+
+    bool AddFrameStageCallback(FrameStageCallback callback) {
+        if (!callback) return false;
+
+        const LONG index = InterlockedIncrement(&g_fsnCallbackCount) - 1;
+        if (index < 0 || index >= kMaxFrameStageCallbacks) {
+            InterlockedDecrement(&g_fsnCallbackCount);
+            return false;
+        }
+
+        g_fsnCallbacks[index] = callback;
+        return g_fsn_hook_fn != 0;
     }
 
     bool IsEnabled() { return g_enabled != 0; }

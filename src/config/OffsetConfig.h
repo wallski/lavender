@@ -50,6 +50,27 @@ namespace OffsetConfig {
         uint32_t m_flFlashOverlayAlpha = 0;
         uint32_t m_flFlashMaxAlpha = 0;
         uint32_t m_flFlashDuration = 0;
+        uint32_t m_ArmorValue = 0;
+        uint32_t m_bHasHelmet = 0;
+        uint32_t m_bHasDefuser = 0;
+        uint32_t m_bIsScoped = 0;
+        uint32_t m_bIsDefusing = 0;
+        uint32_t m_iAccount = 0;
+        uint32_t m_iPing = 0;
+        uint32_t m_pInGameMoneyServices = 0;
+        uint32_t m_pItemServices = 0;
+        uint32_t m_hOwnerEntity = 0;
+        uint32_t m_sceneNodeParent = 0;
+        uint32_t m_fRoundStartTime = 0;
+        uint32_t m_hObserverPawn = 0;
+        uint32_t m_pObserverServices = 0;
+        uint32_t m_hObserverTarget = 0;
+        uint32_t m_steamID = 0;
+        uint32_t m_gamePhase = 0;
+        uint32_t m_iShotsFired = 0;
+        uint32_t m_entitySpottedState = 0;
+        uint32_t m_bSpotted = 0;
+        uint32_t m_bSpottedByMask = 0;
     };
 
     extern Globals globals;
