@@ -20,6 +20,7 @@
 #include "../core/features/combat/legit/aim/Aim.h"
 #include "../core/systems/systems.hpp"
 #include "../config/OffsetConfig.h"
+#include "../core/diagnostics/Perf.h"
 
 LRESULT WINAPI ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
@@ -186,6 +187,81 @@ namespace Renderer {
         }
     }
 
+    static constexpr int kGpuSlots = 5;
+    static ID3D11Query* g_gpuDisjoint[kGpuSlots] = {};
+    static ID3D11Query* g_gpuStart[kGpuSlots] = {};
+    static ID3D11Query* g_gpuEnd[kGpuSlots] = {};
+    static int  g_gpuSlot = 0;
+    static int  g_gpuPending = 0;
+    static bool g_gpuReady = false;
+
+    static void InitGpuTimer() {
+        if (g_gpuReady || !g_device) return;
+        g_gpuReady = true;
+
+        D3D11_QUERY_DESC timestamp{};
+        timestamp.Query = D3D11_QUERY_TIMESTAMP;
+
+        D3D11_QUERY_DESC disjoint{};
+        disjoint.Query = D3D11_QUERY_TIMESTAMP_DISJOINT;
+
+        for (int i = 0; i < kGpuSlots; ++i) {
+            if (FAILED(g_device->CreateQuery(&timestamp, &g_gpuStart[i]))) g_gpuStart[i] = nullptr;
+            if (FAILED(g_device->CreateQuery(&timestamp, &g_gpuEnd[i]))) g_gpuEnd[i] = nullptr;
+            if (FAILED(g_device->CreateQuery(&disjoint, &g_gpuDisjoint[i]))) g_gpuDisjoint[i] = nullptr;
+        }
+    }
+
+    static void ReleaseGpuTimer() {
+        for (int i = 0; i < kGpuSlots; ++i) {
+            if (g_gpuDisjoint[i]) { g_gpuDisjoint[i]->Release(); g_gpuDisjoint[i] = nullptr; }
+            if (g_gpuStart[i]) { g_gpuStart[i]->Release(); g_gpuStart[i] = nullptr; }
+            if (g_gpuEnd[i]) { g_gpuEnd[i]->Release(); g_gpuEnd[i] = nullptr; }
+        }
+        g_gpuSlot = 0;
+        g_gpuPending = 0;
+        g_gpuReady = false;
+    }
+
+    static void ReadGpuTimer() {
+        if (g_gpuPending < kGpuSlots) return;
+
+        const int slot = g_gpuSlot;
+        if (!g_gpuDisjoint[slot] || !g_gpuStart[slot] || !g_gpuEnd[slot]) return;
+
+        D3D11_QUERY_DATA_TIMESTAMP_DISJOINT disjoint{};
+        if (g_context->GetData(g_gpuDisjoint[slot], &disjoint, sizeof(disjoint),
+            D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) return;
+        if (disjoint.Disjoint || disjoint.Frequency == 0) return;
+
+        UINT64 begin = 0;
+        UINT64 end = 0;
+        if (g_context->GetData(g_gpuStart[slot], &begin, sizeof(begin),
+            D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) return;
+        if (g_context->GetData(g_gpuEnd[slot], &end, sizeof(end),
+            D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) return;
+        if (end <= begin) return;
+
+        Perf::AddMillis(Perf::Slot::Gpu, (double)(end - begin) * 1000.0 / (double)disjoint.Frequency);
+    }
+
+    static void BeginGpuTimer() {
+        InitGpuTimer();
+        const int slot = g_gpuSlot;
+        if (!g_gpuDisjoint[slot] || !g_gpuStart[slot]) return;
+        g_context->Begin(g_gpuDisjoint[slot]);
+        g_context->End(g_gpuStart[slot]);
+    }
+
+    static void EndGpuTimer() {
+        const int slot = g_gpuSlot;
+        if (!g_gpuDisjoint[slot] || !g_gpuEnd[slot]) return;
+        g_context->End(g_gpuEnd[slot]);
+        g_context->End(g_gpuDisjoint[slot]);
+        g_gpuSlot = (slot + 1) % kGpuSlots;
+        if (g_gpuPending < kGpuSlots) g_gpuPending++;
+    }
+
     bool Initialize(IDXGISwapChain* swapChain) {
         g_swapChain = swapChain;
 
@@ -225,6 +301,12 @@ namespace Renderer {
         if (!g_device || !g_context) return;
         if (!IsDeviceAlive()) return;
 
+        const long long frameStart = Perf::Now();
+
+        Perf::Frame();
+        ReadGpuTimer();
+        BeginGpuTimer();
+
         if (GetAsyncKeyState(Menu::GetMenuKey()) & 1) {
             g_menuOpen = !g_menuOpen;
         }
@@ -232,32 +314,37 @@ namespace Renderer {
         UpdateMouseState();
         CombatShared::BeginFrame();
 
-        if (systems::g_entities.is_empty()) {
-            systems::g_entities.force_update();
+        {
+            Perf::Scope scopeSystems(Perf::Slot::Systems);
+
+            if (systems::g_entities.is_empty()) {
+                systems::g_entities.force_update();
+            }
+            systems::g_local.update();
+
+            {
+                const auto s = systems::g_local.get();
+                if (s.is_alive && s.pawn) {
+                    const auto movement_services = [&]() -> std::uintptr_t {
+                        __try {
+                            return *reinterpret_cast<std::uintptr_t*>(s.pawn + OffsetConfig::fields.m_pMovementServices);
+                        }
+                        __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+                        }();
+                    systems::g_prediction.capture_prestate(s.pawn, movement_services);
+                }
+                else {
+                    systems::g_prediction.capture_prestate(0, 0);
+                }
+            }
+
+            systems::g_view.update_matrix();
         }
-        systems::g_local.update();
 
         if (g_useLagcomp != 0) {
+            Perf::Scope scopeLagcomp(Perf::Slot::Lagcomp);
             Lagcomp::Run();
         }
-
-        {
-            const auto s = systems::g_local.get();
-            if (s.is_alive && s.pawn) {
-                const auto movement_services = [&]() -> std::uintptr_t {
-                    __try {
-                        return *reinterpret_cast<std::uintptr_t*>(s.pawn + OffsetConfig::fields.m_pMovementServices);
-                    }
-                    __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
-                    }();
-                systems::g_prediction.capture_prestate(s.pawn, movement_services);
-            }
-            else {
-                systems::g_prediction.capture_prestate(0, 0);
-            }
-        }
-
-        systems::g_view.update_matrix();
 
         Removals::Update();
         BombTimer::Update();
@@ -276,11 +363,18 @@ namespace Renderer {
 
         if (!g_renderTarget) return;
 
-        ImGui_ImplDX11_NewFrame();
-        ImGui_ImplWin32_NewFrame();
-        ImGui::NewFrame();
+        {
+            Perf::Scope scopeImGui(Perf::Slot::ImGui);
 
-        Esp::Render();
+            ImGui_ImplDX11_NewFrame();
+            ImGui_ImplWin32_NewFrame();
+            ImGui::NewFrame();
+        }
+
+        {
+            Perf::Scope scope(Perf::Slot::Esp);
+            Esp::Render();
+        }
         Spotify::Render();
         Backtrack::Render();
         BombTimer::Render();
@@ -303,10 +397,18 @@ namespace Renderer {
 
         GrenadeHelper::DrawPopups();
 
-        ImGui::Render();
+        {
+            Perf::Scope scopeDraw(Perf::Slot::ImGui);
 
-        g_context->OMSetRenderTargets(1, &g_renderTarget, nullptr);
-        ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+            ImGui::Render();
+
+            g_context->OMSetRenderTargets(1, &g_renderTarget, nullptr);
+            ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+        }
+
+        Perf::Add(Perf::Slot::Self, Perf::Now() - frameStart);
+        EndGpuTimer();
+        Perf::Tick();
     }
 
     void Shutdown() {
@@ -327,6 +429,7 @@ namespace Renderer {
         ImGui::DestroyContext();
 
         DestroyRenderTarget();
+        ReleaseGpuTimer();
         if (g_context) { g_context->Release(); g_context = nullptr; }
         if (g_device) { g_device->Release();  g_device = nullptr; }
     }

@@ -437,10 +437,10 @@ namespace Spotify {
                             snapshot.playing ? "playing" : "paused", snapshot.title, snapshot.artist);
                     }
                     else if (state == "no-session") {
-                        Log("[Lavender] Spotify: no active media session\n");
+                        LogFile("[Lavender] Spotify: no active media session\n");
                     }
                     else if (state == "no-properties") {
-                        Log("[Lavender] Spotify: media properties unavailable\n");
+                        LogFile("[Lavender] Spotify: media properties unavailable\n");
                     }
                 }
 

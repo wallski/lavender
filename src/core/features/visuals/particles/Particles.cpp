@@ -60,6 +60,31 @@ namespace Particles {
             g_resourceLoad(g_resourceSystem, &buffer, "");
             return true;
         }
+
+        constexpr int kMaxCachedPaths = 8;
+        static char g_cachedPaths[kMaxCachedPaths][96] = {};
+        static int  g_cachedPathCount = 0;
+
+        static int FindCachedPath(const char* path) {
+            for (int i = 0; i < g_cachedPathCount; ++i) {
+                if (strcmp(g_cachedPaths[i], path) == 0) return i;
+            }
+            return -1;
+        }
+
+        static void CachePath(const char* path) {
+            if (g_cachedPathCount >= kMaxCachedPaths) return;
+            if (FindCachedPath(path) >= 0) return;
+            strncpy_s(g_cachedPaths[g_cachedPathCount], path, sizeof(g_cachedPaths[0]) - 1);
+            g_cachedPathCount++;
+        }
+
+        static bool EnsurePath(const char* path) {
+            if (FindCachedPath(path) >= 0) return true;
+            if (!PreparePath(path)) return false;
+            CachePath(path);
+            return true;
+        }
     }
 
     bool Initialize() {
@@ -100,6 +125,7 @@ namespace Particles {
     void Shutdown() {
         ParticleResources::Shutdown();
 
+        ResetCache();
         g_managerAddr = 0;
         g_resourceSystem = 0;
         g_initPathBuffer = nullptr;
@@ -120,7 +146,7 @@ namespace Particles {
 
     bool Precache(const char* path) {
         if (!IsReady() || !path) return false;
-        return PreparePath(path);
+        return EnsurePath(path);
     }
 
     int Create(const char* path) {
@@ -128,11 +154,19 @@ namespace Particles {
 
         const uintptr_t manager = Manager();
         if (!ValidPtr(manager)) return -1;
-        if (!PreparePath(path)) return -1;
+
+        if (!EnsurePath(path)) return -1;
 
         int effectIndex = -1;
         g_createEffect(manager, &effectIndex, path, 8, 0, 0, 0, 0);
+        if (effectIndex < 0) return -1;
+
         return effectIndex;
+    }
+
+    void ResetCache() {
+        for (int i = 0; i < g_cachedPathCount; ++i) g_cachedPaths[i][0] = '\0';
+        g_cachedPathCount = 0;
     }
 
     bool Exists(int effect) {

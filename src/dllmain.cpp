@@ -84,6 +84,21 @@ void Log(const char* fmt, ...) {
     if (g_logLockReady) LeaveCriticalSection(&g_logLock);
 }
 
+void LogFile(const char* fmt, ...) {
+    char buf[4096];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, args);
+    va_end(args);
+
+    if (g_logLockReady) EnterCriticalSection(&g_logLock);
+    if (g_logHandle != INVALID_HANDLE_VALUE) {
+        DWORD written = 0;
+        WriteFile(g_logHandle, buf, (DWORD)strlen(buf), &written, NULL);
+    }
+    if (g_logLockReady) LeaveCriticalSection(&g_logLock);
+}
+
 static void LogClose() {
     if (g_logHandle != INVALID_HANDLE_VALUE) {
         CloseHandle(g_logHandle);

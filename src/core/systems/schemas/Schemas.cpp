@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Schemas.h"
+#include "../../diagnostics/Log.h"
 #include "../../interfaces/InterfaceManager.h"
 #include "../../math/hash.hpp"
 
@@ -11,18 +12,15 @@ namespace systems {
         bool Initialize() {
             g_schemaSystem = InterfaceManager::Get<void>("schemasystem.dll", "SchemaSystem_001");
             if (!g_schemaSystem) {
-                printf("[schemas] SchemaSystem_001 not found\n");
-                fflush(stdout);
+                Log("[schemas] SchemaSystem_001 not found\n");
                 return false;
             }
 
-            printf("[schemas] SchemaSystem_001 = 0x%llX\n",
+            Log("[schemas] SchemaSystem_001 = 0x%llX\n",
                 (unsigned long long)g_schemaSystem);
-            fflush(stdout);
 
             const auto test = lookup("CCSPlayerController", "m_hPlayerPawn"_hash);
-            printf("[schemas] self-test: CCSPlayerController::m_hPlayerPawn = 0x%X\n", test);
-            fflush(stdout);
+            Log("[schemas] self-test: CCSPlayerController::m_hPlayerPawn = 0x%X\n", test);
 
             const auto gsn = lookup("C_BaseEntity", "m_pGameSceneNode"_hash);
             const auto simTime = lookup("C_BaseEntity", "m_flSimulationTime"_hash);
@@ -31,9 +29,8 @@ namespace systems {
             const auto absRot = lookup("CGameSceneNode", "m_angAbsRotation"_hash);
             const auto tickBase = lookup("CBasePlayerController", "m_nTickBase"_hash);
 
-            printf("[schemas] diag: gsn=0x%X simTime=0x%X modelState=0x%X absOrigin=0x%X absRot=0x%X tickBase=0x%X\n",
+            Log("[schemas] diag: gsn=0x%X simTime=0x%X modelState=0x%X absOrigin=0x%X absRot=0x%X tickBase=0x%X\n",
                 gsn, simTime, modelState, absOrigin, absRot, tickBase);
-            fflush(stdout);
 
             return true;
         }

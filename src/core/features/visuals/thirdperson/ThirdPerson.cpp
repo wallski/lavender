@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "ThirdPerson.h"
+#include "../../../diagnostics/Log.h"
 #include "core/features/combat/CombatShared.h"
 #include "core/systems/Tracing.h"
 #include "core/memory/PatternScan.h"
@@ -299,12 +300,11 @@ namespace ThirdPerson {
         while (boundary < 5) {
             int len = InstructionLength(targetBytes + boundary);
             if (len <= 0) {
-                printf("[ThirdPerson] disasm stop at offset %d, byte %02X %02X %02X\n",
+                Log("[ThirdPerson] disasm stop at offset %d, byte %02X %02X %02X\n",
                     boundary,
                     targetBytes[boundary],
                     targetBytes[boundary + 1],
                     targetBytes[boundary + 2]);
-                fflush(stdout);
                 return false;
             }
             boundary += len;
@@ -356,26 +356,22 @@ namespace ThirdPerson {
     bool Initialize() {
         g_targetFn = ResolveOverrideView();
         if (!g_targetFn) {
-            printf("[ThirdPerson] override_view pattern not found\n");
-            fflush(stdout);
+            Log("[ThirdPerson] override_view pattern not found\n");
             return false;
         }
 
         const uint8_t* probe = (const uint8_t*)g_targetFn;
-        printf("[ThirdPerson] target bytes: %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X\n",
+        Log("[ThirdPerson] target bytes: %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X\n",
             probe[0], probe[1], probe[2], probe[3], probe[4], probe[5], probe[6], probe[7],
             probe[8], probe[9], probe[10], probe[11], probe[12], probe[13], probe[14], probe[15]);
-        fflush(stdout);
 
         if (!BuildTrampoline(g_targetFn)) {
-            printf("[ThirdPerson] trampoline build failed\n");
-            fflush(stdout);
+            Log("[ThirdPerson] trampoline build failed\n");
             return false;
         }
 
         if (!BuildStub()) {
-            printf("[ThirdPerson] stub alloc failed\n");
-            fflush(stdout);
+            Log("[ThirdPerson] stub alloc failed\n");
             return false;
         }
 
@@ -383,8 +379,7 @@ namespace ThirdPerson {
 
         intptr_t stubRel = (intptr_t)g_stub - (intptr_t)(g_targetFn + 5);
         if (stubRel < INT32_MIN || stubRel > INT32_MAX) {
-            printf("[ThirdPerson] stub out of rel32 range\n");
-            fflush(stdout);
+            Log("[ThirdPerson] stub out of rel32 range\n");
             return false;
         }
 
@@ -401,12 +396,11 @@ namespace ThirdPerson {
         VirtualProtect((void*)g_targetFn, g_patchSize, old, &old);
         FlushInstructionCache(GetCurrentProcess(), (void*)g_targetFn, g_patchSize);
 
-        printf("[ThirdPerson] ready (target=0x%llX patchSize=%d trampoline=0x%llX stub=0x%llX hook=0x%llX)\n",
+        Log("[ThirdPerson] ready (target=0x%llX patchSize=%d trampoline=0x%llX stub=0x%llX hook=0x%llX)\n",
             (unsigned long long)g_targetFn, g_patchSize,
             (unsigned long long)g_trampoline,
             (unsigned long long)g_stub,
             (unsigned long long) & HookedOverrideView);
-        fflush(stdout);
         return true;
     }
 

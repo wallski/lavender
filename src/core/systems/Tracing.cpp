@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Tracing.h"
+#include "../diagnostics/Log.h"
 #include "../../config/OffsetConfig.h"
 #include "../../core/memory/PatternScan.h"
 
@@ -100,10 +101,9 @@ namespace Tracing {
             "E8 ? ? ? ? F3 44 0F 10 65 74");
         if (updateCall) g_traceBulletUpdate = ResolveRelCall(updateCall);
 
-        printf("[Tracing] ready (ray=%d filter=%d bullet=%d bulletInit=%d)\n",
+        Log("[Tracing] ready (ray=%d filter=%d bullet=%d bulletInit=%d)\n",
             g_traceRay != 0, g_traceFilterInit != 0,
             g_traceBullet != 0, g_traceBulletDataInit != 0);
-        fflush(stdout);
 
         return g_traceRay != 0
             && g_traceFilterInit != 0

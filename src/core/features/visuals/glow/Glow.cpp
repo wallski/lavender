@@ -5,6 +5,7 @@
 #include "../../../memory/PatternScan.h"
 #include "../../combat/CombatShared.h"
 #include "../../../diagnostics/Log.h"
+#include "../../../diagnostics/Perf.h"
 #include "../../../math/hash.hpp"
 #include "../thirdperson/ThirdPerson.h"
 
@@ -58,6 +59,8 @@ namespace Glow {
     }
 
     static bool ResolveTarget(uintptr_t glowProperty, Target& out) {
+        Perf::Scope scopeGlow(Perf::Slot::Glow);
+
         if (!ValidPtr(glowProperty)) return false;
 
         const uintptr_t owner = SafeRead<uintptr_t>(glowProperty + 0x18);
@@ -94,7 +97,7 @@ namespace Glow {
             if (!ThirdPerson::IsEnabled()) {
                 static volatile LONG loggedThirdPerson = 0;
                 if (InterlockedExchange(&loggedThirdPerson, 1) == 0) {
-                    Log("[Lavender] Glow: local needs third person\n");
+                    LogFile("[Lavender] Glow: local needs third person\n");
                 }
                 return false;
             }

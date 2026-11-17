@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Lagcomp.h"
+#include "../../diagnostics/Log.h"
 #include "../../../config/OffsetConfig.h"
 #include "../../memory/PatternScan.h"
 #include "../../systems/schemas/Schemas.h"
@@ -323,11 +324,10 @@ namespace Lagcomp {
                 if ((int)entry.second.size() > maxSize) maxSize = (int)entry.second.size();
             }
 
-            printf("[Lagcomp] %zu recs / %zu enemies (max %d) lat=%.1fms bud=%.1fms\n",
+            LogFile("[Lagcomp] %zu recs / %zu enemies (max %d) lat=%.1fms bud=%.1fms\n",
                 total, g_records.size(), maxSize,
                 g_cachedLatency * 1000.0f,
                 (g_cachedMaxUnlag - (g_cachedLatency > 0.0f ? g_cachedLatency : 0.0f)) * 1000.0f);
-            fflush(stdout);
         }
 #endif
     }
@@ -474,17 +474,15 @@ namespace Lagcomp {
 
         g_getNetChannelFn = ResolveNetChannel();
 
-        printf("[Lagcomp] SCHEMAs: gsn=0x%X modelState=0x%X simTime=0x%X absOrigin=0x%X absRot=0x%X\n",
+        Log("[Lagcomp] SCHEMAs: gsn=0x%X modelState=0x%X simTime=0x%X absOrigin=0x%X absRot=0x%X\n",
             SCHEMA("C_BaseEntity", "m_pGameSceneNode"_hash),
             SCHEMA("CSkeletonInstance", "m_modelState"_hash),
             SCHEMA("C_BaseEntity", "m_flSimulationTime"_hash),
             SCHEMA("CGameSceneNode", "m_vecAbsOrigin"_hash),
             SCHEMA("CGameSceneNode", "m_angAbsRotation"_hash));
-        fflush(stdout);
 
-        printf("[Lagcomp] ready (meshGroup=%d skeleton=%d netChannel=%d)\n",
+        Log("[Lagcomp] ready (meshGroup=%d skeleton=%d netChannel=%d)\n",
             g_setMeshGroup != 0, g_setSkeleton != 0, g_getNetChannelFn != 0);
-        fflush(stdout);
 
         CreateMoveHook::Register(&OnCreateMove);
         return true;

@@ -4,6 +4,7 @@
 #include "../../../interfaces/InterfaceManager.h"
 #include "../../combat/CombatShared.h"
 #include "../../../diagnostics/Log.h"
+#include "../../../diagnostics/Perf.h"
 #include "../skybox/Skybox.h"
 #include "../../../../config/OffsetConfig.h"
 #include <intrin.h>
@@ -707,11 +708,15 @@ namespace World {
     static void OnFrameStage(int stage) {
         if (g_frameStageActive == 0 || stage != 7) return;
 
+        const long long start = Perf::Now();
+
         __try {
             OnTick();
         }
         __except (EXCEPTION_EXECUTE_HANDLER) {
         }
+
+        Perf::Add(Perf::Slot::World, Perf::Now() - start);
     }
 
     static uintptr_t FindGradientFogGlobal(uintptr_t function) {

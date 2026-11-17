@@ -245,6 +245,9 @@
     <ClInclude Include="src\core\diagnostics\Log.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\core\diagnostics\Perf.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\core\hooks\InlineHook.h">
       <Filter>Header Files</Filter>
     </ClInclude>

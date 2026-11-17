@@ -11,6 +11,7 @@ namespace Particles {
 
     bool Precache(const char* path);
     int  Create(const char* path);
+    void ResetCache();
     bool Exists(int effect);
     bool SetControlPoint(int effect, int controlPoint, const float value[3]);
     bool SetEntityBinding(int effect, int controlPoint, uintptr_t entity);

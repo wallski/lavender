@@ -2,6 +2,7 @@
 #include "Effects.h"
 #include "../../../../config/OffsetConfig.h"
 #include "../../../diagnostics/Log.h"
+#include "../../../diagnostics/Perf.h"
 #include "../../../hooks/CreateMoveHook.h"
 #include "../../../math/math.hpp"
 #include "../../../systems/Tracing.h"
@@ -9,6 +10,7 @@
 #include "../../combat/CombatShared.h"
 #include "../particles/Particles.h"
 #include "../skybox/Skybox.h"
+#include <cstring>
 
 namespace Effects {
 
@@ -17,10 +19,17 @@ namespace Effects {
         constexpr const char* kTracerPath = "particles/embedded/tracer.vpcf";
         constexpr const char* kDeathPath = "particles/embedded/fade.vpcf";
         constexpr int kMaxPending = 16;
+        constexpr int kMaxLiveTracers = 16;
 
         struct PendingTracer {
             Vec3 start;
-            Vec3 end;
+            Vec3 forward;
+            uintptr_t pawn;
+        };
+
+        struct LiveTracer {
+            int effect = -1;
+            ULONGLONG born = 0;
         };
 
         static volatile LONG g_tracerEnabled = 0;
@@ -38,6 +47,18 @@ namespace Effects {
 
         static PendingTracer g_pending[kMaxPending];
         static volatile LONG g_pendingCount = 0;
+        static volatile LONG g_pendingLock = 0;
+
+        static LiveTracer g_liveTracers[kMaxLiveTracers];
+        static int g_liveTracerNext = 0;
+
+        static void LockPending() {
+            while (InterlockedCompareExchange(&g_pendingLock, 1, 0) != 0) YieldProcessor();
+        }
+
+        static void UnlockPending() {
+            InterlockedExchange(&g_pendingLock, 0);
+        }
 
         static volatile LONG g_tracerCreatedLog = 0;
         static volatile LONG g_tracerFailedLog = 0;
@@ -65,6 +86,7 @@ namespace Effects {
 
         static void QueueTracer(uintptr_t localPawn) {
             if (g_pendingCount >= kMaxPending) return;
+            if (localPawn < 0x10000) return;
 
             Vec3 eye;
             if (!CombatShared::GetEyePosition(localPawn, eye)) return;
@@ -73,29 +95,50 @@ namespace Effects {
             math::vector3 forward;
             math::vector3(angles.x, angles.y, angles.z).to_directions(&forward, nullptr, nullptr);
 
-            const Vec3 start(eye.x, eye.y, eye.z);
-            Vec3 end = start + Vec3(forward.x, forward.y, forward.z) * 8192.0f;
+            LockPending();
+            if (g_pendingCount < kMaxPending) {
+                const LONG slot = g_pendingCount;
+                g_pending[slot].start = eye;
+                g_pending[slot].forward = Vec3(forward.x, forward.y, forward.z);
+                g_pending[slot].pawn = localPawn;
+                g_pendingCount = slot + 1;
+            }
+            UnlockPending();
+        }
 
-            const Tracing::Filter filter = Tracing::MakeFilter(localPawn, 0x1c3003, 4);
+        static Vec3 ResolveTracerEnd(const PendingTracer& tracer) {
+            const Vec3 reach = tracer.start + tracer.forward * 8192.0f;
+            if (tracer.pawn < 0x10000) return reach;
+
+            const Tracing::Filter filter = Tracing::MakeFilter(tracer.pawn, 0x1c3003, 4);
             const Tracing::Result result = Tracing::Trace(
-                math::vector3(start.x, start.y, start.z),
-                math::vector3(end.x, end.y, end.z), filter);
+                math::vector3(tracer.start.x, tracer.start.y, tracer.start.z),
+                math::vector3(reach.x, reach.y, reach.z), filter);
             if (result.fraction < 1.0f) {
-                end = Vec3(result.position.x, result.position.y, result.position.z);
+                return Vec3(result.position.x, result.position.y, result.position.z);
+            }
+            return reach;
+        }
+
+        static int RetireOldestTracer(ULONGLONG now) {
+            const int index = g_liveTracerNext;
+            LiveTracer& slot = g_liveTracers[index];
+            if (slot.effect >= 0) {
+                const double lifetimeMs = (double)g_tracerDuration * 1000.0;
+                const double age = (double)(now - slot.born);
+                if (age + 150.0 < lifetimeMs) {
+                    Particles::Destroy(slot.effect);
+                }
+                slot.effect = -1;
+                slot.born = 0;
             }
 
-            const LONG slot = InterlockedIncrement(&g_pendingCount) - 1;
-            if (slot < 0 || slot >= kMaxPending) {
-                InterlockedDecrement(&g_pendingCount);
-                return;
-            }
-            g_pending[slot].start = start;
-            g_pending[slot].end = end;
+            g_liveTracerNext = (index + 1) % kMaxLiveTracers;
+            return index;
         }
 
         static void FlushTracers() {
-            const LONG count = g_pendingCount;
-            if (count <= 0) return;
+            if (g_pendingCount <= 0) return;
 
             if (!Particles::IsReady()) {
                 if (InterlockedExchange(&g_tracerUnavailableLog, 1) == 0) {
@@ -105,9 +148,24 @@ namespace Effects {
                 return;
             }
 
-            const LONG drain = count > kMaxPending ? kMaxPending : count;
-            for (LONG i = 0; i < drain; i++) {
-                const PendingTracer tracer = g_pending[i];
+            PendingTracer batch[kMaxPending];
+            int count = 0;
+
+            LockPending();
+            count = (int)g_pendingCount;
+            if (count > kMaxPending) count = kMaxPending;
+            if (count > 0) {
+                memcpy(batch, g_pending, sizeof(PendingTracer) * (size_t)count);
+                g_pendingCount = 0;
+            }
+            UnlockPending();
+
+            if (count <= 0) return;
+
+            Perf::Scope perfTracer(Perf::Slot::Tracer);
+            for (int i = 0; i < count; i++) {
+                const PendingTracer tracer = batch[i];
+                const Vec3 end = ResolveTracerEnd(tracer);
 
                 const int effect = Particles::Create(kTracerPath);
                 if (effect < 0) {
@@ -117,8 +175,13 @@ namespace Effects {
                     continue;
                 }
 
+                const ULONGLONG now = GetTickCount64();
+                const int slotIndex = RetireOldestTracer(now);
+                g_liveTracers[slotIndex].effect = effect;
+                g_liveTracers[slotIndex].born = now;
+
                 const float cpStart[3] = { tracer.start.x, tracer.start.y, tracer.start.z };
-                const float cpEnd[3] = { tracer.end.x, tracer.end.y, tracer.end.z };
+                const float cpEnd[3] = { end.x, end.y, end.z };
                 const float cpColor[3] = {
                     g_tracerColor[0] * 255.0f,
                     g_tracerColor[1] * 255.0f,
@@ -132,12 +195,10 @@ namespace Effects {
                 Particles::SetControlPoint(effect, 3, cpLifetime);
 
                 if (InterlockedExchange(&g_tracerCreatedLog, 1) == 0) {
-                    Log("[Lavender] Tracer: index=%d exists=%d\n", effect,
+                    LogFile("[Lavender] Tracer: index=%d exists=%d\n", effect,
                         Particles::Exists(effect) ? 1 : 0);
                 }
             }
-
-            InterlockedExchange(&g_pendingCount, 0);
         }
 
         static void EnsureDeathListener();
@@ -195,7 +256,16 @@ namespace Effects {
             }
         }
 
+        static uintptr_t g_lastDeathVictim = 0;
+        static ULONGLONG g_lastDeathTick = 0;
+
         static void PlayDeathEffect(uintptr_t victimPawn) {
+            const ULONGLONG now = GetTickCount64();
+            if (victimPawn == g_lastDeathVictim && (now - g_lastDeathTick) < 1500) return;
+            g_lastDeathVictim = victimPawn;
+            g_lastDeathTick = now;
+
+            Perf::Scope perfDeath(Perf::Slot::Death);
             const int effect = Particles::Create(kDeathPath);
             if (effect < 0) {
                 if (InterlockedExchange(&g_deathFailedLog, 1) == 0) {
@@ -215,7 +285,7 @@ namespace Effects {
             Particles::SetEntityBinding(effect, 1, victimPawn);
 
             if (InterlockedExchange(&g_deathCreatedLog, 1) == 0) {
-                Log("[Lavender] Death: index=%d exists=%d\n", effect,
+                LogFile("[Lavender] Death: index=%d exists=%d\n", effect,
                     Particles::Exists(effect) ? 1 : 0);
             }
         }
@@ -258,6 +328,11 @@ namespace Effects {
 
     bool Initialize() {
         Log("[Lavender] Effects: init begin\n");
+        for (LiveTracer& live : g_liveTracers) {
+            live.effect = -1;
+            live.born = 0;
+        }
+        g_liveTracerNext = 0;
         CreateMoveHook::Register(&OnCreateMove);
         Skybox::AddFrameStageCallback(&OnFrameStage);
         Log("[Lavender] Effects: callbacks registered\n");
@@ -267,6 +342,11 @@ namespace Effects {
     void Shutdown() {
         g_lastPawn = 0;
         g_lastShots = 0;
+        for (LiveTracer& live : g_liveTracers) {
+            live.effect = -1;
+            live.born = 0;
+        }
+        g_liveTracerNext = 0;
         InterlockedExchange(&g_pendingCount, 0);
     }
 

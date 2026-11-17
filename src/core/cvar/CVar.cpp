@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "CVar.h"
 #include "../interfaces/InterfaceManager.h"
+#include "../diagnostics/Log.h"
 
 static bool TryReadContainer(const CEngineCVar::Container* base, uint16_t index, CEngineCVar::Container& out) {
     __try {
@@ -120,15 +121,13 @@ namespace CVar {
         for (const char* mod : modules) {
             g_cvar = InterfaceManager::Get<CEngineCVar>(mod, "VEngineCvar007");
             if (g_cvar) {
-                printf("[CVar] VEngineCvar007 found in %s (0x%llX)\n",
+                Log("[CVar] VEngineCvar007 found in %s (0x%llX)\n",
                     mod, (unsigned long long)g_cvar);
-                fflush(stdout);
                 return true;
             }
         }
 
-        printf("[CVar] VEngineCvar007 not found in any known module\n");
-        fflush(stdout);
+        Log("[CVar] VEngineCvar007 not found in any known module\n");
         return false;
     }
 
@@ -201,7 +200,7 @@ namespace CVar {
             if (cvar) {
                 const char* name = TryReadName(cvar);
                 if (name && strstr(name, substring)) {
-                    printf("[CVar]   %s\n", name);
+                    Log("[CVar]   %s\n", name);
                     found++;
                 }
             }
@@ -209,7 +208,6 @@ namespace CVar {
             current = entry.m_next_index;
         }
 
-        printf("[CVar] DumpMatching(\"%s\"): %d matches\n", substring, found);
-        fflush(stdout);
+        Log("[CVar] DumpMatching(\"%s\"): %d matches\n", substring, found);
     }
 }

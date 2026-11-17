@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "PresentHook.h"
 #include "render/Renderer.h"
+#include "../diagnostics/Perf.h"
 #include <vector>
 
 namespace PresentHook {
@@ -31,12 +32,19 @@ namespace PresentHook {
         }
         Renderer::RenderFrame();
 
-        return o_Present(sc, si, fl);
+        const long long presentStart = Perf::Now();
+        const HRESULT result = o_Present(sc, si, fl);
+        Perf::Add(Perf::Slot::Present, Perf::Now() - presentStart);
+        return result;
     }
 
     HRESULT __stdcall hkPresent1(IDXGISwapChain1* sc, UINT si, UINT fl, const DXGI_PRESENT_PARAMETERS* pp) {
         InterlockedIncrement(&g_present1Count);
-        return o_Present1(sc, si, fl, pp);
+
+        const long long presentStart = Perf::Now();
+        const HRESULT result = o_Present1(sc, si, fl, pp);
+        Perf::Add(Perf::Slot::Present, Perf::Now() - presentStart);
+        return result;
     }
 
     static bool LooksLikeRealSwapchain(void* candidate, void** expectedVtable) {

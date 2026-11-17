@@ -1,9 +1,12 @@
 #include "pch.h"
 #include "Skybox.h"
 #include "../chams/Materials.h"
+#include "../particles/Particles.h"
+#include "../../../diagnostics/Log.h"
 #include "../../../../config/OffsetConfig.h"
 #include "../../../../core/memory/PatternScan.h"
 #include "../../../../core/interfaces/InterfaceManager.h"
+#include <cstring>
 
 namespace Skybox {
 
@@ -141,20 +144,99 @@ namespace Skybox {
 
     void TryBuildRequested();
 
-    extern "C" void SkyboxFSNHandler(uintptr_t, int stage) {
-        static bool s_wasInLevel = false;
-        uintptr_t pawn = SafeReadLocalPawn();
-        const bool inLevel = (pawn != 0);
+    static uintptr_t ReadGameRules() {
+        uintptr_t global = OffsetConfig::globals.dwGameRules;
+        if (!global) return 0;
+        uintptr_t rules = 0;
+        if (!SafeReadPtr(global, &rules)) return 0;
+        return (rules >= 0x10000) ? rules : 0;
+    }
 
-        if (s_wasInLevel && !inLevel) {
-            RestoreExistingMaterial();
-            Materials::Reinitialize();
+    static bool LooksLikeMapName(const char* text) {
+        const size_t length = strlen(text);
+        if (length < 3 || length >= 48) return false;
+
+        bool underscore = false;
+        for (size_t i = 0; i < length; ++i) {
+            const char c = text[i];
+            if (c == '_') { underscore = true; continue; }
+            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))) {
+                return false;
+            }
+        }
+
+        return underscore;
+    }
+
+    static void ReadMapName(char* out, size_t size) {
+        out[0] = '\0';
+        if (!OffsetConfig::globals.dwGlobalVars || size < 48) return;
+
+        uintptr_t globalVars = 0;
+        if (!SafeReadPtr(OffsetConfig::globals.dwGlobalVars, &globalVars)) return;
+        if (globalVars < 0x10000) return;
+
+        const uint32_t offsets[] = { 0x188, 0x180 };
+        for (uint32_t offset : offsets) {
+            uintptr_t text = 0;
+            if (!SafeReadPtr(globalVars + offset, &text)) continue;
+            if (text < 0x10000) continue;
+
+            __try {
+                size_t i = 0;
+                for (; i + 1 < size; ++i) {
+                    const char c = *reinterpret_cast<const char*>(text + i);
+                    if (c == '\0') break;
+                    if (c < 32 || c > 126) { i = 0; break; }
+                    out[i] = c;
+                }
+                out[i] = '\0';
+            }
+            __except (EXCEPTION_EXECUTE_HANDLER) {
+                out[0] = '\0';
+            }
+
+            if (out[0] && LooksLikeMapName(out)) return;
+            out[0] = '\0';
+        }
+    }
+
+    static bool IsLevelChange() {
+        static uintptr_t s_lastRules = 0;
+        static char s_lastMap[64] = {};
+        static ULONGLONG s_lastChange = 0;
+
+        const uintptr_t rules = ReadGameRules();
+        char map[64];
+        ReadMapName(map, sizeof(map));
+
+        bool changed = false;
+        if (rules && s_lastRules && rules != s_lastRules) changed = true;
+        if (map[0] && s_lastMap[0] && strcmp(map, s_lastMap) != 0) changed = true;
+
+        if (rules) s_lastRules = rules;
+        if (map[0]) strncpy_s(s_lastMap, map, sizeof(s_lastMap) - 1);
+
+        if (!changed) return false;
+
+        const ULONGLONG now = GetTickCount64();
+        if (s_lastChange != 0 && (now - s_lastChange) < 3000) return false;
+        s_lastChange = now;
+        return true;
+    }
+
+    extern "C" void SkyboxFSNHandler(uintptr_t, int stage) {
+        if (IsLevelChange()) {
+            g_savedExistingMatAddr = 0;
+            g_savedExistingMatInner = 0;
+            Particles::ResetCache();
 
             for (auto& m : g_materials) m = 0;
             InterlockedExchange(&g_requested, -1);
             if (g_selected > 0) InterlockedExchange(&g_requested, g_selected);
+
+            Log("[Lavender] Level changed: caches reset\n");
         }
-        s_wasInLevel = inLevel;
 
         const LONG callbackCount = g_fsnCallbackCount;
         for (LONG i = 0; i < callbackCount && i < kMaxFrameStageCallbacks; i++) {
@@ -415,8 +497,7 @@ namespace Skybox {
             return false;
         }
 
-        printf("[Skybox] ready\n");
-        fflush(stdout);
+        Log("[Skybox] ready\n");
         return true;
     }
 

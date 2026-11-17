@@ -4,9 +4,8 @@
 #include "../../../memory/PatternScan.h"
 #include "../../combat/CombatShared.h"
 #include "../../../diagnostics/Log.h"
+#include "../../../diagnostics/Perf.h"
 #include "../../../math/hash.hpp"
-#include <array>
-#include <vector>
 #include <algorithm>
 #include <cstring>
 
@@ -44,6 +43,10 @@ namespace Chams {
     static constexpr int kMaxOverlayMaterials = 8;
     static volatile LONG g_overlayMaterialCount = 0;
     static uintptr_t g_overlayMaterials[kMaxOverlayMaterials] = {};
+
+    static constexpr uint32_t kMaxOverlayScratch = 4096;
+    static uint8_t* g_overlayScratch = nullptr;
+    static volatile LONG g_overlayScratchBusy = 0;
 
     struct PrimitiveBuffer {
         uintptr_t fixedData;
@@ -317,13 +320,19 @@ namespace Chams {
     {
         if (!g_original) return;
 
+        const long long start = Perf::Now();
+
         __try {
-            if (ApplyPlayerChams(thisptr, sceneObject, sceneView, primitiveBuffer)) return;
+            if (ApplyPlayerChams(thisptr, sceneObject, sceneView, primitiveBuffer)) {
+                Perf::Add(Perf::Slot::Chams, Perf::Now() - start);
+                return;
+            }
         }
         __except (EXCEPTION_EXECUTE_HANDLER) {
         }
 
         g_original(thisptr, sceneObject, sceneView, primitiveBuffer);
+        Perf::Add(Perf::Slot::Chams, Perf::Now() - start);
     }
 
     static void InitDefaults() {
@@ -457,6 +466,12 @@ namespace Chams {
         ResetHookState();
         InterlockedExchange(&g_overlayMaterialCount, 0);
         for (int i = 0; i < kMaxOverlayMaterials; i++) g_overlayMaterials[i] = 0;
+
+        InterlockedExchange(&g_overlayScratchBusy, 0);
+        if (g_overlayScratch) {
+            VirtualFree(g_overlayScratch, 0, MEM_RELEASE);
+            g_overlayScratch = nullptr;
+        }
     }
 
     bool IsHookActive() {
@@ -640,39 +655,68 @@ namespace Chams {
         }
     }
 
+    static uint8_t* GetOverlayScratch() {
+        uint8_t* scratch = g_overlayScratch;
+        if (scratch) return scratch;
+
+        scratch = (uint8_t*)VirtualAlloc(nullptr, (size_t)kMaxOverlayScratch * kPrimitiveSize,
+            MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        if (!scratch) return nullptr;
+
+        g_overlayScratch = scratch;
+        return scratch;
+    }
+
     static void SortOverlayPrimitives(uintptr_t entries, uint32_t count) {
         if (count < 2 || InterlockedCompareExchange(&g_overlayMaterialCount, 0, 0) <= 0) return;
 
-        std::vector<std::array<uint8_t, kPrimitiveSize>> primitives;
-        primitives.reserve(count);
+        uint32_t overlayCount = 0;
+        for (uint32_t i = 0; i < count; ++i) {
+            const uintptr_t material = SafeRead<uintptr_t>(entries + (uintptr_t)i * kPrimitiveSize
+                + kPrimitiveMaterialOffset);
+            if (IsOverlayMaterial(material)) overlayCount++;
+        }
 
-        for (uint32_t i = 0; i < count; i++) {
+        if (overlayCount == 0 || overlayCount >= count) return;
+        if (overlayCount > kMaxOverlayScratch) return;
+
+        uint8_t* scratch = GetOverlayScratch();
+        if (!scratch) return;
+
+        if (InterlockedCompareExchange(&g_overlayScratchBusy, 1, 0) != 0) return;
+
+        uint32_t write = 0;
+        uint32_t stashed = 0;
+        for (uint32_t i = 0; i < count; ++i) {
             const uintptr_t source = entries + (uintptr_t)i * kPrimitiveSize;
-            std::array<uint8_t, kPrimitiveSize> bytes{};
-            memcpy(bytes.data(), (const void*)source, kPrimitiveSize);
-            primitives.push_back(bytes);
+            const uintptr_t material = SafeRead<uintptr_t>(source + kPrimitiveMaterialOffset);
+
+            if (IsOverlayMaterial(material)) {
+                memcpy(scratch + (size_t)stashed * kPrimitiveSize, (const void*)source, kPrimitiveSize);
+                stashed++;
+                continue;
+            }
+
+            if (write != i) {
+                memcpy((void*)(entries + (uintptr_t)write * kPrimitiveSize),
+                    (const void*)source, kPrimitiveSize);
+            }
+            write++;
         }
 
-        const auto overlayBegin = std::stable_partition(
-            primitives.begin(), primitives.end(),
-            [](const std::array<uint8_t, kPrimitiveSize>& primitive) {
-                uintptr_t material = 0;
-                memcpy(&material, primitive.data() + kPrimitiveMaterialOffset, sizeof(material));
-                return !IsOverlayMaterial(material);
-            });
-
-        const int overlayCount = (int)std::distance(overlayBegin, primitives.end());
-        if (overlayCount <= 0 || overlayCount >= (int)count) return;
-
-        for (uint32_t i = 0; i < count; i++) {
-            const uintptr_t destination = entries + (uintptr_t)i * kPrimitiveSize;
-            memcpy((void*)destination, primitives[i].data(), kPrimitiveSize);
+        for (uint32_t i = 0; i < stashed; ++i) {
+            memcpy((void*)(entries + (uintptr_t)(write + i) * kPrimitiveSize),
+                scratch + (size_t)i * kPrimitiveSize, kPrimitiveSize);
         }
+
+        InterlockedExchange(&g_overlayScratchBusy, 0);
     }
 
     void OnSortCall(void* array, uint32_t count) {
         const uintptr_t entries = (uintptr_t)array;
         if (!ValidPtr(entries) || count == 0 || count > 65536) return;
+
+        const long long start = Perf::Now();
 
         __try {
             PatchUnpatchedPlayers(entries, count);
@@ -682,6 +726,9 @@ namespace Chams {
             }
         }
         __except (EXCEPTION_EXECUTE_HANDLER) {
+            InterlockedExchange(&g_overlayScratchBusy, 0);
         }
+
+        Perf::Add(Perf::Slot::Sort, Perf::Now() - start);
     }
 }

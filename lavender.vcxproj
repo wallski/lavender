@@ -305,6 +305,7 @@
     <ClInclude Include="src\core\cvar\CVar.h" />
     <ClInclude Include="src\core\features\combat\CombatShared.h" />
     <ClInclude Include="src\core\diagnostics\Log.h" />
+    <ClInclude Include="src\core\diagnostics\Perf.h" />
     <ClInclude Include="src\core\features\fun\Minigames.h" />
     <ClInclude Include="src\core\features\movement\Movement.h" />
     <ClInclude Include="src\core\features\combat\legit\aim\Aim.h" />

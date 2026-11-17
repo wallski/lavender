@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "InputHelper.h"
+#include "../diagnostics/Log.h"
 #include "../memory/PatternScan.h"
 #include "../features/combat/legit/triggerbot/UsercmdLayout.h"
 
@@ -52,8 +53,7 @@ namespace InputHelper {
         }
 
         if (!g_stringCopy || !g_serializeMoveCrc) {
-            printf("[input-helper] crc sigs missing\n");
-            fflush(stdout);
+            Log("[input-helper] crc sigs missing\n");
         }
 
         return g_stringCopy != 0 && g_serializeMoveCrc != 0;

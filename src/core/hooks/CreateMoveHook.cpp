@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "CreateMoveHook.h"
+#include "../diagnostics/Log.h"
 #include "../memory/PatternScan.h"
 #include "../input/InputHelper.h"
 #include "../features/combat/legit/triggerbot/UsercmdLayout.h"
@@ -248,8 +249,7 @@ namespace CreateMoveHook {
         if (!InstallHook(fn)) return false;
 
         g_hookFn = fn;
-        printf("[CreateMove] hook ready\n");
-        fflush(stdout);
+        Log("[CreateMove] hook ready\n");
         return true;
     }
 

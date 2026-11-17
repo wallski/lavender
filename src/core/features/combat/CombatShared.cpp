@@ -5,6 +5,7 @@
 #include "../../systems/Tracing.h"
 #include "../../math/math.hpp"
 #include "../../math/hash.hpp"
+#include "../../diagnostics/Perf.h"
 #include <cmath>
 #include <mutex>
 
@@ -434,6 +435,8 @@ namespace CombatShared {
     }
 
     static std::vector<Enemy> BuildEnemies() {
+        Perf::Scope perfEnemies(Perf::Slot::Enemies);
+
         std::vector<Enemy> out;
 
         uintptr_t localPawn = GetLocalPawn();

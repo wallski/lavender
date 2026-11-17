@@ -2,6 +2,7 @@
 #include "OffsetConfig.h"
 #include "GeneratedOffsets.h"
 #include "../core/memory/PatternScan.h"
+#include "../core/diagnostics/Log.h"
 
 namespace OffsetConfig {
     Globals globals;
@@ -124,15 +125,13 @@ namespace OffsetConfig {
             globals.dwLocalPlayerPawn == 0 ||
             fields.m_iTeamNum == 0 ||
             fields.m_pGameSceneNode == 0) {
-            printf("[OffsetConfig] Generated offsets are empty/stale - run a2x and rebuild\n");
-            fflush(stdout);
+            Log("[OffsetConfig] Generated offsets are empty/stale - run a2x and rebuild\n");
             return false;
         }
 
-        printf("[OffsetConfig] Loaded embedded offsets (entityList=0x%llX localPawn=0x%llX)\n",
+        Log("[OffsetConfig] Loaded embedded offsets (entityList=0x%llX localPawn=0x%llX)\n",
             (unsigned long long)globals.dwEntityList,
             (unsigned long long)globals.dwLocalPlayerPawn);
-        fflush(stdout);
 
         loaded = true;
         return true;
@@ -155,9 +154,8 @@ namespace OffsetConfig {
         uintptr_t engineBase = GetModuleBase("engine2.dll");
         uintptr_t inputBase = GetModuleBase("inputsystem.dll");
 
-        printf("[OffsetConfig] Resolving RVAs (client=0x%llX engine=0x%llX input=0x%llX)\n",
+        Log("[OffsetConfig] Resolving RVAs (client=0x%llX engine=0x%llX input=0x%llX)\n",
             (unsigned long long)clientBase, (unsigned long long)engineBase, (unsigned long long)inputBase);
-        fflush(stdout);
 
         globals.dwEntityList += clientBase;
         globals.dwLocalPlayerController += clientBase;
@@ -178,29 +176,28 @@ namespace OffsetConfig {
             const bool clientOk = LooksLikeGlobalVarsPtr(clientCandidate, &clientDeref);
             const bool engineOk = LooksLikeGlobalVarsPtr(engineCandidate, &engineDeref);
 
-            printf("[OffsetConfig] dwGlobalVars candidates:\n");
-            printf("[OffsetConfig]   client=0x%llX deref=0x%llX valid=%d\n",
+            Log("[OffsetConfig] dwGlobalVars candidates:\n");
+            Log("[OffsetConfig]   client=0x%llX deref=0x%llX valid=%d\n",
                 (unsigned long long)clientCandidate,
                 (unsigned long long)clientDeref,
                 clientOk ? 1 : 0);
-            printf("[OffsetConfig]   engine=0x%llX deref=0x%llX valid=%d\n",
+            Log("[OffsetConfig]   engine=0x%llX deref=0x%llX valid=%d\n",
                 (unsigned long long)engineCandidate,
                 (unsigned long long)engineDeref,
                 engineOk ? 1 : 0);
 
             if (clientOk) {
                 globals.dwGlobalVars = clientCandidate;
-                printf("[OffsetConfig] dwGlobalVars: using client base\n");
+                Log("[OffsetConfig] dwGlobalVars: using client base\n");
             }
             else if (engineOk) {
                 globals.dwGlobalVars = engineCandidate;
-                printf("[OffsetConfig] dwGlobalVars: using engine base\n");
+                Log("[OffsetConfig] dwGlobalVars: using engine base\n");
             }
             else {
                 globals.dwGlobalVars = clientCandidate;
-                printf("[OffsetConfig] dwGlobalVars: neither candidate validated, fallback to client\n");
+                Log("[OffsetConfig] dwGlobalVars: neither candidate validated, fallback to client\n");
             }
-            fflush(stdout);
         }
 
         globals.dwInputSystem += inputBase;
@@ -216,17 +213,16 @@ namespace OffsetConfig {
             globals.dwGameTraceManager = *reinterpret_cast<uintptr_t*>(resolved);
         }
 
-        printf("[OffsetConfig] Resolved absolute addresses:\n");
-        printf("  dwEntityList            = 0x%llX\n", (unsigned long long)globals.dwEntityList);
-        printf("  dwLocalPlayerController = 0x%llX\n", (unsigned long long)globals.dwLocalPlayerController);
-        printf("  dwLocalPlayerPawn       = 0x%llX\n", (unsigned long long)globals.dwLocalPlayerPawn);
-        printf("  dwViewMatrix            = 0x%llX\n", (unsigned long long)globals.dwViewMatrix);
-        printf("  dwGameRules             = 0x%llX\n", (unsigned long long)globals.dwGameRules);
-        printf("  dwGlobalVars            = 0x%llX\n", (unsigned long long)globals.dwGlobalVars);
-        printf("  dwInputSystem           = 0x%llX\n", (unsigned long long)globals.dwInputSystem);
-        printf("  dwCSGOInput             = 0x%llX\n", (unsigned long long)globals.dwCSGOInput);
-        printf("  dwViewAngles            = 0x%llX\n", (unsigned long long)globals.dwViewAngles);
-        printf("  dwGameTraceManager      = 0x%llX\n", (unsigned long long)globals.dwGameTraceManager);
-        fflush(stdout);
+        Log("[OffsetConfig] Resolved absolute addresses:\n");
+        Log("  dwEntityList            = 0x%llX\n", (unsigned long long)globals.dwEntityList);
+        Log("  dwLocalPlayerController = 0x%llX\n", (unsigned long long)globals.dwLocalPlayerController);
+        Log("  dwLocalPlayerPawn       = 0x%llX\n", (unsigned long long)globals.dwLocalPlayerPawn);
+        Log("  dwViewMatrix            = 0x%llX\n", (unsigned long long)globals.dwViewMatrix);
+        Log("  dwGameRules             = 0x%llX\n", (unsigned long long)globals.dwGameRules);
+        Log("  dwGlobalVars            = 0x%llX\n", (unsigned long long)globals.dwGlobalVars);
+        Log("  dwInputSystem           = 0x%llX\n", (unsigned long long)globals.dwInputSystem);
+        Log("  dwCSGOInput             = 0x%llX\n", (unsigned long long)globals.dwCSGOInput);
+        Log("  dwViewAngles            = 0x%llX\n", (unsigned long long)globals.dwViewAngles);
+        Log("  dwGameTraceManager      = 0x%llX\n", (unsigned long long)globals.dwGameTraceManager);
     }
 }
