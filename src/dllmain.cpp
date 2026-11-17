@@ -20,6 +20,7 @@
 #include "core/features/visuals/particles/Particles.h"
 #include "core/features/visuals/effects/Effects.h"
 #include "core/features/visuals/radar/Radar.h"
+#include "core/features/visuals/spotify/Spotify.h"
 #include "core/features/visuals/removals/Removals.h"
 #include "core/features/visuals/bombtimer/BombTimer.h"
 #include "core/features/visuals/thirdperson/ThirdPerson.h"
@@ -232,6 +233,7 @@ void MainThread(HMODULE hModule) {
     if (!Particles::Initialize()) Log("[Lavender] Particles unavailable\n");
     Effects::Initialize();
     Radar::Initialize();
+    Spotify::Initialize();
 
     Log("[Lavender] Ready.\n");
 
@@ -247,6 +249,7 @@ void MainThread(HMODULE hModule) {
     ThirdPerson::Shutdown();
     Effects::Shutdown();
     Radar::Shutdown();
+    Spotify::Shutdown();
     CreateMoveHook::Shutdown();
     InputHelper::Shutdown();
     BombTimer::Shutdown();

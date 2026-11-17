@@ -13,7 +13,7 @@ A Counter-Strike 2 internal cheat focused on legit play. It is a Windows x64 DLL
 
 - Chams: color, material presets (Matte, Flat, Glow, Outlines, Bloom), occluded rendering toggle, team check.
 - ESP: box (styles, corner length, outline, fill, separate visible and occluded colors) and skeleton with debug bones.
-- Info: health bar (position, static or gradient, value), ammo bar, player name.
+- Info: health bar (position, static or gradient, value), ammo bar, player name, spectator list, and a movable now-playing card that shows the current Spotify track and its progress.
 - Radar: reveals enemies on the radar.
 - Backtrack: renders recent lag compensation records, with max ticks, thickness and colors.
 - Removals: flash and smoke.

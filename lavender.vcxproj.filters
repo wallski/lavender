@@ -96,6 +96,9 @@
     <ClCompile Include="src\core\features\visuals\radar\Radar.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\core\features\visuals\spotify\Spotify.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\core\features\combat\CombatShared.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -261,6 +264,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\core\features\visuals\radar\Radar.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\core\features\visuals\spotify\Spotify.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\core\features\combat\CombatShared.h">

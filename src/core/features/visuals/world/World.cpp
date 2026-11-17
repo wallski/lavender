@@ -506,11 +506,11 @@ namespace World {
         }
     }
 
-    static void LogWeatherOnce(int type, bool created) {
+    static void LogWeatherOnce(int type, int effect, bool exists) {
         if (type < 0 || type > 2) return;
         if (InterlockedExchange(&g_weatherLog[type], 1) != 0) return;
-        if (created) Log("[Lavender] Weather: %s effect created\n", WeatherName(type));
-        else         Log("[Lavender] Weather: %s effect create FAILED\n", WeatherName(type));
+        if (effect >= 0) Log("[Lavender] Weather: %s index=%d exists=%d\n", WeatherName(type), effect, exists ? 1 : 0);
+        else             Log("[Lavender] Weather: %s effect create FAILED\n", WeatherName(type));
     }
 
     static void LogWeatherUnavailable() {
@@ -553,6 +553,7 @@ namespace World {
         int created[4] = { -1, -1, -1, -1 };
         int createdCount = 0;
         int chosen = -1;
+        bool chosenExists = false;
 
         for (int i = 0; paths[i] && createdCount < 4; i++) {
             const char* path = paths[i];
@@ -571,13 +572,16 @@ namespace World {
 
             created[createdCount++] = effectIndex;
 
-            if (chosen == -1 && EffectExists(manager, effectIndex)) {
+            const bool exists = EffectExists(manager, effectIndex);
+            if (chosen == -1 && exists) {
                 chosen = effectIndex;
+                chosenExists = true;
             }
         }
 
         if (chosen == -1 && createdCount > 0) {
             chosen = created[0];
+            chosenExists = EffectExists(manager, chosen);
         }
 
         if (g_destroyEffectFn) {
@@ -594,7 +598,7 @@ namespace World {
             g_lastParticleType = g_weatherType;
         }
 
-        LogWeatherOnce(g_weatherType, chosen != -1);
+        LogWeatherOnce(g_weatherType, chosen, chosenExists);
     }
 
     static void UpdateParticles() {

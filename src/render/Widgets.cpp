@@ -2,6 +2,7 @@
 #include "Widgets.h"
 #include "Style.h"
 #include "imgui_internal.h"
+#include <cmath>
 #include <unordered_map>
 #include <vector>
 
@@ -467,5 +468,61 @@ namespace Widgets {
         ImGui::PopID();
 
         ImGui::Dummy(ImVec2(0, 10.0f));
+    }
+
+    struct SmoothScrollState {
+        float anim = 0.0f;
+        float target = 0.0f;
+        float lastSet = 0.0f;
+        bool  init = false;
+    };
+
+    static std::unordered_map<ImGuiID, SmoothScrollState> g_smoothScroll;
+
+    void SmoothScroll() {
+        ImGuiContext* ctx = ImGui::GetCurrentContext();
+        if (!ctx) return;
+
+        ImGuiWindow* window = ctx->CurrentWindow;
+        if (!window) return;
+
+        ImGuiIO& io = ctx->IO;
+        const float dt = ImClamp(io.DeltaTime, 1.0f / 240.0f, 0.1f);
+        const float maxY = window->ScrollMax.y;
+
+        SmoothScrollState& state = g_smoothScroll[window->ID];
+        if (!state.init) {
+            state.anim = state.target = state.lastSet = window->Scroll.y;
+            state.init = true;
+        }
+
+        if (ImAbs(window->Scroll.y - state.lastSet) > 1.5f) {
+            state.anim = state.target = window->Scroll.y;
+            state.lastSet = window->Scroll.y;
+        }
+
+        bool consumed = false;
+        if (ctx->HoveredWindow == window && io.MouseWheel != 0.0f && maxY > 0.5f) {
+            const float maxStep = window->InnerRect.GetHeight() * 0.67f;
+            const float step = ImMin(5.0f * window->FontRefSize, maxStep);
+            state.target = ImClamp(state.target - io.MouseWheel * step, 0.0f, maxY);
+            io.MouseWheel = 0.0f;
+            consumed = true;
+        }
+
+        state.target = ImClamp(state.target, 0.0f, maxY);
+
+        const bool animating = ImAbs(state.anim - state.target) > 0.25f;
+        if (animating) {
+            state.anim = ImLerp(state.anim, state.target, 1.0f - expf(-20.0f * dt));
+            if (ImAbs(state.anim - state.target) <= 0.25f) state.anim = state.target;
+        } else {
+            state.anim = state.target;
+        }
+
+        if (consumed || animating) {
+            ImGui::SetScrollY(window, state.anim);
+            state.lastSet = state.anim;
+        }
     }
 }

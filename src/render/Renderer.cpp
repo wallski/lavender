@@ -8,6 +8,7 @@
 #include "imgui_impl_win32.h"
 #include "../core/features/visuals/esp/Esp.h"
 #include "../core/features/visuals/removals/Removals.h"
+#include "../core/features/visuals/spotify/Spotify.h"
 #include "../core/features/visuals/bombtimer/BombTimer.h"
 #include "../core/features/visuals/backtrack/Backtrack.h"
 #include "../core/features/combat/CombatShared.h"
@@ -280,6 +281,7 @@ namespace Renderer {
         ImGui::NewFrame();
 
         Esp::Render();
+        Spotify::Render();
         Backtrack::Render();
         BombTimer::Render();
         Grenade::Render();

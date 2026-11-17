@@ -105,6 +105,11 @@ namespace Particles {
         return ReadPtr(g_managerAddr);
     }
 
+    bool Precache(const char* path) {
+        if (!IsReady() || !path) return false;
+        return PreparePath(path);
+    }
+
     int Create(const char* path) {
         if (!IsReady() || !path) return -1;
 
@@ -115,6 +120,16 @@ namespace Particles {
         int effectIndex = -1;
         g_createEffect(manager, &effectIndex, path, 8, 0, 0, 0, 0);
         return effectIndex;
+    }
+
+    bool Exists(int effect) {
+        if (!g_setControlPoint || effect < 0) return false;
+
+        const uintptr_t manager = Manager();
+        if (!ValidPtr(manager)) return false;
+
+        float probe[3] = { 0.0f, 0.0f, 0.0f };
+        return g_setControlPoint(manager, effect, 0, probe, 0);
     }
 
     bool SetControlPoint(int effect, int controlPoint, const float value[3]) {

@@ -936,7 +936,8 @@ namespace GrenadeHelper {
 
             ImGui::Dummy(ImVec2(0, 6));
 
-            ImGui::BeginChild("##spot_list", ImVec2(0, 0), true);
+            ImGui::BeginChild("##spot_list", ImVec2(0, 0), true, ImGuiWindowFlags_NoScrollWithMouse);
+            Widgets::SmoothScroll();
 
             if (!map || map->spots.empty()) {
                 Widgets::TextMuted("no spots for this map");
@@ -1209,8 +1210,8 @@ namespace GrenadeHelper {
         const float gap = 10.0f;
         const float colW = (totalW - gap) * 0.5f;
 
-        ImGui::BeginChild("##helper_col_left", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        ImGui::BeginChild("##helper_col_left", ImVec2(colW, 0), false, ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
 
         bool enabled = g_enabled;
         bool visible = g_visible;
@@ -1257,8 +1258,8 @@ namespace GrenadeHelper {
 
         ImGui::SameLine(0.0f, gap);
 
-        ImGui::BeginChild("##helper_col_right", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        ImGui::BeginChild("##helper_col_right", ImVec2(colW, 0), false, ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
 
         float circleColor[4];
         float activeColor[4];

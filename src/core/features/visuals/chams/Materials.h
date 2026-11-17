@@ -24,6 +24,9 @@ namespace Materials {
         LiquidIgnoreZ,
         DistortionIgnoreZ,
         HologramIgnoreZ,
+        MetallicIgnoreZ,
+        ElectricIgnoreZ,
+        PearlIgnoreZ,
         Count
     };
 

@@ -7,12 +7,19 @@
 #include "../../../systems/Tracing.h"
 #include "../../combat/CombatShared.h"
 #include "../particles/Particles.h"
+#include "../skybox/Skybox.h"
 
 namespace Effects {
 
     namespace {
 
-        constexpr const char* kTracerPath = "particles/fx/fx_tracer.vpcf";
+        constexpr const char* kTracerPath = "particles/weapons/cs_weapon_fx/weapon_tracers.vpcf";
+        constexpr int kMaxPending = 16;
+
+        struct PendingTracer {
+            Vec3 start;
+            Vec3 end;
+        };
 
         static volatile LONG g_tracerEnabled = 0;
         static float g_tracerColor[4] = { 1.0f, 0.85f, 0.35f, 1.0f };
@@ -20,6 +27,9 @@ namespace Effects {
 
         static uintptr_t g_lastPawn = 0;
         static int g_lastShots = 0;
+
+        static PendingTracer g_pending[kMaxPending];
+        static volatile LONG g_pendingCount = 0;
 
         static volatile LONG g_tracerCreatedLog = 0;
         static volatile LONG g_tracerFailedLog = 0;
@@ -45,13 +55,8 @@ namespace Effects {
             }
         }
 
-        static void SpawnTracer(uintptr_t localPawn) {
-            if (!Particles::IsReady()) {
-                if (InterlockedExchange(&g_tracerUnavailableLog, 1) == 0) {
-                    Log("[Lavender] Tracer: particle hooks unavailable\n");
-                }
-                return;
-            }
+        static void QueueTracer(uintptr_t localPawn) {
+            if (g_pendingCount >= kMaxPending) return;
 
             Vec3 eye;
             if (!CombatShared::GetEyePosition(localPawn, eye)) return;
@@ -71,31 +76,60 @@ namespace Effects {
                 end = Vec3(result.position.x, result.position.y, result.position.z);
             }
 
-            const int effect = Particles::Create(kTracerPath);
-            if (effect < 0) {
-                if (InterlockedExchange(&g_tracerFailedLog, 1) == 0) {
-                    Log("[Lavender] Tracer: particle create FAILED\n");
+            const LONG slot = InterlockedIncrement(&g_pendingCount) - 1;
+            if (slot < 0 || slot >= kMaxPending) {
+                InterlockedDecrement(&g_pendingCount);
+                return;
+            }
+            g_pending[slot].start = start;
+            g_pending[slot].end = end;
+        }
+
+        static void FlushTracers() {
+            const LONG count = g_pendingCount;
+            if (count <= 0) return;
+
+            if (!Particles::IsReady()) {
+                if (InterlockedExchange(&g_tracerUnavailableLog, 1) == 0) {
+                    Log("[Lavender] Tracer: particle hooks unavailable\n");
                 }
+                InterlockedExchange(&g_pendingCount, 0);
                 return;
             }
 
-            const float cpStart[3] = { start.x, start.y, start.z };
-            const float cpEnd[3] = { end.x, end.y, end.z };
-            const float cpColor[3] = {
-                g_tracerColor[0] * 255.0f,
-                g_tracerColor[1] * 255.0f,
-                g_tracerColor[2] * 255.0f
-            };
-            const float cpLifetime[3] = { g_tracerDuration, 0.0f, 0.0f };
+            const LONG drain = count > kMaxPending ? kMaxPending : count;
+            for (LONG i = 0; i < drain; i++) {
+                const PendingTracer tracer = g_pending[i];
 
-            Particles::SetControlPoint(effect, 0, cpStart);
-            Particles::SetControlPoint(effect, 1, cpEnd);
-            Particles::SetControlPoint(effect, 2, cpColor);
-            Particles::SetControlPoint(effect, 3, cpLifetime);
+                const int effect = Particles::Create(kTracerPath);
+                if (effect < 0) {
+                    if (InterlockedExchange(&g_tracerFailedLog, 1) == 0) {
+                        Log("[Lavender] Tracer: particle create FAILED\n");
+                    }
+                    continue;
+                }
 
-            if (InterlockedExchange(&g_tracerCreatedLog, 1) == 0) {
-                Log("[Lavender] Tracer: particle created\n");
+                const float cpStart[3] = { tracer.start.x, tracer.start.y, tracer.start.z };
+                const float cpEnd[3] = { tracer.end.x, tracer.end.y, tracer.end.z };
+                const float cpColor[3] = {
+                    g_tracerColor[0] * 255.0f,
+                    g_tracerColor[1] * 255.0f,
+                    g_tracerColor[2] * 255.0f
+                };
+                const float cpLifetime[3] = { g_tracerDuration, 0.0f, 0.0f };
+
+                Particles::SetControlPoint(effect, 0, cpStart);
+                Particles::SetControlPoint(effect, 1, cpEnd);
+                Particles::SetControlPoint(effect, 2, cpColor);
+                Particles::SetControlPoint(effect, 3, cpLifetime);
+
+                if (InterlockedExchange(&g_tracerCreatedLog, 1) == 0) {
+                    Log("[Lavender] Tracer: index=%d exists=%d\n", effect,
+                        Particles::Exists(effect) ? 1 : 0);
+                }
             }
+
+            InterlockedExchange(&g_pendingCount, 0);
         }
 
         static void OnCreateMove(void*) {
@@ -121,7 +155,7 @@ namespace Effects {
                 }
 
                 if (shots > g_lastShots) {
-                    SpawnTracer(localPawn);
+                    QueueTracer(localPawn);
                 }
 
                 g_lastShots = shots;
@@ -129,19 +163,32 @@ namespace Effects {
             __except (EXCEPTION_EXECUTE_HANDLER) {
             }
         }
+
+        static void OnFrameStage(int stage) {
+            if (stage != 7) return;
+            if (g_tracerEnabled == 0) {
+                InterlockedExchange(&g_pendingCount, 0);
+                return;
+            }
+            FlushTracers();
+        }
     }
 
     bool Initialize() {
         CreateMoveHook::Register(&OnCreateMove);
+        Skybox::AddFrameStageCallback(&OnFrameStage);
 
-        Log("[Lavender] Effects: tracer particles %s\n",
-            Particles::IsReady() ? "ready" : "unavailable");
+        const bool precached = Particles::Precache(kTracerPath);
+        Log("[Lavender] Effects: tracer particles %s, precache %s\n",
+            Particles::IsReady() ? "ready" : "unavailable",
+            precached ? "ok" : "FAILED");
         return true;
     }
 
     void Shutdown() {
         g_lastPawn = 0;
         g_lastShots = 0;
+        InterlockedExchange(&g_pendingCount, 0);
     }
 
     bool  IsTracerEnabled() { return g_tracerEnabled != 0; }

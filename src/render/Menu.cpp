@@ -14,6 +14,7 @@
 #include "../core/features/visuals/world/World.h"
 #include "../core/features/visuals/effects/Effects.h"
 #include "../core/features/visuals/radar/Radar.h"
+#include "../core/features/visuals/spotify/Spotify.h"
 #include "../core/features/visuals/bombtimer/BombTimer.h"
 #include "../core/features/visuals/thirdperson/ThirdPerson.h"
 #include "../core/features/visuals/backtrack/Backtrack.h"
@@ -275,14 +276,16 @@ namespace Menu {
         const float colW = (totalW - gap) * 0.5f;
 
         ImGui::BeginChild("##aim_col_left", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
         DrawAimCard();
         ImGui::EndChild();
 
         ImGui::SameLine(0, gap);
 
         ImGui::BeginChild("##aim_col_right", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
         DrawAimTargetingCard();
         DrawAimHitboxCard();
         ImGui::EndChild();
@@ -294,14 +297,16 @@ namespace Menu {
         const float colW = (totalW - gap) * 0.5f;
 
         ImGui::BeginChild("##trigger_col_left", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
         DrawTriggerCard();
         ImGui::EndChild();
 
         ImGui::SameLine(0, gap);
 
         ImGui::BeginChild("##trigger_col_right", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
         DrawTriggerHitboxCard();
         DrawTriggerTimingCard();
         ImGui::EndChild();
@@ -331,7 +336,8 @@ namespace Menu {
         ImGui::PushID(id);
 
         ImGui::BeginChild("chams_col_left", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
 
         bool targetEnabled = Chams::IsTargetEnabled(targetId);
 
@@ -346,7 +352,8 @@ namespace Menu {
         ImGui::SameLine(0, gap);
 
         ImGui::BeginChild("chams_col_right", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
 
         DrawSubTabBar(kChamsLayerNames, IM_ARRAYSIZE(kChamsLayerNames), layerState);
 
@@ -411,7 +418,8 @@ namespace Menu {
         ImGui::PushID(id);
 
         ImGui::BeginChild("glow_col_left", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
 
         Widgets::BeginCard("GLOW", 1);
         if (Widgets::Toggle("Enabled", &enabled)) {
@@ -424,7 +432,8 @@ namespace Menu {
         ImGui::SameLine(0, gap);
 
         ImGui::BeginChild("glow_col_right", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
 
         Widgets::BeginCard("COLOR", 1);
         if (Widgets::ColorPicker("Color", color)) {
@@ -515,7 +524,8 @@ namespace Menu {
             const float colW = (totalW - gap) * 0.5f;
 
             ImGui::BeginChild("##item_overlay_col_left", ImVec2(colW, 0), false,
-                ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+                ImGuiWindowFlags_NoScrollWithMouse);
+            Widgets::SmoothScroll();
             DrawItemOverlayCard();
             ImGui::EndChild();
         }
@@ -753,7 +763,8 @@ namespace Menu {
         const float colW = (totalW - gap) * 0.5f;
 
         ImGui::BeginChild("##esp_col_left", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar);
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
         DrawEspCard();
         DrawEspWeaponCard();
         DrawSkeletonCard();
@@ -762,7 +773,8 @@ namespace Menu {
         ImGui::SameLine(0, gap);
 
         ImGui::BeginChild("##esp_col_right", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar);
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
         DrawEspBoxCard();
         DrawEspFlagsCard();
         DrawEspOofCard();
@@ -888,22 +900,60 @@ namespace Menu {
         Widgets::EndCard();
     }
 
+    static void DrawSpotifyCard() {
+        bool enabled = Spotify::IsEnabled();
+        bool showArtist = Spotify::IsShowArtist();
+        bool showProgress = Spotify::IsShowProgress();
+        bool showTime = Spotify::IsShowTime();
+        float background = Spotify::GetBackgroundOpacity();
+        float radius = Spotify::GetCornerRadius();
+        float accent[4];
+        memcpy(accent, Spotify::GetAccentColor(), sizeof(accent));
+
+        Widgets::BeginCard("SPOTIFY", 7);
+
+        if (Widgets::Toggle("Enabled", &enabled)) {
+            Spotify::SetEnabled(enabled);
+        }
+        if (Widgets::Toggle("Show artist", &showArtist)) {
+            Spotify::SetShowArtist(showArtist);
+        }
+        if (Widgets::Toggle("Show progress", &showProgress)) {
+            Spotify::SetShowProgress(showProgress);
+        }
+        if (Widgets::Toggle("Show time", &showTime)) {
+            Spotify::SetShowTime(showTime);
+        }
+        if (Widgets::ColorPicker("Accent", accent)) {
+            Spotify::SetAccentColor(accent);
+        }
+        if (Widgets::SliderFloat("Background", &background, 0.0f, 1.0f, "%.2f")) {
+            Spotify::SetBackgroundOpacity(background);
+        }
+        if (Widgets::SliderFloat("Rounding", &radius, 0.0f, 16.0f, "%.0f")) {
+            Spotify::SetCornerRadius(radius);
+        }
+
+        Widgets::EndCard();
+    }
+
     static void DrawInfoSubTab() {
         const float totalW = ImGui::GetContentRegionAvail().x;
         const float gap = 10.0f;
         const float colW = (totalW - gap) * 0.5f;
 
         ImGui::BeginChild("##info_col_left", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
         DrawEspHealthCard();
-        DrawRadarCard();
         DrawSpectatorListCard();
         ImGui::EndChild();
 
         ImGui::SameLine(0, gap);
 
         ImGui::BeginChild("##info_col_right", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
         DrawEspAmmoCard();
         DrawEspNameCard();
         ImGui::EndChild();
@@ -949,7 +999,8 @@ namespace Menu {
         const float colW = (totalW - gap) * 0.5f;
 
         ImGui::BeginChild("##backtrack_col_left", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
         DrawBacktrackCard();
         ImGui::EndChild();
     }
@@ -1161,7 +1212,8 @@ namespace Menu {
         const float colW = (totalW - gap) * 0.5f;
 
         ImGui::BeginChild("##world_col_left", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar);
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
 
         bool enabled = Skybox::IsEnabled();
         int sel = Skybox::GetSelectedIndex();
@@ -1190,7 +1242,8 @@ namespace Menu {
         ImGui::SameLine(0, gap);
 
         ImGui::BeginChild("##world_col_right", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar);
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
 
         DrawDofCard();
         DrawWeatherCard();
@@ -1346,21 +1399,25 @@ namespace Menu {
         const float colW = (totalW - gap) * 0.5f;
 
         ImGui::BeginChild("##misc_col_left", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
 
         DrawMovementCard();
         DrawQuickPeekCard();
         DrawThirdPersonCard();
+        DrawRadarCard();
 
         ImGui::EndChild();
 
         ImGui::SameLine(0, gap);
 
         ImGui::BeginChild("##misc_col_right", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
 
         DrawBombTimerCard();
         DrawFovCircleCard();
+        DrawSpotifyCard();
 
         ImGui::EndChild();
     }
@@ -1568,8 +1625,10 @@ namespace Menu {
         ImGui::SameLine();
 
         ImGui::PushStyleColor(ImGuiCol_ChildBg, Style::Panel);
-        ImGui::BeginChild("##content", ImVec2(0, 0), false);
+        ImGui::BeginChild("##content", ImVec2(0, 0), false,
+            ImGuiWindowFlags_NoScrollWithMouse);
         {
+            Widgets::SmoothScroll();
             ImGui::Dummy(ImVec2(0, 6));
             switch (g_activeTab) {
             case 0: DrawLegitTab();   break;

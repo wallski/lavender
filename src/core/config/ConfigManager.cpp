@@ -9,6 +9,7 @@
 #include "../features/visuals/world/World.h"
 #include "../features/visuals/effects/Effects.h"
 #include "../features/visuals/radar/Radar.h"
+#include "../features/visuals/spotify/Spotify.h"
 #include "../features/visuals/bombtimer/BombTimer.h"
 #include "../features/visuals/thirdperson/ThirdPerson.h"
 #include "../features/visuals/backtrack/Backtrack.h"
@@ -177,6 +178,16 @@ namespace ConfigManager {
         bool tracerEnabled = false;
         float tracerColor[4] = { 1.0f, 0.85f, 0.35f, 1.0f };
         float tracerDuration = 0.4f;
+
+        bool spotifyEnabled = false;
+        float spotifyAccent[4] = { 0.12f, 0.73f, 0.33f, 1.0f };
+        float spotifyX = -1.0f;
+        float spotifyY = -1.0f;
+        float spotifyBackground = 0.78f;
+        float spotifyRadius = 6.0f;
+        bool spotifyProgress = true;
+        bool spotifyTime = true;
+        bool spotifyArtist = true;
 
         bool thirdPersonEnabled = false;
         int thirdPersonKey = VK_MBUTTON;
@@ -574,6 +585,19 @@ namespace ConfigManager {
         else if (key == "world.tracer_color_a") d.tracerColor[3] = ParseFloat(val, d.tracerColor[3]);
         else if (key == "world.tracer_duration") d.tracerDuration = ParseFloat(val, d.tracerDuration);
 
+        else if (key == "spotify.enabled") d.spotifyEnabled = ParseBool(val);
+        else if (key == "spotify.accent_r") d.spotifyAccent[0] = ParseFloat(val, d.spotifyAccent[0]);
+        else if (key == "spotify.accent_g") d.spotifyAccent[1] = ParseFloat(val, d.spotifyAccent[1]);
+        else if (key == "spotify.accent_b") d.spotifyAccent[2] = ParseFloat(val, d.spotifyAccent[2]);
+        else if (key == "spotify.accent_a") d.spotifyAccent[3] = ParseFloat(val, d.spotifyAccent[3]);
+        else if (key == "spotify.x") d.spotifyX = ParseFloat(val, d.spotifyX);
+        else if (key == "spotify.y") d.spotifyY = ParseFloat(val, d.spotifyY);
+        else if (key == "spotify.background") d.spotifyBackground = ParseFloat(val, d.spotifyBackground);
+        else if (key == "spotify.radius") d.spotifyRadius = ParseFloat(val, d.spotifyRadius);
+        else if (key == "spotify.progress") d.spotifyProgress = ParseBool(val);
+        else if (key == "spotify.time") d.spotifyTime = ParseBool(val);
+        else if (key == "spotify.artist") d.spotifyArtist = ParseBool(val);
+
         else if (key == "grenade.enabled") d.grenadeEnabled = ParseBool(val);
         else if (key == "grenade.bounces") d.grenadeBounces = ParseBool(val);
         else if (key == "grenade.landing") d.grenadeLanding = ParseBool(val);
@@ -970,6 +994,21 @@ namespace ConfigManager {
 
         f << "esp.radar_enabled=" << (Radar::IsEnabled() ? 1 : 0) << "\n";
 
+        f << "spotify.enabled=" << (Spotify::IsEnabled() ? 1 : 0) << "\n";
+        const float* spc = Spotify::GetAccentColor();
+        f << "spotify.accent_r=" << spc[0] << "\n";
+        f << "spotify.accent_g=" << spc[1] << "\n";
+        f << "spotify.accent_b=" << spc[2] << "\n";
+        f << "spotify.accent_a=" << spc[3] << "\n";
+        const float* spp = Spotify::GetPosition();
+        f << "spotify.x=" << spp[0] << "\n";
+        f << "spotify.y=" << spp[1] << "\n";
+        f << "spotify.background=" << Spotify::GetBackgroundOpacity() << "\n";
+        f << "spotify.radius=" << Spotify::GetCornerRadius() << "\n";
+        f << "spotify.progress=" << (Spotify::IsShowProgress() ? 1 : 0) << "\n";
+        f << "spotify.time=" << (Spotify::IsShowTime() ? 1 : 0) << "\n";
+        f << "spotify.artist=" << (Spotify::IsShowArtist() ? 1 : 0) << "\n";
+
         f << "grenade.enabled=" << (Grenade::IsEnabled() ? 1 : 0) << "\n";
         f << "grenade.bounces=" << (Grenade::IsShowBounces() ? 1 : 0) << "\n";
         f << "grenade.landing=" << (Grenade::IsShowLanding() ? 1 : 0) << "\n";
@@ -1236,6 +1275,17 @@ namespace ConfigManager {
 
         Radar::SetEnabled(esp.radarEnabled);
 
+        Spotify::SetEnabled(misc.spotifyEnabled);
+        Spotify::SetAccentColor(misc.spotifyAccent);
+        Spotify::SetBackgroundOpacity(misc.spotifyBackground);
+        Spotify::SetCornerRadius(misc.spotifyRadius);
+        Spotify::SetShowProgress(misc.spotifyProgress);
+        Spotify::SetShowTime(misc.spotifyTime);
+        Spotify::SetShowArtist(misc.spotifyArtist);
+
+        const float spotifyPosition[2] = { misc.spotifyX, misc.spotifyY };
+        Spotify::SetPosition(spotifyPosition);
+
         Grenade::SetEnabled(misc.grenadeEnabled);
         Grenade::SetShowBounces(misc.grenadeBounces);
         Grenade::SetShowLanding(misc.grenadeLanding);
@@ -1342,6 +1392,7 @@ namespace ConfigManager {
 
         Effects::SetTracerEnabled(false);
         Radar::SetEnabled(false);
+        Spotify::SetEnabled(false);
 
         Grenade::SetEnabled(false);
         ThirdPerson::SetEnabled(false);

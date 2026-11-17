@@ -15,4 +15,6 @@ namespace Widgets {
 
     void BeginCard(const char* title, int rows);
     void EndCard();
+
+    void SmoothScroll();
 }
