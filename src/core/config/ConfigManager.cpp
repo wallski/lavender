@@ -250,7 +250,7 @@ namespace ConfigManager {
         int rcsStartBullet = 1;
         float rcsDampening = 0.0f;
 
-        int menuKey = VK_DELETE;
+        int menuKey = VK_INSERT;
         int unloadKey = VK_END;
         float accent[3] = { 0.659f, 0.333f, 0.969f };
     };

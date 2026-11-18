@@ -41,7 +41,7 @@ namespace Menu {
     static int g_legitSubTab = 0;
     static int g_visualsSubTab = 0;
     static int g_worldSubTab = 0;
-    static int g_menuKey = VK_DELETE;
+    static int g_menuKey = VK_INSERT;
     static int g_unloadKey = VK_END;
     static char g_configNameBuf[64] = "default";
     static std::string g_pendingDelete;
@@ -2307,11 +2307,11 @@ namespace Menu {
     }
 
     static const char* kTabTitles[] = {
-        "Legit", "Visuals", "World", "Misc", "Skins", "Config", "Fun"
+        "Legit", "Visuals", "World", "Misc", "Skins", "Fun", "Config"
     };
     static const char* kTabSubtitles[] = {
         "aim assist", "visual effects", "world effects", "movement & utility",
-        "weapon finishes", "settings", "cards & roulette"
+        "weapon finishes", "cards & roulette", "settings"
     };
 
     static ImGuiWindow* g_rootWindow = nullptr;
@@ -2507,8 +2507,8 @@ namespace Menu {
             case 2: DrawWorldTab();   break;
             case 3: DrawMiscTab();    break;
             case 4: DrawSkinsTab();   break;
-            case 5: DrawConfigTab();  break;
-            case 6: Minigames::DrawMenu(); break;
+            case 5: Minigames::DrawMenu(); break;
+            case 6: DrawConfigTab();  break;
             }
         }
         ImGui::EndChild();
