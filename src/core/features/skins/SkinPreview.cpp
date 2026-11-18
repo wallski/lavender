@@ -5,6 +5,11 @@
 #include "render/Renderer.h"
 #include <cstdio>
 #include <cstring>
+#include <objbase.h>
+#include <wincodec.h>
+
+#pragma comment(lib, "windowscodecs.lib")
+#pragma comment(lib, "ole32.lib")
 
 namespace SkinPreview {
 
@@ -282,6 +287,109 @@ namespace SkinPreview {
             return op == oend;
         }
 
+        void Downsample(const std::vector<std::uint8_t>& bgra, int width, int height,
+            std::vector<std::uint8_t>& outPixels, int& outWidth, int& outHeight) {
+            const int factor = (width >= 384 && height >= 288) ? 2 : 1;
+            const int outW = width / factor;
+            const int outH = height / factor;
+            outPixels.resize((std::size_t)outW * outH * 4);
+
+            const int samples = factor * factor;
+            for (int y = 0; y < outH; y++) {
+                for (int x = 0; x < outW; x++) {
+                    int r = 0, g = 0, b = 0, a = 0;
+                    for (int dy = 0; dy < factor; dy++) {
+                        for (int dx = 0; dx < factor; dx++) {
+                            const std::size_t o =
+                                ((std::size_t)(y * factor + dy) * width + (x * factor + dx)) * 4;
+                            b += bgra[o + 0];
+                            g += bgra[o + 1];
+                            r += bgra[o + 2];
+                            a += bgra[o + 3];
+                        }
+                    }
+                    const std::size_t o = ((std::size_t)y * outW + x) * 4;
+                    outPixels[o + 0] = (std::uint8_t)(r / samples);
+                    outPixels[o + 1] = (std::uint8_t)(g / samples);
+                    outPixels[o + 2] = (std::uint8_t)(b / samples);
+                    outPixels[o + 3] = (std::uint8_t)(a / samples);
+                }
+            }
+
+            outWidth = outW;
+            outHeight = outH;
+        }
+
+        bool DecodePng(const std::uint8_t* data, std::size_t size, int& outWidth, int& outHeight,
+            std::vector<std::uint8_t>& outBgra) {
+            if (!data || size < 32) return false;
+            if (data[0] != 0x89 || data[1] != 'P' || data[2] != 'N' || data[3] != 'G') return false;
+
+            static bool comReady = false;
+            if (!comReady) {
+                CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+                comReady = true;
+            }
+
+            static IWICImagingFactory* factory = nullptr;
+            if (!factory) {
+                if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                        IID_PPV_ARGS(&factory)))) {
+                    return false;
+                }
+            }
+
+            HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, size);
+            if (!memory) return false;
+
+            void* dest = GlobalLock(memory);
+            if (!dest) {
+                GlobalFree(memory);
+                return false;
+            }
+            memcpy(dest, data, size);
+            GlobalUnlock(memory);
+
+            IStream* stream = nullptr;
+            if (FAILED(CreateStreamOnHGlobal(memory, TRUE, &stream))) {
+                GlobalFree(memory);
+                return false;
+            }
+
+            bool ok = false;
+            IWICBitmapDecoder* decoder = nullptr;
+            IWICBitmapFrameDecode* frame = nullptr;
+            IWICFormatConverter* converter = nullptr;
+
+            do {
+                if (FAILED(factory->CreateDecoderFromStream(stream, nullptr,
+                        WICDecodeMetadataCacheOnLoad, &decoder))) break;
+                if (FAILED(decoder->GetFrame(0, &frame))) break;
+                if (FAILED(factory->CreateFormatConverter(&converter))) break;
+                if (FAILED(converter->Initialize(frame, GUID_WICPixelFormat32bppBGRA,
+                        WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom))) break;
+
+                UINT width = 0;
+                UINT height = 0;
+                if (FAILED(converter->GetSize(&width, &height))) break;
+                if (width == 0 || height == 0 || width > 4096 || height > 4096) break;
+
+                outBgra.resize((std::size_t)width * height * 4);
+                if (FAILED(converter->CopyPixels(nullptr, width * 4, (UINT)outBgra.size(),
+                        outBgra.data()))) break;
+
+                outWidth = (int)width;
+                outHeight = (int)height;
+                ok = true;
+            } while (false);
+
+            if (converter) converter->Release();
+            if (frame) frame->Release();
+            if (decoder) decoder->Release();
+            stream->Release();
+            return ok;
+        }
+
         bool DecodePreview(const std::vector<std::uint8_t>& raw, int& outWidth, int& outHeight,
             std::vector<std::uint8_t>& outPixels) {
             if (raw.size() < 20) return false;
@@ -320,9 +428,21 @@ namespace SkinPreview {
             const std::uint8_t format = data[26];
             const std::uint8_t mipCount = data[27];
 
+            const std::size_t dataEnd = dataOffset + dataSize;
+            if (format == 16) {
+                std::vector<std::uint8_t> bgra;
+                int pngWidth = 0;
+                int pngHeight = 0;
+                if (!DecodePng(raw.data() + dataEnd, raw.size() - dataEnd, pngWidth, pngHeight, bgra)) {
+                    return false;
+                }
+
+                Downsample(bgra, pngWidth, pngHeight, outPixels, outWidth, outHeight);
+                return true;
+            }
+
             if (format != 28 || mipCount == 0 || width == 0 || height == 0) return false;
 
-            const std::size_t dataEnd = dataOffset + dataSize;
             if (dataEnd + (std::size_t)mipCount * 4 > raw.size()) return false;
 
             std::vector<std::uint32_t> mipSizes(mipCount);
@@ -343,35 +463,7 @@ namespace SkinPreview {
                 return false;
             }
 
-            const int factor = (width >= 384 && height >= 288) ? 2 : 1;
-            const int outW = width / factor;
-            const int outH = height / factor;
-            outPixels.resize((std::size_t)outW * outH * 4);
-
-            const int samples = factor * factor;
-            for (int y = 0; y < outH; y++) {
-                for (int x = 0; x < outW; x++) {
-                    int r = 0, g = 0, b = 0, a = 0;
-                    for (int dy = 0; dy < factor; dy++) {
-                        for (int dx = 0; dx < factor; dx++) {
-                            const std::size_t o =
-                                ((std::size_t)(y * factor + dy) * width + (x * factor + dx)) * 4;
-                            b += bgra[o + 0];
-                            g += bgra[o + 1];
-                            r += bgra[o + 2];
-                            a += bgra[o + 3];
-                        }
-                    }
-                    const std::size_t o = ((std::size_t)y * outW + x) * 4;
-                    outPixels[o + 0] = (std::uint8_t)(r / samples);
-                    outPixels[o + 1] = (std::uint8_t)(g / samples);
-                    outPixels[o + 2] = (std::uint8_t)(b / samples);
-                    outPixels[o + 3] = (std::uint8_t)(a / samples);
-                }
-            }
-
-            outWidth = outW;
-            outHeight = outH;
+            Downsample(bgra, (int)width, (int)height, outPixels, outWidth, outHeight);
             return true;
         }
 

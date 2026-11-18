@@ -16,7 +16,7 @@
 
 namespace Skins {
 
-    static volatile LONG g_enabled = 0;
+    static volatile LONG g_enabled = 1;
     static std::vector<Entry> g_entries[2];
     static volatile LONG g_revision = 1;
 
@@ -31,10 +31,8 @@ namespace Skins {
         int       kit;
         float     wear;
         int       seed;
-        int       statTrak;
         uint32_t  origKit;
         uint32_t  origSeed;
-        uint32_t  origStatTrak;
         uint32_t  origIdHigh;
         uint32_t  origIdLow;
         uint32_t  origAccount;
@@ -161,7 +159,7 @@ namespace Skins {
 
     void Initialize() {
         for (int s = 0; s < 2; s++) {
-            g_entries[s].assign((size_t)SkinCatalog::WeaponCount(), Entry{ 0, 0.10f, 0, -1, 0 });
+            g_entries[s].assign((size_t)SkinCatalog::WeaponCount(), Entry{ 0, 0.0f, 0, 0 });
         }
         memset(g_applied, 0, sizeof(g_applied));
 
@@ -190,13 +188,14 @@ namespace Skins {
     }
 
     Entry GetEntry(int weaponIndex, int team) {
-        if (!ValidIndex(weaponIndex)) return Entry{ 0, 0.10f, 0, -1, 0 };
+        if (!ValidIndex(weaponIndex)) return Entry{ 0, 0.0f, 0, 0 };
         return g_entries[TeamSlot(team)][(size_t)weaponIndex];
     }
 
     void SetKit(int weaponIndex, int team, int paintKit) {
         if (!ValidIndex(weaponIndex)) return;
         g_entries[TeamSlot(team)][(size_t)weaponIndex].kit = paintKit;
+        InterlockedExchange(&g_enabled, 1);
         InterlockedIncrement(&g_revision);
     }
 
@@ -205,30 +204,28 @@ namespace Skins {
         if (wear < 0.0f) wear = 0.0f;
         if (wear > 1.0f) wear = 1.0f;
         g_entries[TeamSlot(team)][(size_t)weaponIndex].wear = wear;
+        InterlockedExchange(&g_enabled, 1);
         InterlockedIncrement(&g_revision);
     }
 
     void SetSeed(int weaponIndex, int team, int seed) {
         if (!ValidIndex(weaponIndex)) return;
         g_entries[TeamSlot(team)][(size_t)weaponIndex].seed = seed;
-        InterlockedIncrement(&g_revision);
-    }
-
-    void SetStatTrak(int weaponIndex, int team, int value) {
-        if (!ValidIndex(weaponIndex)) return;
-        g_entries[TeamSlot(team)][(size_t)weaponIndex].statTrak = value;
+        InterlockedExchange(&g_enabled, 1);
         InterlockedIncrement(&g_revision);
     }
 
     void SetModel(int weaponIndex, int team, int defIndex) {
         if (!ValidIndex(weaponIndex)) return;
         g_entries[TeamSlot(team)][(size_t)weaponIndex].model = defIndex;
+        InterlockedExchange(&g_enabled, 1);
         InterlockedIncrement(&g_revision);
     }
 
     void ResetEntry(int weaponIndex, int team) {
         if (!ValidIndex(weaponIndex)) return;
-        g_entries[TeamSlot(team)][(size_t)weaponIndex] = Entry{ 0, 0.10f, 0, -1, 0 };
+        g_entries[TeamSlot(team)][(size_t)weaponIndex] = Entry{ 0, 0.0f, 0, 0 };
+        InterlockedExchange(&g_enabled, 1);
         InterlockedIncrement(&g_revision);
     }
 
@@ -249,7 +246,6 @@ namespace Skins {
         uint32_t fallbackPaintKit;
         uint32_t fallbackSeed;
         uint32_t fallbackWear;
-        uint32_t fallbackStatTrak;
         uint32_t attrList;
         uint32_t attributes;
         uint32_t econReloadId;
@@ -302,7 +298,6 @@ namespace Skins {
         g_off.fallbackPaintKit = SCHEMA("C_EconEntity", "m_nFallbackPaintKit"_hash);
         g_off.fallbackSeed = SCHEMA("C_EconEntity", "m_nFallbackSeed"_hash);
         g_off.fallbackWear = SCHEMA("C_EconEntity", "m_flFallbackWear"_hash);
-        g_off.fallbackStatTrak = SCHEMA("C_EconEntity", "m_nFallbackStatTrak"_hash);
         g_off.attrList = SCHEMA("C_EconItemView", "m_AttributeList"_hash);
         g_off.attributes = SCHEMA("CAttributeList", "m_Attributes"_hash);
         g_off.econReloadId = SCHEMA("C_CSWeaponBase", "m_nCustomEconReloadEventId"_hash);
@@ -372,11 +367,11 @@ namespace Skins {
 
         if (!g_loggedOffsets) {
             g_loggedOffsets = true;
-            Log("[skins] econ offsets: attrMgr=0x%X item=0x%X def=0x%X idHigh=0x%X idLow=0x%X account=0x%X init=0x%X quality=0x%X kit=0x%X seed=0x%X wear=0x%X st=0x%X myWeapons=0x%X active=0x%X\n",
+            Log("[skins] econ offsets: attrMgr=0x%X item=0x%X def=0x%X idHigh=0x%X idLow=0x%X account=0x%X init=0x%X quality=0x%X kit=0x%X seed=0x%X wear=0x%X myWeapons=0x%X active=0x%X\n",
                 g_off.attrManager, g_off.item, g_off.defIndex, g_off.itemIdHigh,
                 g_off.itemIdLow, g_off.accountId, g_off.initialized, g_off.quality,
                 g_off.fallbackPaintKit, g_off.fallbackSeed, g_off.fallbackWear,
-                g_off.fallbackStatTrak, g_off.myWeapons, g_off.activeWeapon);
+                g_off.myWeapons, g_off.activeWeapon);
             Log("[skins] econ offsets 2: attrList=0x%X attributes=0x%X reloadId=0x%X subclass=0x%X\n",
                 g_off.attrList, g_off.attributes, g_off.econReloadId, g_off.subclassId);
         }
@@ -502,22 +497,16 @@ namespace Skins {
         return &g_applied[0];
     }
 
-    static uint32_t ExpectedStatTrak(const Entry& entry) {
-        return entry.statTrak > 0 ? (uint32_t)entry.statTrak : 0xFFFFFFFFu;
-    }
-
     static const DWORD kReapplyMs = 750;
 
     static bool MatchesEntry(uintptr_t weapon, const Entry& entry) {
         uint32_t kit = 0;
         uint32_t seed = 0;
-        uint32_t statTrak = 0;
         float wear = 0.0f;
         uint8_t initialized = 0;
         if (!ReadU32(weapon + g_off.fallbackPaintKit, &kit) || kit != (uint32_t)entry.kit) return false;
         if (!ReadU32(weapon + g_off.fallbackSeed, &seed) || seed != (uint32_t)entry.seed) return false;
         if (!ReadF32(weapon + g_off.fallbackWear, &wear) || fabsf(wear - entry.wear) > 0.0001f) return false;
-        if (!ReadU32(weapon + g_off.fallbackStatTrak, &statTrak) || statTrak != ExpectedStatTrak(entry)) return false;
         if (!ReadU8(weapon + g_off.attrManager + g_off.item + g_off.initialized, &initialized) || initialized != 1) return false;
         return true;
     }
@@ -526,13 +515,11 @@ namespace Skins {
         if (!applied.hasSnapshot) return true;
         uint32_t kit = 0;
         uint32_t seed = 0;
-        uint32_t statTrak = 0;
         float wear = 0.0f;
         uint8_t initialized = 0;
         if (!ReadU32(weapon + g_off.fallbackPaintKit, &kit) || kit != applied.origKit) return false;
         if (!ReadU32(weapon + g_off.fallbackSeed, &seed) || seed != applied.origSeed) return false;
         if (!ReadF32(weapon + g_off.fallbackWear, &wear) || fabsf(wear - applied.origWear) > 0.0001f) return false;
-        if (!ReadU32(weapon + g_off.fallbackStatTrak, &statTrak) || statTrak != applied.origStatTrak) return false;
         if (!ReadU8(weapon + g_off.attrManager + g_off.item + g_off.initialized, &initialized) ||
             initialized != applied.origInitialized) return false;
         uint16_t def = 0;
@@ -546,7 +533,6 @@ namespace Skins {
 
         applied.origKit = 0;
         applied.origSeed = 0;
-        applied.origStatTrak = 0;
         applied.origIdHigh = 0;
         applied.origIdLow = 0;
         applied.origAccount = 0;
@@ -558,7 +544,6 @@ namespace Skins {
         ReadU32(weapon + g_off.fallbackPaintKit, &applied.origKit);
         ReadU32(weapon + g_off.fallbackSeed, &applied.origSeed);
         ReadF32(weapon + g_off.fallbackWear, &applied.origWear);
-        ReadU32(weapon + g_off.fallbackStatTrak, &applied.origStatTrak);
         ReadU16(item + g_off.defIndex, &applied.origDef);
         ReadU32(item + g_off.itemIdHigh, &applied.origIdHigh);
         ReadU32(item + g_off.itemIdLow, &applied.origIdLow);
@@ -873,7 +858,6 @@ namespace Skins {
         const bool entryChanged =
             applied->kit != entry.kit ||
             applied->seed != entry.seed ||
-            applied->statTrak != entry.statTrak ||
             applied->targetDef != wantedDef ||
             fabsf(applied->wear - entry.wear) > 0.0001f;
 
@@ -905,10 +889,7 @@ namespace Skins {
         WriteU32(weapon + g_off.fallbackPaintKit, (uint32_t)entry.kit);
         WriteU32(weapon + g_off.fallbackSeed, (uint32_t)entry.seed);
         WriteF32(weapon + g_off.fallbackWear, entry.wear);
-        WriteU32(weapon + g_off.fallbackStatTrak,
-            entry.statTrak > 0 ? (uint32_t)entry.statTrak : 0xFFFFFFFFu);
-        WriteU32(item + g_off.quality,
-            entry.statTrak > 0 ? 9u : 3u);
+        WriteU32(item + g_off.quality, 3u);
         if (g_off.attrList && g_off.attributes) {
             WriteU32(item + g_off.attrList + g_off.attributes, 0u);
         }
@@ -928,7 +909,6 @@ namespace Skins {
         applied->kit = entry.kit;
         applied->wear = entry.wear;
         applied->seed = entry.seed;
-        applied->statTrak = entry.statTrak;
         applied->targetDef = wantedDef;
 
         uint32_t reloadId = 0;
@@ -941,22 +921,20 @@ namespace Skins {
         if (!forced) {
             uint32_t liveKit = 0;
             uint32_t liveSeed = 0;
-            uint32_t liveSt = 0;
             float liveWear = 0.0f;
             uint8_t liveInit = 0;
             ReadU32(weapon + g_off.fallbackPaintKit, &liveKit);
             ReadU32(weapon + g_off.fallbackSeed, &liveSeed);
-            ReadU32(weapon + g_off.fallbackStatTrak, &liveSt);
             ReadF32(weapon + g_off.fallbackWear, &liveWear);
             ReadU8(weapon + g_off.attrManager + g_off.item + g_off.initialized, &liveInit);
-            LogFile("[skins] reapply def=%d (%s) ent=0x%llX reset kit=%u/%.4f/%u/%d init=%u\n",
+            LogFile("[skins] reapply def=%d (%s) ent=0x%llX reset kit=%u/%.4f/%u init=%u\n",
                 def, NameForDef(def), (unsigned long long)weapon,
-                liveKit, liveWear, liveSeed, (int)liveSt, (unsigned)liveInit);
+                liveKit, liveWear, liveSeed, (unsigned)liveInit);
         }
 
-        LogFile("[skins] apply def=%d (%s) ent=0x%llX kit=%d wear=%.4f seed=%d st=%d legacy=%d reloadId=%d mats=%u/%u\n",
+        LogFile("[skins] apply def=%d (%s) ent=0x%llX kit=%d wear=%.4f seed=%d legacy=%d reloadId=%d mats=%u/%u\n",
             def, NameForDef(def), (unsigned long long)weapon,
-            entry.kit, entry.wear, entry.seed, entry.statTrak,
+            entry.kit, entry.wear, entry.seed,
             legacy ? 1 : 0, (int)reloadId, matCount, matAlt);
 
         return true;
@@ -984,12 +962,14 @@ namespace Skins {
         WriteU32(weapon + g_off.fallbackPaintKit, applied->origKit);
         WriteU32(weapon + g_off.fallbackSeed, applied->origSeed);
         WriteF32(weapon + g_off.fallbackWear, applied->origWear);
-        WriteU32(weapon + g_off.fallbackStatTrak, applied->origStatTrak);
         WriteU32(item + g_off.itemIdHigh, applied->origIdHigh);
         WriteU32(item + g_off.itemIdLow, applied->origIdLow);
         WriteU32(item + g_off.accountId, applied->origAccount);
         WriteU32(item + g_off.quality, applied->origQuality);
         WriteU8(item + g_off.initialized, applied->origInitialized);
+        if (g_off.attrList && g_off.attributes) {
+            WriteU32(item + g_off.attrList + g_off.attributes, 0u);
+        }
 
         if (weaponIndex == SkinCatalog::FindWeapon(500) && applied->targetDef != applied->def) {
             const uintptr_t hud = (weapon == activeWeapon) ? FindHudModelWeapon(weapon, pawn) : 0;
@@ -1002,7 +982,6 @@ namespace Skins {
         applied->kit = 0;
         applied->wear = 0.0f;
         applied->seed = 0;
-        applied->statTrak = -1;
         applied->targetDef = applied->def;
 
         RefreshWeapon(weapon, activeWeapon, pawn, LegacyForKit(weaponIndex, (int)applied->origKit));
@@ -1038,7 +1017,7 @@ namespace Skins {
         ReadPtr(weapon + OffsetConfig::fields.m_pGameSceneNode, &node);
 
         const uintptr_t item = weapon + g_off.attrManager + g_off.item;
-        uint32_t idHigh = 0, idLow = 0, account = 0, kit = 0, seed = 0, statTrak = 0;
+        uint32_t idHigh = 0, idLow = 0, account = 0, kit = 0, seed = 0;
         uint8_t initialized = 0;
         float wear = 0.0f;
         ReadU32(item + g_off.itemIdHigh, &idHigh);
@@ -1048,13 +1027,12 @@ namespace Skins {
         ReadU32(weapon + g_off.fallbackPaintKit, &kit);
         ReadU32(weapon + g_off.fallbackSeed, &seed);
         ReadF32(weapon + g_off.fallbackWear, &wear);
-        ReadU32(weapon + g_off.fallbackStatTrak, &statTrak);
 
-        LogFile("[skins] probe def=%d idx=%d model=0x%llX node=0x%llX kit=%u seed=%u wear=%.4f st=%d "
+        LogFile("[skins] probe def=%d idx=%d model=0x%llX node=0x%llX kit=%u seed=%u wear=%.4f "
             "idHigh=0x%X idLow=0x%X account=0x%X init=%u\n",
             def, index,
             (unsigned long long)subclassData, (unsigned long long)node,
-            kit, seed, wear, (int)statTrak,
+            kit, seed, wear,
             idHigh, idLow, account, (unsigned)initialized);
     }
 
@@ -1141,7 +1119,8 @@ namespace Skins {
             const Entry entry = GetEntry(index, team);
             const int catalogTeam = SkinCatalog::WeaponAt(index).team;
             const bool teamOk = catalogTeam == 0 || catalogTeam == team;
-            if (enabled && teamOk && entry.kit > 0) {
+            const bool hasContent = entry.kit > 0 || entry.model > 0;
+            if (enabled && teamOk && hasContent) {
                 if (ApplyEntry(weapon, (int)def, index, entry, activeWeapon, pawn)) changed = true;
             } else {
                 if (RevertEntry(weapon, (int)def, index, activeWeapon, pawn)) changed = true;

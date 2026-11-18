@@ -12,7 +12,7 @@ namespace Style {
     extern ImVec4 Accent;
     extern ImVec4 AccentDim;
 
-    inline constexpr float WindowWidth = 980.0f;
+    inline constexpr float WindowWidth = 1040.0f;
     inline constexpr float WindowHeight = 620.0f;
     inline constexpr float SidebarWidth = 208.0f;
     inline constexpr float Padding = 12.0f;

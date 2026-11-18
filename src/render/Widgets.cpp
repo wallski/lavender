@@ -328,16 +328,26 @@ namespace Widgets {
         ImGui::InvisibleButton("##row", ImVec2(avail, rowH));
         bool hovered = ImGui::IsItemHovered();
         bool active = ImGui::IsItemActive();
+        const ImVec2 afterRow = ImGui::GetCursorScreenPos();
 
         ImGuiID hid = ImGui::GetID("##h");
         TickHover(hid, hovered);
         DrawRowHover(pos, avail, rowH, g_hoverAnim[hid]);
         DrawRowLabel(pos, rowH, label);
 
-        const float trackW = 150.0f;
+        const float boxW = 56.0f;
+        const float boxH = 20.0f;
+        ImVec2 boxPos(pos.x + avail - boxW - Style::RowInnerPad,
+            pos.y + rowH * 0.5f - boxH * 0.5f);
+        ImVec2 boxEnd(boxPos.x + boxW, boxPos.y + boxH);
+
+        const float labelW = ImGui::CalcTextSize(label).x;
+        const float trackStart = pos.x + Style::RowInnerPad + labelW + 14.0f;
+        const float trackEnd = boxPos.x - 12.0f;
+        float trackW = trackEnd - trackStart;
+        if (trackW < 36.0f) trackW = 0.0f;
         const float trackH = 4.0f;
-        ImVec2 trackPos(pos.x + avail - trackW - Style::RowInnerPad,
-            pos.y + rowH * 0.5f - trackH * 0.5f);
+        ImVec2 trackPos(trackStart, pos.y + rowH * 0.5f - trackH * 0.5f);
 
         float t = (*v - min) / (max - min);
         if (t < 0.0f) t = 0.0f;
@@ -345,24 +355,24 @@ namespace Widgets {
         float fillW = trackW * t;
 
         ImDrawList* d = ImGui::GetWindowDrawList();
-        d->AddRectFilled(trackPos, ImVec2(trackPos.x + trackW, trackPos.y + trackH),
-            ImGui::GetColorU32(ImVec4(0.18f, 0.18f, 0.21f, 1.0f)), trackH * 0.5f);
-        d->AddRectFilled(trackPos, ImVec2(trackPos.x + fillW, trackPos.y + trackH),
-            ImGui::GetColorU32(Style::Accent), trackH * 0.5f);
+        if (trackW > 0.0f) {
+            d->AddRectFilled(trackPos, ImVec2(trackPos.x + trackW, trackPos.y + trackH),
+                ImGui::GetColorU32(ImVec4(0.18f, 0.18f, 0.21f, 1.0f)), trackH * 0.5f);
+            d->AddRectFilled(trackPos, ImVec2(trackPos.x + fillW, trackPos.y + trackH),
+                ImGui::GetColorU32(Style::Accent), trackH * 0.5f);
 
-        float knobR = 6.0f;
-        d->AddCircleFilled(ImVec2(trackPos.x + fillW, trackPos.y + trackH * 0.5f),
-            knobR, IM_COL32(255, 255, 255, 255));
+            float knobR = 6.0f;
+            d->AddCircleFilled(ImVec2(trackPos.x + fillW, trackPos.y + trackH * 0.5f),
+                knobR, IM_COL32(255, 255, 255, 255));
+        }
 
-        char valueText[32];
-        snprintf(valueText, sizeof(valueText), fmt, *v);
-        ImVec2 textSize = ImGui::CalcTextSize(valueText);
-        d->AddText(ImVec2(trackPos.x - textSize.x - 12.0f,
-            pos.y + rowH * 0.5f - textSize.y * 0.5f),
-            ImGui::GetColorU32(Style::TextMuted), valueText);
+        d->AddRectFilled(boxPos, boxEnd,
+            ImGui::GetColorU32(ImVec4(0.0f, 0.0f, 0.0f, 0.32f)), 4.0f);
 
         bool changed = false;
-        if (active && ImGui::GetIO().MouseDown[0]) {
+        const bool overBox = ImGui::IsMouseHoveringRect(boxPos, boxEnd);
+
+        if (active && !overBox && trackW > 0.0f && ImGui::GetIO().MouseDown[0]) {
             float mx = ImGui::GetIO().MousePos.x;
             float newT = (mx - trackPos.x) / trackW;
             if (newT < 0.0f) newT = 0.0f;
@@ -370,6 +380,31 @@ namespace Widgets {
             float newV = min + (max - min) * newT;
             if (newV != *v) { *v = newV; changed = true; }
         }
+
+        ImGui::SetCursorScreenPos(ImVec2(boxPos.x + 2.0f, boxPos.y + 2.0f));
+        ImGui::SetNextItemWidth(boxW - 4.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4.0f, 1.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+        ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(1.0f, 1.0f, 1.0f, 0.06f));
+        ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(1.0f, 1.0f, 1.0f, 0.09f));
+
+        float typed = *v;
+        ImGui::InputFloat("##val", &typed, 0.0f, 0.0f, fmt, ImGuiInputTextFlags_CharsDecimal);
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+            if (typed < min) typed = min;
+            if (typed > max) typed = max;
+            if (typed != *v) { *v = typed; changed = true; }
+        }
+
+        ImGui::PopStyleColor(3);
+        ImGui::PopStyleVar(2);
+
+        ImGuiWindow* window = ImGui::GetCurrentWindow();
+        window->DC.CursorPos = afterRow;
+        if (afterRow.x > window->DC.CursorMaxPos.x) window->DC.CursorMaxPos.x = afterRow.x;
+        if (afterRow.y > window->DC.CursorMaxPos.y) window->DC.CursorMaxPos.y = afterRow.y;
+        window->DC.IsSetPos = false;
 
         ImGui::PopID();
         return changed;

@@ -12,7 +12,7 @@
 
 namespace Esp {
 
-    static volatile LONG g_enabled = 1;
+    static volatile LONG g_enabled = 0;
     static volatile LONG g_teamCheck = 1;
 
     static volatile LONG g_boxEnabled = 1;

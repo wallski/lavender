@@ -14,7 +14,7 @@
 
 namespace Grenade {
 
-    static bool g_enabled = true;
+    static bool g_enabled = false;
     static bool g_showBounces = true;
     static bool g_showLanding = true;
     static bool g_showAura = true;

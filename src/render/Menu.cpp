@@ -1624,8 +1624,10 @@ namespace Menu {
         draw->AddRectFilledMultiColor(pos, ImVec2(pos.x + width, pos.y + height * 0.72f),
             top, top, bottom, bottom);
 
+        const float textBlock = 36.0f;
+        const float regionH = height - textBlock;
+
         if (preview) {
-            const float regionH = height * 0.72f;
             const float pad = 5.0f;
             const float availW = width - pad * 2.0f;
             const float availH = regionH - pad * 2.0f;
@@ -1642,16 +1644,16 @@ namespace Menu {
                 ImVec2(imgMin.x + imgW, imgMin.y + imgH));
         }
 
-        draw->AddRectFilled(ImVec2(pos.x + 7.0f, pos.y + height * 0.72f),
-            ImVec2(pos.x + width - 7.0f, pos.y + height * 0.72f + 2.0f), accent);
+        draw->AddRectFilled(ImVec2(pos.x + 7.0f, pos.y + regionH),
+            ImVec2(pos.x + width - 7.0f, pos.y + regionH + 2.0f), accent);
 
         const ImU32 titleColor = ImGui::GetColorU32(hovered ? Style::Text : Style::TextMuted);
-        ClippedText(draw, ImVec2(pos.x + 7.0f, pos.y + height * 0.72f + 6.0f),
+        ClippedText(draw, ImVec2(pos.x + 7.0f, pos.y + regionH + 6.0f),
             width - 14.0f, titleColor, title);
 
         if (subtitle && subtitle[0]) {
             const ImU32 subtitleColor = ImGui::GetColorU32(Style::TextDim);
-            ClippedText(draw, ImVec2(pos.x + 7.0f, pos.y + height * 0.72f + 20.0f),
+            ClippedText(draw, ImVec2(pos.x + 7.0f, pos.y + regionH + 19.0f),
                 width - 14.0f, subtitleColor, subtitle);
         }
 
@@ -1664,472 +1666,839 @@ namespace Menu {
         return clicked;
     }
 
-    static void DrawGloveSection(int team, int& browsing, char* finishSearch,
-        float gap, int columns, float cardWidth, float cardHeight, float searchWidth,
-        float contentWidth) {
-        const int gloveCount = GloveCatalog::Count();
-        const int baseDef = team == Gloves::kTeamCT ? 5029 : 5028;
+static void DrawPanelFrame() {
+        const ImVec2 p = ImGui::GetWindowPos();
+        const ImVec2 s = ImGui::GetWindowSize();
+        ImGui::GetWindowDrawList()->AddRect(
+            ImVec2(p.x + 0.5f, p.y + 0.5f), ImVec2(p.x + s.x - 0.5f, p.y + s.y - 0.5f),
+            ImGui::GetColorU32(ImVec4(Style::Border.x, Style::Border.y, Style::Border.z, 0.55f)),
+            Style::RoundingSm, 0, 1.0f);
+    }
 
-        if (browsing < 0) {
-            int shown = 0;
-            {
-                const bool noneSelected = Gloves::GetEntry(team).model <= 0;
-                void* nonePreview = SkinPreview::BaseTextureFor(baseDef);
-                if (shown % columns != 0) ImGui::SameLine(0, gap);
-                if (InventoryCard("glove_none", "No gloves", "default arms",
-                        IM_COL32(150, 150, 160, 255), noneSelected, cardWidth, cardHeight, nonePreview)) {
-                    Gloves::ResetEntry(team);
-                }
-                shown++;
-            }
+    static void DrawFittedImage(ImDrawList* draw, void* texture, ImVec2 areaMin, ImVec2 areaSize) {
+        if (!texture || areaSize.x <= 0.0f || areaSize.y <= 0.0f) return;
 
-            for (int i = 0; i < gloveCount; i++) {
-                const GloveCatalog::Glove& glove = GloveCatalog::At(i);
-                const Gloves::Entry entry = Gloves::GetEntry(team);
-                const int kitCount = GloveCatalog::KitCount(i);
-                const bool selected = entry.model == glove.defIndex;
+        float width = areaSize.x;
+        float height = width * 0.75f;
+        if (height > areaSize.y) {
+            height = areaSize.y;
+            width = height / 0.75f;
+        }
 
-                void* preview = nullptr;
-                if (selected && entry.kit > 0) {
-                    preview = SkinPreview::TextureFor(glove.defIndex, entry.kit);
-                }
-                if (!preview && kitCount > 0) {
-                    preview = SkinPreview::TextureFor(glove.defIndex, GloveCatalog::KitAt(i, 0).id);
-                }
-                if (!preview) {
-                    preview = SkinPreview::BaseTextureFor(baseDef);
-                }
+        const ImVec2 min(areaMin.x + (areaSize.x - width) * 0.5f,
+            areaMin.y + (areaSize.y - height) * 0.5f);
+        draw->AddImage((ImTextureID)(intptr_t)texture, min, ImVec2(min.x + width, min.y + height));
+    }
 
-                uint8_t rarity = 5;
-                char subtitle[64];
-                if (selected && entry.kit > 0) {
-                    const int kitIndex = GloveCatalog::FindKit(i, entry.kit);
-                    if (kitIndex >= 0) {
-                        const GloveCatalog::Kit& kit = GloveCatalog::KitAt(i, kitIndex);
-                        rarity = kit.rarity;
-                        snprintf(subtitle, sizeof(subtitle), "%s", kit.name);
-                    }
-                    else {
-                        snprintf(subtitle, sizeof(subtitle), "%d finishes", kitCount);
-                    }
-                }
-                else {
-                    snprintf(subtitle, sizeof(subtitle), "%d finishes", kitCount);
-                }
+    static bool MiniCard(const char* id, const char* label, const char* value,
+        ImU32 accent, void* preview, float width, float height) {
+        ImGui::PushID(id);
 
-                if (shown % columns != 0) ImGui::SameLine(0, gap);
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        ImGui::InvisibleButton("##mini", ImVec2(width, height));
 
-                char cardId[32];
-                snprintf(cardId, sizeof(cardId), "glove_%d", i);
-                if (InventoryCard(cardId, glove.name, subtitle, RarityColor(rarity), selected,
-                        cardWidth, cardHeight, preview)) {
-                    Gloves::SetModel(team, glove.defIndex);
-                    browsing = i;
-                }
-                shown++;
-            }
+        const bool hovered = ImGui::IsItemHovered();
+        const bool clicked = ImGui::IsItemClicked();
+        ImDrawList* draw = ImGui::GetWindowDrawList();
 
+        draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height),
+            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, hovered ? 0.075f : 0.035f)), 6.0f);
+        draw->AddRect(pos, ImVec2(pos.x + width, pos.y + height),
+            ImGui::GetColorU32(ImVec4(Style::Border.x, Style::Border.y, Style::Border.z, 0.45f)), 6.0f);
+
+        const float thumb = height - 14.0f;
+        const ImVec2 thumbMin(pos.x + 7.0f, pos.y + 7.0f);
+        draw->AddRectFilled(thumbMin, ImVec2(thumbMin.x + thumb, thumbMin.y + thumb),
+            ImGui::GetColorU32(ImVec4(0.0f, 0.0f, 0.0f, 0.28f)), 4.0f);
+        DrawFittedImage(draw, preview, thumbMin, ImVec2(thumb, thumb));
+
+        draw->AddRectFilled(ImVec2(pos.x + 2.0f, pos.y + 10.0f),
+            ImVec2(pos.x + 4.0f, pos.y + height - 10.0f), accent);
+
+        const float textX = thumbMin.x + thumb + 9.0f;
+        const float textW = pos.x + width - textX - 8.0f;
+        draw->AddText(ImGui::GetFont(), 11.0f, ImVec2(textX, pos.y + 9.0f),
+            ImGui::GetColorU32(Style::TextDim), label);
+        ClippedText(draw, ImVec2(textX, pos.y + height * 0.5f - 3.0f), textW,
+            ImGui::GetColorU32(hovered ? Style::Text : Style::TextMuted), value);
+
+        ImGui::PopID();
+        return clicked;
+    }
+
+    static void DrawSkinPreviewBlock(void* preview, float width) {
+        const float height = floorf(width * 0.75f);
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+
+        draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height),
+            ImGui::GetColorU32(ImVec4(0.0f, 0.0f, 0.0f, 0.22f)), 5.0f);
+        DrawFittedImage(draw, preview, pos, ImVec2(width, height));
+
+        ImGui::Dummy(ImVec2(width, height));
+    }
+
+    static void DrawWrappedLabel(const char* text, ImU32 color, float width) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(color));
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+        ImGui::TextUnformatted(text);
+        ImGui::PopTextWrapPos();
+        ImGui::PopStyleColor();
+    }
+
+    static const char* WhiteBaseTexturePath(int team) {
+        return team == Agents::kTeamCT
+            ? "panorama/images/econ/characters/customplayer_ctm_sas_png.vtex_c"
+            : "panorama/images/econ/characters/customplayer_tm_phoenix_png.vtex_c";
+    }
+
+    static void DrawWeaponDetail(int weaponIndex, int team, float width) {
+        if (weaponIndex < 0 || weaponIndex >= SkinCatalog::WeaponCount()) {
+            Widgets::TextMuted("select a skin to see its details");
             return;
         }
 
-        if (browsing >= gloveCount) browsing = 0;
-        const GloveCatalog::Glove& glove = GloveCatalog::At(browsing);
-        Gloves::Entry entry = Gloves::GetEntry(team);
+        const SkinCatalog::Weapon& weapon = SkinCatalog::WeaponAt(weaponIndex);
+        Skins::Entry entry = Skins::GetEntry(weaponIndex, team);
+        const bool isKnife = weaponIndex == SkinCatalog::FindWeapon(500);
 
-        const ImVec2 browserAnchor = ImGui::GetCursorScreenPos();
+        ImGui::PushFont(Style::Medium());
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+        ImGui::TextUnformatted(weapon.name);
+        ImGui::PopTextWrapPos();
+        ImGui::PopFont();
 
-        if (ChipButton("BACK", false, 56.0f)) {
-            browsing = -1;
-            return;
-        }
-
-        ImGui::SetCursorScreenPos(ImVec2(browserAnchor.x + 66.0f,
-            browserAnchor.y + (26.0f - ImGui::GetTextLineHeight()) * 0.5f));
-        ImGui::TextColored(Style::Text, "%s", glove.name);
-
-        PushCompactFieldStyle();
-        const float finishFieldHeight = ImGui::GetFrameHeight();
-        ImGui::SetCursorScreenPos(ImVec2(browserAnchor.x + contentWidth - searchWidth,
-            browserAnchor.y + (26.0f - finishFieldHeight) * 0.5f));
-        ImGui::SetNextItemWidth(searchWidth);
-        ImGui::InputTextWithHint("##glove_search", "search...", finishSearch, 64);
-        PopCompactFieldStyle();
-
-        ImGui::SetCursorScreenPos(ImVec2(browserAnchor.x, browserAnchor.y + 26.0f));
+        ImGui::Dummy(ImVec2(0, 4));
+        DrawSkinPreviewBlock(WeaponEntryPreview(weaponIndex, entry), width);
         ImGui::Dummy(ImVec2(0, 6));
 
-        Widgets::BeginCard("FINISH OPTIONS", 2);
+        ImU32 finishColor = ImGui::GetColorU32(Style::TextDim);
+        const char* finishName = "no finish selected";
+        if (entry.kit > 0) {
+            const int kitIndex = SkinCatalog::FindKit(weaponIndex, entry.kit);
+            if (kitIndex >= 0) {
+                const SkinCatalog::Kit& kit = SkinCatalog::KitAt(weaponIndex, kitIndex);
+                finishName = kit.name;
+                finishColor = RarityColor(kit.rarity);
+            }
+            else {
+                finishName = "unknown finish";
+                finishColor = ImGui::GetColorU32(Style::Accent);
+            }
+        }
+        DrawWrappedLabel(finishName, finishColor, width);
+
+        if (isKnife) {
+            const KnifeCatalog::Model* model = KnifeCatalog::Find(entry.model);
+            DrawWrappedLabel(model ? model->name : "Default knife",
+                ImGui::GetColorU32(Style::TextMuted), width);
+        }
+
+        Widgets::SectionHeader("FINISH");
         if (Widgets::SliderFloat("Wear", &entry.wear, 0.0f, 1.0f, "%.4f")) {
-            Gloves::SetWear(team, entry.wear);
+            Skins::SetWear(weaponIndex, team, entry.wear);
         }
         if (Widgets::SliderInt("Seed", &entry.seed, 0, 1000)) {
-            Gloves::SetSeed(team, entry.seed);
-        }
-        Widgets::EndCard();
-
-        ImGui::Dummy(ImVec2(0, 8));
-
-        int shown = 0;
-        if (!finishSearch[0]) {
-            const bool noneSelected = entry.kit <= 0;
-            void* nonePreview = nullptr;
-            if (GloveCatalog::KitCount(browsing) > 0) {
-                nonePreview = SkinPreview::TextureFor(glove.defIndex, GloveCatalog::KitAt(browsing, 0).id);
-            }
-            if (!nonePreview) nonePreview = SkinPreview::BaseTextureFor(baseDef);
-            if (InventoryCard("glove_finish_none", "No finish", "default finish",
-                    IM_COL32(150, 150, 160, 255), noneSelected, cardWidth, cardHeight, nonePreview)) {
-                Gloves::SetKit(team, 0);
-                entry = Gloves::GetEntry(team);
-            }
-            shown++;
-        }
-
-        const int kitCount = GloveCatalog::KitCount(browsing);
-        for (int k = 0; k < kitCount; k++) {
-            const GloveCatalog::Kit& kit = GloveCatalog::KitAt(browsing, k);
-            if (!ContainsNoCase(kit.name, finishSearch)) continue;
-
-            if (shown % columns != 0) ImGui::SameLine(0, gap);
-
-            char cardId[32];
-            snprintf(cardId, sizeof(cardId), "glove_kit_%d", kit.id);
-
-            void* preview = SkinPreview::TextureFor(glove.defIndex, kit.id);
-            if (!preview) preview = SkinPreview::BaseTextureFor(baseDef);
-
-            if (InventoryCard(cardId, kit.name, "glove finish", RarityColor(kit.rarity),
-                    entry.kit == kit.id, cardWidth, cardHeight, preview)) {
-                Gloves::SetKit(team, kit.id);
-                entry = Gloves::GetEntry(team);
-            }
-
-            shown++;
-        }
-
-        if (shown == 0) {
-            Widgets::TextMuted("no finishes match your search");
+            Skins::SetSeed(weaponIndex, team, entry.seed);
         }
     }
 
-    static void DrawAgentSection(int team, char* search,
-        float gap, int columns, float cardWidth, float cardHeight) {
-        int shown = 0;
+    static void DrawGloveDetail(int gloveIndex, int team, float width) {
+        const int baseDef = team == Gloves::kTeamCT ? 5029 : 5028;
+        const Gloves::Entry entry = Gloves::GetEntry(team);
+        const GloveCatalog::Glove* glove = gloveIndex >= 0 ? &GloveCatalog::At(gloveIndex) : nullptr;
 
-        {
-            const bool noneSelected = Agents::GetDef(team) <= 0;
-            const char* nonePath = team == Agents::kTeamCT
-                ? "panorama/images/econ/characters/customplayer_ctm_sas_png.vtex_c"
-                : "panorama/images/econ/characters/customplayer_tm_phoenix_png.vtex_c";
-            void* nonePreview = SkinPreview::TextureByPath(nonePath);
+        ImGui::PushFont(Style::Medium());
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+        ImGui::TextUnformatted(glove ? glove->name : "No gloves");
+        ImGui::PopTextWrapPos();
+        ImGui::PopFont();
 
-            if (shown % columns != 0) ImGui::SameLine(0, gap);
-            if (InventoryCard("agent_none", "No agent", "default model",
-                    IM_COL32(150, 150, 160, 255), noneSelected, cardWidth, cardHeight, nonePreview)) {
-                Agents::SetDef(team, 0);
+        void* preview = nullptr;
+        if (glove) {
+            if (entry.kit > 0) preview = SkinPreview::TextureFor(glove->defIndex, entry.kit);
+            if (!preview && GloveCatalog::KitCount(gloveIndex) > 0) {
+                preview = SkinPreview::TextureFor(glove->defIndex, GloveCatalog::KitAt(gloveIndex, 0).id);
             }
-            shown++;
         }
+        if (!preview) preview = SkinPreview::BaseTextureFor(baseDef);
 
-        const int count = AgentCatalog::Count();
-        for (int i = 0; i < count; i++) {
-            const AgentCatalog::Agent& agent = AgentCatalog::At(i);
-            if (agent.team != team) continue;
-            if (!ContainsNoCase(agent.name, search)) continue;
+        ImGui::Dummy(ImVec2(0, 4));
+        DrawSkinPreviewBlock(preview, width);
+        ImGui::Dummy(ImVec2(0, 6));
 
-            const bool selected = Agents::GetDef(team) == agent.defIndex;
-            void* preview = SkinPreview::TextureByPath(agent.preview);
-
-            char title[96];
-            char subtitle[64];
-            const char* bar = strchr(agent.name, '|');
-            if (bar) {
-                size_t titleLen = (size_t)(bar - agent.name);
-                while (titleLen > 0 && agent.name[titleLen - 1] == ' ') titleLen--;
-                if (titleLen >= sizeof(title)) titleLen = sizeof(title) - 1;
-                memcpy(title, agent.name, titleLen);
-                title[titleLen] = '\0';
-
-                const char* sub = bar + 1;
-                while (*sub == ' ') sub++;
-                snprintf(subtitle, sizeof(subtitle), "%s", sub);
+        ImU32 finishColor = ImGui::GetColorU32(Style::TextDim);
+        const char* finishName = glove ? "default finish" : "default arms";
+        if (glove && entry.kit > 0) {
+            const int kitIndex = GloveCatalog::FindKit(gloveIndex, entry.kit);
+            if (kitIndex >= 0) {
+                const GloveCatalog::Kit& kit = GloveCatalog::KitAt(gloveIndex, kitIndex);
+                finishName = kit.name;
+                finishColor = RarityColor(kit.rarity);
             }
-            else {
-                snprintf(title, sizeof(title), "%s", agent.name);
-                snprintf(subtitle, sizeof(subtitle), "agent");
-            }
-
-            if (shown % columns != 0) ImGui::SameLine(0, gap);
-
-            char cardId[32];
-            snprintf(cardId, sizeof(cardId), "agent_%d", agent.defIndex);
-            if (InventoryCard(cardId, title, subtitle, RarityColor(agent.rarity), selected,
-                    cardWidth, cardHeight, preview)) {
-                Agents::SetDef(team, agent.defIndex);
-            }
-            shown++;
         }
+        DrawWrappedLabel(finishName, finishColor, width);
 
-        if (shown <= 1) {
-            Widgets::TextMuted("no agents match your search");
+        Widgets::SectionHeader("FINISH");
+        Gloves::Entry mutableEntry = entry;
+        if (Widgets::SliderFloat("Wear", &mutableEntry.wear, 0.0f, 1.0f, "%.4f")) {
+            Gloves::SetWear(team, mutableEntry.wear);
         }
+        if (Widgets::SliderInt("Seed", &mutableEntry.seed, 0, 1000)) {
+            Gloves::SetSeed(team, mutableEntry.seed);
+        }
+    }
+
+    static void DrawAgentDetail(int team, float width) {
+        const int def = Agents::GetDef(team);
+        const int agentIndex = AgentCatalog::Find(def);
+
+        const AgentCatalog::Agent* agent = agentIndex >= 0 ? &AgentCatalog::At(agentIndex) : nullptr;
+        ImGui::PushFont(Style::Medium());
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+        ImGui::TextUnformatted(agent ? agent->name : "Default agent");
+        ImGui::PopTextWrapPos();
+        ImGui::PopFont();
+
+        void* preview = agent ? SkinPreview::TextureByPath(agent->preview)
+            : SkinPreview::TextureByPath(WhiteBaseTexturePath(team));
+
+        ImGui::Dummy(ImVec2(0, 4));
+        DrawSkinPreviewBlock(preview, width);
+        ImGui::Dummy(ImVec2(0, 6));
+
+        DrawWrappedLabel(agent ? "custom model" : "default model",
+            ImGui::GetColorU32(Style::TextDim), width);
+
+        Widgets::SectionHeader("MODEL");
+        Widgets::TextMuted("click the portrait to change");
+        Widgets::TextMuted("agents apply on your next spawn");
+    }
+
+    enum SkinsView {
+        ViewWeapons = 0,
+        ViewFinishes,
+        ViewKnifeModels,
+        ViewGloves,
+        ViewGloveFinishes,
+        ViewAgents
+    };
+
+    static float GridCardHeight(float cardWidth) {
+        const float height = floorf(cardWidth * 0.92f);
+        return height < 102.0f ? 102.0f : height;
     }
 
     static void DrawSkinsTab() {
         static int team = 2;
-        static int category = 0;
-        static int browsing = -1;
-        static int gloveBrowsing = -1;
+        static int view = ViewWeapons;
+        static int weaponSel = -1;
         static char weaponSearch[64] = "";
         static char finishSearch[64] = "";
         static char agentSearch[64] = "";
 
-        const int weaponCount = SkinCatalog::WeaponCount();
         const float contentWidth = ImGui::GetContentRegionAvail().x;
-        const float gap = 8.0f;
-        const int columns = contentWidth > 760.0f ? 6 : 5;
-        const float cardWidth = floorf((contentWidth - gap * (columns - 1)) / (float)columns);
-        const float cardHeight = floorf(cardWidth * 0.88f);
-        const float searchWidth = 170.0f;
-
-        bool enabled = category == 0 ? Skins::IsEnabled()
-            : category == 1 ? Gloves::IsEnabled()
-            : Agents::IsEnabled();
+        const int previousTeam = team;
 
         const ImVec2 rowAnchor = ImGui::GetCursorScreenPos();
         const float rowRight = rowAnchor.x + contentWidth;
-        const float chipHeight = 26.0f;
+        const float searchWidth = 170.0f;
 
-        const int previousTeam = team;
-        const int previousCategory = category;
         if (ChipButton("T", team == 2, 46.0f)) team = 2;
         ImGui::SameLine(0, 6.0f);
         if (ChipButton("CT", team == 3, 46.0f)) team = 3;
-        ImGui::SameLine(0, 10.0f);
-        if (ChipButton("Weapons", category == 0, 74.0f)) category = 0;
-        ImGui::SameLine(0, 6.0f);
-        if (ChipButton("Gloves", category == 1, 66.0f)) category = 1;
-        ImGui::SameLine(0, 6.0f);
-        if (ChipButton("Agents", category == 2, 66.0f)) category = 2;
-        ImGui::SameLine(0, 10.0f);
-        if (ChipButton(enabled ? "ENABLED" : "DISABLED", enabled, 86.0f)) {
-            if (category == 0) Skins::SetEnabled(!enabled);
-            else if (category == 1) Gloves::SetEnabled(!enabled);
-            else Agents::SetEnabled(!enabled);
+
+        char* searchBuffer = weaponSearch;
+        const char* searchHint = "search weapons...";
+        if (view == ViewWeapons) {
+            searchBuffer = weaponSearch;
+            searchHint = "search weapons...";
         }
-
-        if (category == 0) {
-            PushCompactFieldStyle();
-            const float fieldHeight = ImGui::GetFrameHeight();
-            ImGui::SetCursorScreenPos(ImVec2(rowRight - searchWidth,
-                rowAnchor.y + (chipHeight - fieldHeight) * 0.5f));
-            ImGui::SetNextItemWidth(searchWidth);
-            ImGui::InputTextWithHint("##skin_search", "search...", weaponSearch, sizeof(weaponSearch));
-            PopCompactFieldStyle();
+        else if (view == ViewAgents) {
+            searchBuffer = agentSearch;
+            searchHint = "search agents...";
         }
-        else if (category == 2) {
-            PushCompactFieldStyle();
-            const float fieldHeight = ImGui::GetFrameHeight();
-            ImGui::SetCursorScreenPos(ImVec2(rowRight - searchWidth,
-                rowAnchor.y + (chipHeight - fieldHeight) * 0.5f));
-            ImGui::SetNextItemWidth(searchWidth);
-            ImGui::InputTextWithHint("##agent_search", "search...", agentSearch, sizeof(agentSearch));
-            PopCompactFieldStyle();
+        else if (view == ViewGloves) {
+            searchBuffer = finishSearch;
+            searchHint = "search gloves...";
         }
-
-        if (team != previousTeam || category != previousCategory) {
-            browsing = -1;
-            gloveBrowsing = -1;
-        }
-        if (category != previousCategory) {
-            weaponSearch[0] = '\0';
-            finishSearch[0] = '\0';
-            agentSearch[0] = '\0';
-        }
-
-        ImGui::SetCursorScreenPos(ImVec2(rowAnchor.x, rowAnchor.y + chipHeight));
-        ImGui::Dummy(ImVec2(0, 8));
-
-        if (category == 1) {
-            DrawGloveSection(team, gloveBrowsing, finishSearch, gap, columns,
-                cardWidth, cardHeight, searchWidth, contentWidth);
-            return;
-        }
-
-        if (category == 2) {
-            DrawAgentSection(team, agentSearch, gap, columns, cardWidth, cardHeight);
-            return;
-        }
-
-        if (browsing < 0) {
-            int shown = 0;
-            for (int i = 0; i < weaponCount; i++) {
-                const SkinCatalog::Weapon& weapon = SkinCatalog::WeaponAt(i);
-                if (weapon.team != 0 && weapon.team != team) continue;
-                if (!ContainsNoCase(weapon.name, weaponSearch)) continue;
-
-                const Skins::Entry entry = Skins::GetEntry(i, team);
-                ImU32 accent = RarityColor(0);
-                char subtitle[64] = "no finish";
-
-                if (entry.kit > 0) {
-                    const int kitIndex = SkinCatalog::FindKit(i, entry.kit);
-                    if (kitIndex >= 0) {
-                        const SkinCatalog::Kit& kit = SkinCatalog::KitAt(i, kitIndex);
-                        accent = RarityColor(kit.rarity);
-                        snprintf(subtitle, sizeof(subtitle), "%s", kit.name);
-                    }
-                    else {
-                        accent = ImGui::GetColorU32(Style::Accent);
-                        snprintf(subtitle, sizeof(subtitle), "unknown finish");
-                    }
-                }
-
-                if (shown % columns != 0) ImGui::SameLine(0, gap);
-
-                char cardId[32];
-                snprintf(cardId, sizeof(cardId), "weapon_%d", i);
-                if (InventoryCard(cardId, weapon.name, subtitle, accent, entry.kit > 0, cardWidth, cardHeight,
-                        WeaponEntryPreview(i, entry))) {
-                    browsing = i;
-                }
-
-                shown++;
-            }
-
-            if (shown == 0) {
-                Widgets::TextMuted("no weapons match this loadout");
-            }
-
-            return;
-        }
-
-        if (browsing >= weaponCount) browsing = 0;
-        const SkinCatalog::Weapon& weapon = SkinCatalog::WeaponAt(browsing);
-        Skins::Entry entry = Skins::GetEntry(browsing, team);
-
-        const ImVec2 browserAnchor = ImGui::GetCursorScreenPos();
-
-        if (ChipButton("BACK", false, 56.0f)) {
-            browsing = -1;
-            return;
-        }
-
-        ImGui::SetCursorScreenPos(ImVec2(browserAnchor.x + 66.0f,
-            browserAnchor.y + (26.0f - ImGui::GetTextLineHeight()) * 0.5f));
-        ImGui::TextColored(Style::Text, "%s", weapon.name);
-
-        PushCompactFieldStyle();
-        const float finishFieldHeight = ImGui::GetFrameHeight();
-        ImGui::SetCursorScreenPos(ImVec2(browserAnchor.x + contentWidth - searchWidth,
-            browserAnchor.y + (26.0f - finishFieldHeight) * 0.5f));
-        ImGui::SetNextItemWidth(searchWidth);
-        ImGui::InputTextWithHint("##finish_search", "search...", finishSearch, sizeof(finishSearch));
-        PopCompactFieldStyle();
-
-        ImGui::SetCursorScreenPos(ImVec2(browserAnchor.x, browserAnchor.y + 26.0f));
-        ImGui::Dummy(ImVec2(0, 6));
-
-        const bool knifeBrowsing = browsing == SkinCatalog::FindWeapon(500);
-
-        Widgets::BeginCard("FINISH OPTIONS", knifeBrowsing ? 5 : 4);
-        if (knifeBrowsing) {
-            const int modelCount = KnifeCatalog::Count() + 1;
-            const char* modelNames[32] = {};
-            modelNames[0] = "Default (held knife)";
-            int modelSel = 0;
-            for (int i = 0; i < KnifeCatalog::Count(); i++) {
-                modelNames[i + 1] = KnifeCatalog::At(i).name;
-                if (KnifeCatalog::At(i).defIndex == entry.model) modelSel = i + 1;
-            }
-            if (Widgets::Combo("Knife filter", &modelSel, modelNames, modelCount)) {
-                Skins::SetModel(browsing, team,
-                    modelSel == 0 ? 0 : KnifeCatalog::At(modelSel - 1).defIndex);
-                entry = Skins::GetEntry(browsing, team);
-            }
-        }
-        if (Widgets::SliderFloat("Wear", &entry.wear, 0.0f, 1.0f, "%.4f")) {
-            Skins::SetWear(browsing, team, entry.wear);
-        }
-        if (Widgets::SliderInt("Seed", &entry.seed, 0, 1000)) {
-            Skins::SetSeed(browsing, team, entry.seed);
-        }
-        bool statTrak = entry.statTrak > 0;
-        if (Widgets::Toggle("StatTrak", &statTrak)) {
-            Skins::SetStatTrak(browsing, team, statTrak ? 1 : -1);
-        }
-        int kills = entry.statTrak > 0 ? entry.statTrak : 1;
-        if (statTrak) {
-            if (Widgets::SliderInt("Kills", &kills, 1, 9999)) {
-                Skins::SetStatTrak(browsing, team, kills);
-            }
+        else if (view == ViewKnifeModels) {
+            searchBuffer = finishSearch;
+            searchHint = "search knife models...";
         }
         else {
-            const float rowH = Style::RowHeight;
-            const float textH = ImGui::GetTextLineHeight();
-            const ImVec2 pos = ImGui::GetCursorScreenPos();
-            ImGui::Dummy(ImVec2(0.0f, rowH));
-            ImGui::GetWindowDrawList()->AddText(
-                ImVec2(pos.x + Style::RowInnerPad, pos.y + rowH * 0.5f - textH * 0.5f),
-                ImGui::GetColorU32(Style::TextDim), "statTrak disabled");
+            searchBuffer = finishSearch;
+            searchHint = "search finishes...";
         }
-        Widgets::EndCard();
 
+        PushCompactFieldStyle();
+        const float fieldHeight = ImGui::GetFrameHeight();
+        ImGui::SetCursorScreenPos(ImVec2(rowRight - searchWidth,
+            rowAnchor.y + (26.0f - fieldHeight) * 0.5f));
+        ImGui::SetNextItemWidth(searchWidth);
+        ImGui::InputTextWithHint("##skin_search", searchHint, searchBuffer, 64);
+        PopCompactFieldStyle();
+
+        if (team != previousTeam) view = ViewWeapons;
+
+        ImGui::SetCursorScreenPos(ImVec2(rowAnchor.x, rowAnchor.y + 26.0f));
         ImGui::Dummy(ImVec2(0, 8));
 
-        int shown = 0;
-        if (!finishSearch[0]) {
-            const bool noneSelected = entry.kit <= 0;
-            const int noneDef = knifeBrowsing && entry.model > 0 ? entry.model : weapon.defIndex;
-            void* nonePreview = noneDef > 0 ? SkinPreview::BaseTextureFor(noneDef) : nullptr;
-            if (InventoryCard("finish_none", "No skin", "default finish",
-                    IM_COL32(150, 150, 160, 255), noneSelected, cardWidth, cardHeight, nonePreview)) {
-                Skins::ResetEntry(browsing, team);
-                entry = Skins::GetEntry(browsing, team);
-            }
-            shown++;
-        }
+        float bodyHeight = ImGui::GetContentRegionAvail().y;
+        if (bodyHeight < 320.0f) bodyHeight = 320.0f;
 
-        const int kitCount = knifeBrowsing
-            ? (entry.model > 0 ? KnifeKits::KitCount(entry.model) : 0)
-            : SkinCatalog::KitCount(browsing);
-        for (int k = 0; k < kitCount; k++) {
-            const SkinCatalog::Kit* kitPtr = nullptr;
-            if (knifeBrowsing) {
-                const int kitIndex = SkinCatalog::FindKit(browsing, KnifeKits::KitIdAt(entry.model, k));
-                if (kitIndex >= 0) kitPtr = &SkinCatalog::KitAt(browsing, kitIndex);
+        const float gap = 8.0f;
+        const float leftWidth = 156.0f;
+        const float detailWidth = 240.0f;
+        float middleWidth = contentWidth - leftWidth - detailWidth - gap * 2.0f;
+        if (middleWidth < 200.0f) middleWidth = 200.0f;
+
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 8.0f));
+
+        const int knifeWeapon = SkinCatalog::FindWeapon(500);
+        const int zeusWeapon = SkinCatalog::FindWeapon(31);
+        const Skins::Entry knifeEntry = Skins::GetEntry(knifeWeapon, team);
+        const KnifeCatalog::Model* knifeModel = KnifeCatalog::Find(knifeEntry.model);
+        const int gloveIndex = Gloves::GetEntry(team).model > 0
+            ? GloveCatalog::Find(Gloves::GetEntry(team).model) : -1;
+        const int agentIndex = AgentCatalog::Find(Agents::GetDef(team));
+
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(1.0f, 1.0f, 1.0f, 0.028f));
+        ImGui::BeginChild("##skins_left", ImVec2(leftWidth, bodyHeight), false,
+            ImGuiWindowFlags_NoScrollbar);
+        {
+            DrawPanelFrame();
+
+            const float leftInner = ImGui::GetContentRegionAvail().x;
+            const bool hasAgent = agentIndex >= 0;
+            const AgentCatalog::Agent* agent = hasAgent ? &AgentCatalog::At(agentIndex) : nullptr;
+            void* agentPreview = hasAgent ? SkinPreview::TextureByPath(agent->preview)
+                : SkinPreview::TextureByPath(WhiteBaseTexturePath(team));
+
+            char agentTitle[96] = "Default agent";
+            if (hasAgent) {
+                snprintf(agentTitle, sizeof(agentTitle), "%s", agent->name);
+                char* bar = strchr(agentTitle, '|');
+                if (bar) {
+                    char* end = bar;
+                    while (end > agentTitle && end[-1] == ' ') end--;
+                    *end = '\0';
+                }
+            }
+
+            const float portraitHeight = floorf(leftInner * 0.88f);
+            if (InventoryCard("agent_portrait", agentTitle, "click to change agent",
+                    ImGui::GetColorU32(Style::Accent), false, leftInner,
+                    portraitHeight < 132.0f ? 132.0f : portraitHeight, agentPreview)) {
+                view = ViewAgents;
+                agentSearch[0] = '\0';
+            }
+
+            ImGui::Dummy(ImVec2(0, 8));
+
+            const Gloves::Entry gloveEntry = Gloves::GetEntry(team);
+            const GloveCatalog::Glove* glove = gloveIndex >= 0 ? &GloveCatalog::At(gloveIndex) : nullptr;
+            const int gloveBaseDef = team == Gloves::kTeamCT ? 5029 : 5028;
+            void* glovePreview = nullptr;
+            if (glove) {
+                if (gloveEntry.kit > 0) glovePreview = SkinPreview::TextureFor(glove->defIndex, gloveEntry.kit);
+                if (!glovePreview && GloveCatalog::KitCount(gloveIndex) > 0) {
+                    glovePreview = SkinPreview::TextureFor(glove->defIndex, GloveCatalog::KitAt(gloveIndex, 0).id);
+                }
+            }
+            if (!glovePreview) glovePreview = SkinPreview::BaseTextureFor(gloveBaseDef);
+
+            char gloveValue[64] = "default arms";
+            if (glove) {
+                char firstName[64];
+                snprintf(firstName, sizeof(firstName), "%s", glove->name);
+                if (gloveEntry.kit > 0) {
+                    const int kitIndex = GloveCatalog::FindKit(gloveIndex, gloveEntry.kit);
+                    if (kitIndex >= 0) {
+                        snprintf(gloveValue, sizeof(gloveValue), "%s",
+                            GloveCatalog::KitAt(gloveIndex, kitIndex).name);
+                    }
+                    else {
+                        snprintf(gloveValue, sizeof(gloveValue), "%s", firstName);
+                    }
+                }
+                else {
+                    snprintf(gloveValue, sizeof(gloveValue), "%s", firstName);
+                }
+            }
+
+            if (MiniCard("gloves_card", "GLOVES", gloveValue,
+                    ImGui::GetColorU32(Style::Accent), glovePreview, leftInner, 56.0f)) {
+                view = ViewGloves;
+                finishSearch[0] = '\0';
+            }
+
+            ImGui::Dummy(ImVec2(0, 8));
+
+            void* knifePreview = WeaponEntryPreview(knifeWeapon, knifeEntry);
+            char knifeValue[64] = "Default knife";
+            if (knifeModel) snprintf(knifeValue, sizeof(knifeValue), "%s", knifeModel->name);
+
+            if (MiniCard("knife_card", "KNIFE", knifeValue,
+                    ImGui::GetColorU32(Style::Accent), knifePreview, leftInner, 56.0f)) {
+                weaponSel = knifeWeapon;
+                view = ViewKnifeModels;
+                finishSearch[0] = '\0';
+            }
+
+            ImGui::Dummy(ImVec2(0, 8));
+
+            void* zeusPreview = nullptr;
+            char zeusValue[64] = "default finish";
+            if (zeusWeapon >= 0) {
+                const Skins::Entry zeusEntry = Skins::GetEntry(zeusWeapon, team);
+                zeusPreview = WeaponEntryPreview(zeusWeapon, zeusEntry);
+                if (zeusEntry.kit > 0) {
+                    const int kitIndex = SkinCatalog::FindKit(zeusWeapon, zeusEntry.kit);
+                    if (kitIndex >= 0) {
+                        snprintf(zeusValue, sizeof(zeusValue), "%s",
+                            SkinCatalog::KitAt(zeusWeapon, kitIndex).name);
+                    }
+                }
+            }
+
+            if (zeusWeapon >= 0 && MiniCard("zeus_card", "ZEUS", zeusValue,
+                    ImGui::GetColorU32(Style::Accent), zeusPreview, leftInner, 56.0f)) {
+                weaponSel = zeusWeapon;
+                view = ViewFinishes;
+                finishSearch[0] = '\0';
+            }
+
+            ImGui::Dummy(ImVec2(0, 8));
+
+            if (MiniCard("guns_card", "GUNS", "all weapons",
+                    ImGui::GetColorU32(Style::Accent), SkinPreview::BaseTextureFor(7),
+                    leftInner, 56.0f)) {
+                view = ViewWeapons;
+                weaponSearch[0] = '\0';
+            }
+        }
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
+
+        ImGui::SameLine(0, gap);
+
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(1.0f, 1.0f, 1.0f, 0.028f));
+        ImGui::BeginChild("##skins_middle", ImVec2(middleWidth, bodyHeight), false, 0);
+        {
+            DrawPanelFrame();
+
+            const float gridWidth = ImGui::GetContentRegionAvail().x;
+            const float gridGap = 8.0f;
+            int columns = (int)floorf((gridWidth + gridGap) / 88.0f);
+            if (columns < 2) columns = 2;
+            if (columns > 5) columns = 5;
+            const float cardWidth = floorf((gridWidth - gridGap * (columns - 1)) / (float)columns);
+            const float cardHeight = GridCardHeight(cardWidth);
+
+            if (view != ViewWeapons) {
+                const char* header = "Weapons";
+                if (view == ViewFinishes && weaponSel >= 0) {
+                    if (weaponSel == knifeWeapon) {
+                        const KnifeCatalog::Model* headerModel =
+                            KnifeCatalog::Find(Skins::GetEntry(weaponSel, team).model);
+                        header = headerModel ? headerModel->name : "Default knife";
+                    }
+                    else {
+                        header = SkinCatalog::WeaponAt(weaponSel).name;
+                    }
+                }
+                else if (view == ViewKnifeModels) header = "Knife models";
+                else if (view == ViewGloves) header = "Gloves";
+                else if (view == ViewGloveFinishes && gloveIndex >= 0) header = GloveCatalog::At(gloveIndex).name;
+                else if (view == ViewAgents) header = "Agents";
+
+                const ImVec2 headerAnchor = ImGui::GetCursorScreenPos();
+                if (ChipButton("BACK", false, 56.0f)) {
+                    if (view == ViewGloveFinishes) view = ViewGloves;
+                    else if (view == ViewKnifeModels) view = ViewWeapons;
+                    else if (view == ViewFinishes && weaponSel == knifeWeapon) view = ViewKnifeModels;
+                    else view = ViewWeapons;
+                }
+
+                ImGui::SetCursorScreenPos(ImVec2(headerAnchor.x + 66.0f,
+                    headerAnchor.y + (26.0f - ImGui::GetTextLineHeight()) * 0.5f));
+                ImGui::TextColored(Style::Text, "%s", header);
+                ImGui::SetCursorScreenPos(ImVec2(headerAnchor.x, headerAnchor.y + 30.0f));
+            }
+
+            if (view == ViewWeapons) {
+                int shown = 0;
+                const int weaponCount = SkinCatalog::WeaponCount();
+                for (int i = 0; i < weaponCount; i++) {
+                    const SkinCatalog::Weapon& weapon = SkinCatalog::WeaponAt(i);
+                    if (weapon.defIndex == 500 || weapon.defIndex == 31) continue;
+                    if (weapon.team != 0 && weapon.team != team) continue;
+                    if (!ContainsNoCase(weapon.name, weaponSearch)) continue;
+
+                    const Skins::Entry entry = Skins::GetEntry(i, team);
+                    ImU32 accent = RarityColor(0);
+                    char subtitle[64] = "no finish";
+
+                    if (entry.kit > 0) {
+                        const int kitIndex = SkinCatalog::FindKit(i, entry.kit);
+                        if (kitIndex >= 0) {
+                            const SkinCatalog::Kit& kit = SkinCatalog::KitAt(i, kitIndex);
+                            accent = RarityColor(kit.rarity);
+                            snprintf(subtitle, sizeof(subtitle), "%s", kit.name);
+                        }
+                        else {
+                            accent = ImGui::GetColorU32(Style::Accent);
+                            snprintf(subtitle, sizeof(subtitle), "unknown finish");
+                        }
+                    }
+
+                    if (shown % columns != 0) ImGui::SameLine(0, gridGap);
+
+                    char cardId[32];
+                    snprintf(cardId, sizeof(cardId), "weapon_%d", i);
+                    if (InventoryCard(cardId, weapon.name, subtitle, accent, weaponSel == i,
+                            cardWidth, cardHeight, WeaponEntryPreview(i, entry))) {
+                        weaponSel = i;
+                        view = ViewFinishes;
+                    }
+
+                    shown++;
+                }
+
+                if (shown == 0) {
+                    Widgets::TextMuted("no weapons match this loadout");
+                }
+            }
+            else if (view == ViewFinishes) {
+                if (weaponSel < 0 || weaponSel >= SkinCatalog::WeaponCount()) {
+                    Widgets::TextMuted("pick a weapon first");
+                }
+                else {
+                    const SkinCatalog::Weapon& weapon = SkinCatalog::WeaponAt(weaponSel);
+                    Skins::Entry entry = Skins::GetEntry(weaponSel, team);
+                    const bool isKnife = weaponSel == knifeWeapon;
+
+                    int shown = 0;
+
+                    if (!isKnife && !finishSearch[0]) {
+                        const bool noneSelected = entry.kit <= 0;
+                        if (shown % columns != 0) ImGui::SameLine(0, gridGap);
+                        if (InventoryCard("finish_none", "No skin", "default finish",
+                                IM_COL32(150, 150, 160, 255), noneSelected, cardWidth, cardHeight,
+                                SkinPreview::BaseTextureFor(weapon.defIndex))) {
+                            Skins::ResetEntry(weaponSel, team);
+                            entry = Skins::GetEntry(weaponSel, team);
+                        }
+                        shown++;
+                    }
+
+                    if (isKnife && entry.model <= 0) {
+                        Widgets::TextMuted("pick a knife model to list its finishes");
+                    }
+                    else {
+                        static std::vector<const SkinCatalog::Kit*> sortedKits;
+                        sortedKits.clear();
+
+                        const int kitCount = isKnife ? KnifeKits::KitCount(entry.model)
+                            : SkinCatalog::KitCount(weaponSel);
+                        for (int k = 0; k < kitCount; k++) {
+                            const int kitId = isKnife ? KnifeKits::KitIdAt(entry.model, k)
+                                : SkinCatalog::KitAt(weaponSel, k).id;
+                            const int kitIndex = SkinCatalog::FindKit(weaponSel, kitId);
+                            if (kitIndex < 0) continue;
+
+                            const SkinCatalog::Kit& kit = SkinCatalog::KitAt(weaponSel, kitIndex);
+                            if (!ContainsNoCase(kit.name, finishSearch)) continue;
+                            sortedKits.push_back(&kit);
+                        }
+
+                        std::sort(sortedKits.begin(), sortedKits.end(),
+                            [](const SkinCatalog::Kit* a, const SkinCatalog::Kit* b) {
+                                if (a->rarity != b->rarity) return a->rarity > b->rarity;
+                                return strcmp(a->name, b->name) < 0;
+                            });
+
+                        for (std::size_t k = 0; k < sortedKits.size(); k++) {
+                            const SkinCatalog::Kit& kit = *sortedKits[k];
+                            if (shown % columns != 0) ImGui::SameLine(0, gridGap);
+
+                            char cardId[32];
+                            snprintf(cardId, sizeof(cardId), "kit_%d", kit.id);
+
+                            const int previewDef = isKnife ? entry.model : weapon.defIndex;
+                            void* preview = previewDef > 0
+                                ? SkinPreview::TextureFor(previewDef, kit.id) : nullptr;
+                            if (!preview && previewDef > 0) {
+                                preview = SkinPreview::BaseTextureFor(previewDef);
+                            }
+
+                            if (InventoryCard(cardId, kit.name,
+                                    kit.legacy ? "legacy model" : "new model",
+                                    RarityColor(kit.rarity), entry.kit == kit.id,
+                                    cardWidth, cardHeight, preview)) {
+                                Skins::SetKit(weaponSel, team, kit.id);
+                                entry = Skins::GetEntry(weaponSel, team);
+                            }
+
+                            shown++;
+                        }
+
+                        if (shown == 0) {
+                            Widgets::TextMuted("no finishes match your search");
+                        }
+                    }
+                }
+            }
+            else if (view == ViewKnifeModels) {
+                Skins::Entry entry = Skins::GetEntry(knifeWeapon, team);
+                int shown = 0;
+
+                if (!finishSearch[0]) {
+                    if (shown % columns != 0) ImGui::SameLine(0, gridGap);
+                    if (InventoryCard("knife_default", "Default knife", "held knife",
+                            IM_COL32(150, 150, 160, 255), entry.model <= 0, cardWidth, cardHeight,
+                            SkinPreview::BaseTextureFor(500))) {
+                        Skins::SetModel(knifeWeapon, team, 0);
+                        Skins::SetKit(knifeWeapon, team, 0);
+                    }
+                    shown++;
+                }
+
+                for (int k = 0; k < KnifeCatalog::Count(); k++) {
+                    const KnifeCatalog::Model& model = KnifeCatalog::At(k);
+                    if (!ContainsNoCase(model.name, finishSearch)) continue;
+
+                    if (shown % columns != 0) ImGui::SameLine(0, gridGap);
+
+                    char cardId[32];
+                    snprintf(cardId, sizeof(cardId), "knife_model_%d", model.defIndex);
+                    if (InventoryCard(cardId, model.name, "knife model",
+                            ImGui::GetColorU32(Style::Accent), entry.model == model.defIndex,
+                            cardWidth, cardHeight, SkinPreview::BaseTextureFor(model.defIndex))) {
+                        Skins::SetModel(knifeWeapon, team, model.defIndex);
+                        Skins::SetKit(knifeWeapon, team, 0);
+                        view = ViewFinishes;
+                    }
+                    shown++;
+                }
+
+                if (shown == 0) {
+                    Widgets::TextMuted("no knife models match your search");
+                }
+            }
+            else if (view == ViewGloves) {
+                int shown = 0;
+                {
+                    const bool noneSelected = gloveIndex < 0;
+                    const int gloveBaseDef = team == Gloves::kTeamCT ? 5029 : 5028;
+                    if (shown % columns != 0) ImGui::SameLine(0, gridGap);
+                    if (InventoryCard("glove_none", "No gloves", "default arms",
+                            IM_COL32(150, 150, 160, 255), noneSelected, cardWidth, cardHeight,
+                            SkinPreview::BaseTextureFor(gloveBaseDef))) {
+                        Gloves::ResetEntry(team);
+                        view = ViewGloveFinishes;
+                    }
+                    shown++;
+                }
+
+                const int gloveCount = GloveCatalog::Count();
+                for (int i = 0; i < gloveCount; i++) {
+                    const GloveCatalog::Glove& glove = GloveCatalog::At(i);
+                    if (!ContainsNoCase(glove.name, finishSearch)) continue;
+
+                    const Gloves::Entry entry = Gloves::GetEntry(team);
+                    const int kitCount = GloveCatalog::KitCount(i);
+                    const bool selected = entry.model == glove.defIndex;
+
+                    void* preview = nullptr;
+                    if (selected && entry.kit > 0) {
+                        preview = SkinPreview::TextureFor(glove.defIndex, entry.kit);
+                    }
+                    if (!preview && kitCount > 0) {
+                        preview = SkinPreview::TextureFor(glove.defIndex, GloveCatalog::KitAt(i, 0).id);
+                    }
+                    if (!preview) {
+                        preview = SkinPreview::BaseTextureFor(team == Gloves::kTeamCT ? 5029 : 5028);
+                    }
+
+                    uint8_t rarity = 5;
+                    char subtitle[64];
+                    if (selected && entry.kit > 0) {
+                        const int kitIndex = GloveCatalog::FindKit(i, entry.kit);
+                        if (kitIndex >= 0) {
+                            const GloveCatalog::Kit& kit = GloveCatalog::KitAt(i, kitIndex);
+                            rarity = kit.rarity;
+                            snprintf(subtitle, sizeof(subtitle), "%s", kit.name);
+                        }
+                        else {
+                            snprintf(subtitle, sizeof(subtitle), "%d finishes", kitCount);
+                        }
+                    }
+                    else {
+                        snprintf(subtitle, sizeof(subtitle), "%d finishes", kitCount);
+                    }
+
+                    if (shown % columns != 0) ImGui::SameLine(0, gridGap);
+
+                    char cardId[32];
+                    snprintf(cardId, sizeof(cardId), "glove_%d", i);
+                    if (InventoryCard(cardId, glove.name, subtitle, RarityColor(rarity), selected,
+                            cardWidth, cardHeight, preview)) {
+                        Gloves::SetModel(team, glove.defIndex);
+                        view = ViewGloveFinishes;
+                    }
+                    shown++;
+                }
+            }
+            else if (view == ViewGloveFinishes) {
+                if (gloveIndex < 0) {
+                    Widgets::TextMuted("pick a glove model first");
+                }
+                else {
+                    const GloveCatalog::Glove& glove = GloveCatalog::At(gloveIndex);
+                    Gloves::Entry entry = Gloves::GetEntry(team);
+                    const int gloveBaseDef = team == Gloves::kTeamCT ? 5029 : 5028;
+                    int shown = 0;
+
+                    if (!finishSearch[0]) {
+                        const bool noneSelected = entry.kit <= 0;
+                        void* nonePreview = nullptr;
+                        if (GloveCatalog::KitCount(gloveIndex) > 0) {
+                            nonePreview = SkinPreview::TextureFor(glove.defIndex,
+                                GloveCatalog::KitAt(gloveIndex, 0).id);
+                        }
+                        if (!nonePreview) nonePreview = SkinPreview::BaseTextureFor(gloveBaseDef);
+                        if (shown % columns != 0) ImGui::SameLine(0, gridGap);
+                        if (InventoryCard("glove_finish_none", "No finish", "default finish",
+                                IM_COL32(150, 150, 160, 255), noneSelected, cardWidth, cardHeight,
+                                nonePreview)) {
+                            Gloves::SetKit(team, 0);
+                            entry = Gloves::GetEntry(team);
+                        }
+                        shown++;
+                    }
+
+                    const int kitCount = GloveCatalog::KitCount(gloveIndex);
+                    static std::vector<const GloveCatalog::Kit*> sortedGloveKits;
+                    sortedGloveKits.clear();
+                    for (int k = 0; k < kitCount; k++) {
+                        const GloveCatalog::Kit& kit = GloveCatalog::KitAt(gloveIndex, k);
+                        if (!ContainsNoCase(kit.name, finishSearch)) continue;
+                        sortedGloveKits.push_back(&kit);
+                    }
+
+                    std::sort(sortedGloveKits.begin(), sortedGloveKits.end(),
+                        [](const GloveCatalog::Kit* a, const GloveCatalog::Kit* b) {
+                            if (a->rarity != b->rarity) return a->rarity > b->rarity;
+                            return strcmp(a->name, b->name) < 0;
+                        });
+
+                    for (std::size_t k = 0; k < sortedGloveKits.size(); k++) {
+                        const GloveCatalog::Kit& kit = *sortedGloveKits[k];
+
+                        if (shown % columns != 0) ImGui::SameLine(0, gridGap);
+
+                        char cardId[32];
+                        snprintf(cardId, sizeof(cardId), "glove_kit_%d", kit.id);
+
+                        void* preview = SkinPreview::TextureFor(glove.defIndex, kit.id);
+                        if (!preview) preview = SkinPreview::BaseTextureFor(gloveBaseDef);
+
+                        if (InventoryCard(cardId, kit.name, "glove finish", RarityColor(kit.rarity),
+                                entry.kit == kit.id, cardWidth, cardHeight, preview)) {
+                            Gloves::SetKit(team, kit.id);
+                            entry = Gloves::GetEntry(team);
+                        }
+                        shown++;
+                    }
+
+                    if (shown == 0) {
+                        Widgets::TextMuted("no finishes match your search");
+                    }
+                }
+            }
+            else if (view == ViewAgents) {
+                int shown = 0;
+                {
+                    const bool noneSelected = Agents::GetDef(team) <= 0;
+                    if (shown % columns != 0) ImGui::SameLine(0, gridGap);
+                    if (InventoryCard("agent_none", "No agent", "default model",
+                            IM_COL32(150, 150, 160, 255), noneSelected, cardWidth, cardHeight,
+                            SkinPreview::TextureByPath(WhiteBaseTexturePath(team)))) {
+                        Agents::SetDef(team, 0);
+                    }
+                    shown++;
+                }
+
+                const int agentCount = AgentCatalog::Count();
+                for (int i = 0; i < agentCount; i++) {
+                    const AgentCatalog::Agent& agent = AgentCatalog::At(i);
+                    if (agent.team != team) continue;
+                    if (!ContainsNoCase(agent.name, agentSearch)) continue;
+
+                    const bool selected = Agents::GetDef(team) == agent.defIndex;
+                    void* preview = SkinPreview::TextureByPath(agent.preview);
+
+                    char title[96];
+                    char subtitle[64];
+                    const char* bar = strchr(agent.name, '|');
+                    if (bar) {
+                        size_t titleLen = (size_t)(bar - agent.name);
+                        while (titleLen > 0 && agent.name[titleLen - 1] == ' ') titleLen--;
+                        if (titleLen >= sizeof(title)) titleLen = sizeof(title) - 1;
+                        memcpy(title, agent.name, titleLen);
+                        title[titleLen] = '\0';
+
+                        const char* sub = bar + 1;
+                        while (*sub == ' ') sub++;
+                        snprintf(subtitle, sizeof(subtitle), "%s", sub);
+                    }
+                    else {
+                        snprintf(title, sizeof(title), "%s", agent.name);
+                        snprintf(subtitle, sizeof(subtitle), "agent");
+                    }
+
+                    if (shown % columns != 0) ImGui::SameLine(0, gridGap);
+
+                    char cardId[32];
+                    snprintf(cardId, sizeof(cardId), "agent_%d", agent.defIndex);
+                    if (InventoryCard(cardId, title, subtitle, RarityColor(agent.rarity), selected,
+                            cardWidth, cardHeight, preview)) {
+                        Agents::SetDef(team, agent.defIndex);
+                    }
+                    shown++;
+                }
+
+                if (shown <= 1) {
+                    Widgets::TextMuted("no agents match your search");
+                }
+            }
+        }
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
+
+        ImGui::SameLine(0, gap);
+
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(1.0f, 1.0f, 1.0f, 0.028f));
+        ImGui::BeginChild("##skins_detail", ImVec2(detailWidth, bodyHeight), false, 0);
+        {
+            DrawPanelFrame();
+            const float detailInner = ImGui::GetContentRegionAvail().x;
+
+            if (view == ViewAgents) {
+                DrawAgentDetail(team, detailInner);
+            }
+            else if (view == ViewGloves || view == ViewGloveFinishes) {
+                DrawGloveDetail(gloveIndex, team, detailInner);
             }
             else {
-                kitPtr = &SkinCatalog::KitAt(browsing, k);
+                DrawWeaponDetail(weaponSel, team, detailInner);
             }
-            if (!kitPtr) continue;
-            const SkinCatalog::Kit& kit = *kitPtr;
-            if (!ContainsNoCase(kit.name, finishSearch)) continue;
-
-            if (shown % columns != 0) ImGui::SameLine(0, gap);
-
-            char cardId[32];
-            snprintf(cardId, sizeof(cardId), "kit_%d", kit.id);
-
-            const int previewDef = knifeBrowsing ? entry.model : weapon.defIndex;
-            void* preview = previewDef > 0 ? SkinPreview::TextureFor(previewDef, kit.id) : nullptr;
-            if (!preview && previewDef > 0) preview = SkinPreview::BaseTextureFor(previewDef);
-
-            if (InventoryCard(cardId, kit.name, kit.legacy ? "legacy model" : "new model",
-                    RarityColor(kit.rarity), entry.kit == kit.id, cardWidth, cardHeight, preview)) {
-                Skins::SetKit(browsing, team, kit.id);
-                entry = Skins::GetEntry(browsing, team);
-            }
-
-            shown++;
         }
-
-        if (knifeBrowsing && entry.model <= 0) {
-            Widgets::TextMuted("pick a knife model to list its finishes");
-        }
-        else if (shown == 0) {
-            Widgets::TextMuted("no finishes match your search");
-        }
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar();
     }
 
     static void PushCompactFieldStyle() {

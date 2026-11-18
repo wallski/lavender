@@ -351,10 +351,10 @@ namespace Chams {
         }
 
         TargetCfg& enemy = g_targets[(int)Target::Enemy];
-        enemy.enabled = 1;
+        enemy.enabled = 0;
 
         LayerCfg& primary = enemy.layers[(int)Layer::Primary];
-        primary.enabled = 1;
+        primary.enabled = 0;
         primary.material = (LONG)Materials::Id::Flat;
         primary.occluded = 0;
         primary.color[0] = 0.68f;
@@ -363,7 +363,7 @@ namespace Chams {
         primary.color[3] = 0.60f;
 
         LayerCfg& secondary = enemy.layers[(int)Layer::Secondary];
-        secondary.enabled = 1;
+        secondary.enabled = 0;
         secondary.material = (LONG)Materials::Id::Flat;
         secondary.occluded = 1;
         secondary.color[0] = 1.00f;

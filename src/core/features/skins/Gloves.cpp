@@ -12,8 +12,8 @@
 
 namespace Gloves {
 
-    static volatile LONG g_enabled = 0;
-    static Entry g_entries[2] = { { 0, 0, 0.10f, 0 }, { 0, 0, 0.10f, 0 } };
+    static volatile LONG g_enabled = 1;
+    static Entry g_entries[2] = { { 0, 0, 0.0f, 0 }, { 0, 0, 0.0f, 0 } };
     static volatile LONG g_revision = 1;
 
     static const int      kAttributeIndices[3] = { 6, 7, 8 };
@@ -193,8 +193,8 @@ namespace Gloves {
     }
 
     void Initialize() {
-        g_entries[0] = Entry{ 0, 0, 0.10f, 0 };
-        g_entries[1] = Entry{ 0, 0, 0.10f, 0 };
+        g_entries[0] = Entry{ 0, 0, 0.0f, 0 };
+        g_entries[1] = Entry{ 0, 0, 0.0f, 0 };
         g_original = Original{};
         memset(g_originalAttributes, 0, sizeof(g_originalAttributes));
         g_originalCaptured = false;
@@ -205,8 +205,8 @@ namespace Gloves {
     }
 
     void Shutdown() {
-        g_entries[0] = Entry{ 0, 0, 0.10f, 0 };
-        g_entries[1] = Entry{ 0, 0, 0.10f, 0 };
+        g_entries[0] = Entry{ 0, 0, 0.0f, 0 };
+        g_entries[1] = Entry{ 0, 0, 0.0f, 0 };
         g_originalCaptured = false;
         g_overridden = false;
         g_trackedPawn = 0;
@@ -229,11 +229,13 @@ namespace Gloves {
         Entry& entry = g_entries[TeamSlot(team)];
         if (entry.model != defIndex) entry.kit = 0;
         entry.model = defIndex;
+        InterlockedExchange(&g_enabled, 1);
         InterlockedIncrement(&g_revision);
     }
 
     void SetKit(int team, int paintKit) {
         g_entries[TeamSlot(team)].kit = paintKit;
+        InterlockedExchange(&g_enabled, 1);
         InterlockedIncrement(&g_revision);
     }
 
@@ -241,16 +243,19 @@ namespace Gloves {
         if (wear < 0.0f) wear = 0.0f;
         if (wear > 1.0f) wear = 1.0f;
         g_entries[TeamSlot(team)].wear = wear;
+        InterlockedExchange(&g_enabled, 1);
         InterlockedIncrement(&g_revision);
     }
 
     void SetSeed(int team, int seed) {
         g_entries[TeamSlot(team)].seed = seed;
+        InterlockedExchange(&g_enabled, 1);
         InterlockedIncrement(&g_revision);
     }
 
     void ResetEntry(int team) {
-        g_entries[TeamSlot(team)] = Entry{ 0, 0, 0.10f, 0 };
+        g_entries[TeamSlot(team)] = Entry{ 0, 0, 0.0f, 0 };
+        InterlockedExchange(&g_enabled, 1);
         InterlockedIncrement(&g_revision);
     }
 
@@ -546,7 +551,7 @@ namespace Gloves {
         }
 
         const uintptr_t itemView = pawn + g_off.econGloves;
-        const Entry entry = g_enabled != 0 ? GetEntry(team) : Entry{ 0, 0, 0.10f, 0 };
+        const Entry entry = g_enabled != 0 ? GetEntry(team) : Entry{ 0, 0, 0.0f, 0 };
 
         if (entry.model <= 0) {
             if (g_overridden) Restore(pawn, itemView, team);

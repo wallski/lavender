@@ -38,7 +38,7 @@
 namespace ConfigManager {
 
     struct EspData {
-        bool enabled = true;
+        bool enabled = false;
         bool teamCheck = true;
         bool boxEnabled = true;
         int boxStyle = 1;
@@ -127,14 +127,12 @@ namespace ConfigManager {
         int   defIndex = 0;
         int   team = 0;
         int   kit = 0;
-        float wear = 0.10f;
+        float wear = 0.0f;
         int   seed = 0;
-        int   statTrak = -1;
         int   model = 0;
     };
 
     struct SkinsData {
-        bool enabled = false;
         std::vector<SkinEntryData> entries;
     };
 
@@ -142,17 +140,15 @@ namespace ConfigManager {
         int   team = 0;
         int   model = 0;
         int   kit = 0;
-        float wear = 0.10f;
+        float wear = 0.0f;
         int   seed = 0;
     };
 
     struct GlovesData {
-        bool enabled = false;
         std::vector<GlovesEntryData> entries;
     };
 
     struct AgentsData {
-        bool enabled = false;
         int  defT = 0;
         int  defCT = 0;
     };
@@ -770,11 +766,6 @@ namespace ConfigManager {
     }
 
     static bool ParseSkinsKey(const std::string& key, const std::string& val, SkinsData& d) {
-        if (key == "skins.enabled") {
-            d.enabled = ParseBool(val);
-            return true;
-        }
-
         if (key.rfind("skins.", 0) != 0) return false;
 
         const size_t nameStart = 6;
@@ -800,7 +791,6 @@ namespace ConfigManager {
         if (field == "kit") entry->kit = ParseInt(val, entry->kit);
         else if (field == "wear") entry->wear = ParseFloat(val, entry->wear);
         else if (field == "seed") entry->seed = ParseInt(val, entry->seed);
-        else if (field == "stat_trak") entry->statTrak = ParseInt(val, entry->statTrak);
         else if (field == "model") entry->model = ParseInt(val, entry->model);
         else return false;
 
@@ -819,11 +809,6 @@ namespace ConfigManager {
     }
 
     static bool ParseGlovesKey(const std::string& key, const std::string& val, GlovesData& d) {
-        if (key == "gloves.enabled") {
-            d.enabled = ParseBool(val);
-            return true;
-        }
-
         if (key.rfind("gloves.", 0) != 0) return false;
 
         int team = 0;
@@ -853,10 +838,6 @@ namespace ConfigManager {
     }
 
     static bool ParseAgentsKey(const std::string& key, const std::string& val, AgentsData& d) {
-        if (key == "agents.enabled") {
-            d.enabled = ParseBool(val);
-            return true;
-        }
         if (key == "agents.t.def") {
             d.defT = ParseInt(val, d.defT);
             return true;
@@ -1248,26 +1229,23 @@ namespace ConfigManager {
         f << "movement.quick_peek_color_b=" << qpc[2] << "\n";
         f << "movement.quick_peek_color_a=" << qpc[3] << "\n";
 
-        f << "skins.enabled=" << (Skins::IsEnabled() ? 1 : 0) << "\n";
         for (int i = 0; i < SkinCatalog::WeaponCount(); i++) {
             const int defIndex = SkinCatalog::WeaponAt(i).defIndex;
             const int teams[2] = { Skins::kTeamT, Skins::kTeamCT };
             const char* teamKeys[2] = { "t", "ct" };
             for (int t = 0; t < 2; t++) {
                 const Skins::Entry entry = Skins::GetEntry(i, teams[t]);
-                if (entry.kit <= 0) continue;
+                if (entry.kit <= 0 && entry.model <= 0) continue;
 
                 f << "skins." << defIndex << "." << teamKeys[t] << ".kit=" << entry.kit << "\n";
                 f << "skins." << defIndex << "." << teamKeys[t] << ".wear=" << entry.wear << "\n";
                 f << "skins." << defIndex << "." << teamKeys[t] << ".seed=" << entry.seed << "\n";
-                f << "skins." << defIndex << "." << teamKeys[t] << ".stat_trak=" << entry.statTrak << "\n";
                 if (entry.model > 0) {
                     f << "skins." << defIndex << "." << teamKeys[t] << ".model=" << entry.model << "\n";
                 }
             }
         }
 
-        f << "gloves.enabled=" << (Gloves::IsEnabled() ? 1 : 0) << "\n";
         {
             const int gloveTeams[2] = { Gloves::kTeamT, Gloves::kTeamCT };
             const char* gloveTeamKeys[2] = { "t", "ct" };
@@ -1281,7 +1259,6 @@ namespace ConfigManager {
             }
         }
 
-        f << "agents.enabled=" << (Agents::IsEnabled() ? 1 : 0) << "\n";
         {
             const int agentDefs[2] = { Agents::GetDef(Agents::kTeamT), Agents::GetDef(Agents::kTeamCT) };
             const char* agentTeamKeys[2] = { "t", "ct" };
@@ -1590,12 +1567,9 @@ namespace ConfigManager {
                 Skins::SetKit(index, teams[t], entry.kit);
                 Skins::SetWear(index, teams[t], entry.wear);
                 Skins::SetSeed(index, teams[t], entry.seed);
-                Skins::SetStatTrak(index, teams[t], entry.statTrak);
                 Skins::SetModel(index, teams[t], entry.model);
             }
         }
-
-        Skins::SetEnabled(skins.enabled);
 
         Gloves::ResetEntry(Gloves::kTeamT);
         Gloves::ResetEntry(Gloves::kTeamCT);
@@ -1608,11 +1582,9 @@ namespace ConfigManager {
             Gloves::SetWear(team, entry.wear);
             Gloves::SetSeed(team, entry.seed);
         }
-        Gloves::SetEnabled(gloves.enabled);
 
         Agents::SetDef(Agents::kTeamT, agents.defT);
         Agents::SetDef(Agents::kTeamCT, agents.defCT);
-        Agents::SetEnabled(agents.enabled);
 
         GrenadeHelper::SetEnabled(helperData.enabled);
         GrenadeHelper::SetVisible(helperData.visible);

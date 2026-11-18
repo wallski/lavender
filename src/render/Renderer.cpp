@@ -142,7 +142,6 @@ namespace Renderer {
             RECT rect;
             GetWindowRect(g_window, &rect);
             ClipCursor(&rect);
-            SetCursorPos((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2);
         }
         while (ShowCursor(FALSE) >= 0) {}
     }

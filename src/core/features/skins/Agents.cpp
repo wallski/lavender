@@ -13,7 +13,7 @@
 
 namespace Agents {
 
-    static volatile LONG g_enabled = 0;
+    static volatile LONG g_enabled = 1;
     static int g_selected[2] = { 0, 0 };
     static volatile LONG g_revision = 1;
 
@@ -151,6 +151,7 @@ namespace Agents {
 
     void SetDef(int team, int defIndex) {
         g_selected[TeamSlot(team)] = defIndex;
+        InterlockedExchange(&g_enabled, 1);
         InterlockedIncrement(&g_revision);
     }
 
@@ -365,9 +366,10 @@ namespace Agents {
         g_state.overridden = true;
         g_lastApplyTick = GetTickCount64();
 
-        Log("[agents] apply def=%d (%s) team=%d\n", agent.defIndex, agent.name, team);
-        Log("[agents]   requested=%s\n", agent.model);
-        Log("[agents]   actual=%s handle=0x%llX\n", currentName, (unsigned long long)handle);
+        LogFile("[agents] apply def=%d (%s) team=%d\n", agent.defIndex, agent.name, team);
+        LogFile("[agents]   requested=%s\n", agent.model);
+        LogFile("[agents]   actual=%s handle=0x%llX\n", currentName,
+            (unsigned long long)handle);
     }
 
     static void Restore(uintptr_t pawn) {
