@@ -24,6 +24,11 @@ namespace Glow {
     static bool(__fastcall* g_isGlowingOriginal)(void*) = nullptr;
     static void(__fastcall* g_getColorOriginal)(void*, float*) = nullptr;
 
+    static constexpr int32_t kGlowType = 2;
+    static constexpr uintptr_t kGlowTypeOffset = 0x30;
+    static constexpr uintptr_t kGlowColorOffset = 0x40;
+    static constexpr uintptr_t kGlowFlagOffset = 0x51;
+
     static int ClampTarget(Target target) {
         const int index = (int)target;
         if (index < 0 || index >= (int)Target::Count) return 0;
@@ -40,6 +45,31 @@ namespace Glow {
         __try { out = *reinterpret_cast<T*>(address); }
         __except (EXCEPTION_EXECUTE_HANDLER) { out = T{}; }
         return out;
+    }
+
+    template <typename T>
+    static bool SafeWrite(uintptr_t address, T value) {
+        __try { *reinterpret_cast<T*>(address) = value; return true; }
+        __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    }
+
+    static uint32_t PackColor(const float color[4]) {
+        const uint32_t r = (uint32_t)(color[0] <= 0.0f ? 0.0f : (color[0] >= 1.0f ? 1.0f : color[0]) * 255.0f + 0.5f);
+        const uint32_t g = (uint32_t)(color[1] <= 0.0f ? 0.0f : (color[1] >= 1.0f ? 1.0f : color[1]) * 255.0f + 0.5f);
+        const uint32_t b = (uint32_t)(color[2] <= 0.0f ? 0.0f : (color[2] >= 1.0f ? 1.0f : color[2]) * 255.0f + 0.5f);
+        const uint32_t a = (uint32_t)(color[3] <= 0.0f ? 0.0f : (color[3] >= 1.0f ? 1.0f : color[3]) * 255.0f + 0.5f);
+        return r | (g << 8) | (b << 16) | (a << 24);
+    }
+
+    static void ApplyFields(uintptr_t glowProperty, const TargetCfg& cfg) {
+        SafeWrite<int32_t>(glowProperty + kGlowTypeOffset, kGlowType);
+        SafeWrite<uint32_t>(glowProperty + kGlowColorOffset, PackColor(cfg.color));
+        SafeWrite<uint8_t>(glowProperty + kGlowFlagOffset, 1);
+    }
+
+    static void ClearFields(uintptr_t glowProperty) {
+        if (SafeRead<int32_t>(glowProperty + kGlowTypeOffset) != kGlowType) return;
+        SafeWrite<uint8_t>(glowProperty + kGlowFlagOffset, 0);
     }
 
     static uintptr_t ResolveCallTarget(uintptr_t callAddress) {
@@ -74,8 +104,6 @@ namespace Glow {
             const CombatShared::ItemGroup group = CombatShared::GetItemGroupFromSchema(schemaHash);
             if (group == CombatShared::ItemGroup::None) return false;
             out = (Target)((int)Target::ItemPistol + (int)group);
-            if (!IsEnabled(out)) return false;
-            LogGlowOnce(out);
             return true;
         }
 
@@ -107,8 +135,6 @@ namespace Glow {
             out = isEnemy ? Target::Enemy : Target::Team;
         }
 
-        if (!IsEnabled(out)) return false;
-        LogGlowOnce(out);
         return true;
     }
 
@@ -117,9 +143,18 @@ namespace Glow {
             return g_isGlowingOriginal ? g_isGlowingOriginal(glowProperty) : false;
         }
 
+        const uintptr_t property = (uintptr_t)glowProperty;
+
         __try {
             Target target;
-            if (ResolveTarget((uintptr_t)glowProperty, target)) return true;
+            if (ResolveTarget(property, target)) {
+                if (IsEnabled(target)) {
+                    ApplyFields(property, g_targets[(int)target]);
+                    LogGlowOnce(target);
+                    return true;
+                }
+                ClearFields(property);
+            }
         }
         __except (EXCEPTION_EXECUTE_HANDLER) {
         }
@@ -131,7 +166,7 @@ namespace Glow {
         if (glowProperty && color) {
             __try {
                 Target target;
-                if (ResolveTarget((uintptr_t)glowProperty, target)) {
+                if (ResolveTarget((uintptr_t)glowProperty, target) && IsEnabled(target)) {
                     const TargetCfg& cfg = g_targets[(int)target];
                     color[0] = cfg.color[0];
                     color[1] = cfg.color[1];

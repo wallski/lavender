@@ -320,7 +320,7 @@ namespace ConfigManager {
 
     static bool ParseChamsKey(const std::string& key, const std::string& val) {
         static const char* targetKeys[] = {
-            "enemy", "team", "local", "enemy_ragdoll", "team_ragdoll", "local_ragdoll",
+            "enemy", "team", "local", "local_weapon", "enemy_ragdoll", "team_ragdoll", "local_ragdoll",
             "item_pistol", "item_smg", "item_rifle", "item_shotgun", "item_sniper", "item_other"
         };
         static const char* layerKeys[] = { "primary", "secondary", "overlay" };
@@ -888,7 +888,7 @@ namespace ConfigManager {
         if (!f.is_open()) return false;
 
         static const char* kChamsTargetKeys[] = {
-            "enemy", "team", "local", "enemy_ragdoll", "team_ragdoll", "local_ragdoll",
+            "enemy", "team", "local", "local_weapon", "enemy_ragdoll", "team_ragdoll", "local_ragdoll",
             "item_pistol", "item_smg", "item_rifle", "item_shotgun", "item_sniper", "item_other"
         };
         static const char* kChamsLayerKeys[] = { "primary", "secondary", "overlay" };

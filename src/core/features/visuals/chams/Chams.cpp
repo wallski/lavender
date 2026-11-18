@@ -257,6 +257,46 @@ namespace Chams {
         return applied;
     }
 
+    static bool ResolvePlayerTarget(uintptr_t entity, Target& out) {
+        const char* schemaName = CombatShared::GetSchemaName(entity);
+        if (!schemaName || !schemaName[0]) return false;
+
+        const uint32_t schemaHash = fnv1a::runtime_hash(schemaName);
+
+        if (schemaHash == "C_CS2HudModelArms"_hash) {
+            out = Target::Local;
+            return true;
+        }
+
+        if (schemaHash == "C_CS2HudModelWeapon"_hash) {
+            out = Target::LocalWeapon;
+            return true;
+        }
+
+        if (schemaHash != "C_CSPlayerPawn"_hash) return false;
+
+        const uintptr_t localPawn = CombatShared::GetLocalPawn();
+        const int localTeam = ValidPtr(localPawn)
+            ? SafeRead<int>(localPawn + OffsetConfig::fields.m_iTeamNum) : 0;
+        const int team = SafeRead<int>(entity + OffsetConfig::fields.m_iTeamNum);
+        const int health = SafeRead<int>(entity + OffsetConfig::fields.m_iHealth);
+
+        const bool isLocal = ValidPtr(localPawn) && entity == localPawn;
+        const bool isEnemy = localTeam == 0 || team != localTeam;
+        const bool isDead = health <= 0;
+
+        if (isDead) {
+            out = isLocal ? Target::LocalRagdoll
+                : (isEnemy ? Target::EnemyRagdoll : Target::TeamRagdoll);
+        }
+        else {
+            out = isLocal ? Target::Local
+                : (isEnemy ? Target::Enemy : Target::Team);
+        }
+
+        return true;
+    }
+
     static bool ApplyPlayerChams(void* thisptr, void* sceneObject, void* sceneView, void* primitiveBuffer) {
         if (!sceneObject || !primitiveBuffer || !g_original) return false;
 
@@ -270,40 +310,10 @@ namespace Chams {
         const char* schemaName = CombatShared::GetSchemaName(owner);
         if (!schemaName || !schemaName[0]) return false;
 
-        const uint32_t schemaHash = fnv1a::runtime_hash(schemaName);
-
-        if (schemaHash == "C_CS2HudModelArms"_hash || schemaHash == "C_CS2HudModelWeapon"_hash) {
-            const TargetCfg& local = g_targets[(int)Target::Local];
-            if (!local.enabled || !HasAnyLayer(local)) return false;
-
-            ClearSceneObjectFlags(object);
-            const bool applied = ApplyConfig(thisptr, sceneObject, sceneView, primitiveBuffer, local);
-            if (applied) LogAppliedOnce(Target::Local);
-            return applied;
-        }
-
-        if (schemaHash != "C_CSPlayerPawn"_hash) {
-            return ApplyItemChams(thisptr, sceneObject, sceneView, primitiveBuffer, schemaHash);
-        }
-
-        const uintptr_t localPawn = CombatShared::GetLocalPawn();
-        const int localTeam = ValidPtr(localPawn)
-            ? SafeRead<int>(localPawn + OffsetConfig::fields.m_iTeamNum) : 0;
-        const int team = SafeRead<int>(owner + OffsetConfig::fields.m_iTeamNum);
-        const int health = SafeRead<int>(owner + OffsetConfig::fields.m_iHealth);
-
-        const bool isLocal = owner == localPawn;
-        const bool isEnemy = localTeam == 0 || team != localTeam;
-        const bool isDead = health <= 0;
-
         Target target;
-        if (isDead) {
-            target = isLocal ? Target::LocalRagdoll
-                : (isEnemy ? Target::EnemyRagdoll : Target::TeamRagdoll);
-        }
-        else {
-            target = isLocal ? Target::Local
-                : (isEnemy ? Target::Enemy : Target::Team);
+        if (!ResolvePlayerTarget(owner, target)) {
+            return ApplyItemChams(thisptr, sceneObject, sceneView, primitiveBuffer,
+                fnv1a::runtime_hash(schemaName));
         }
 
         const TargetCfg& cfg = g_targets[(int)target];
@@ -529,6 +539,7 @@ namespace Chams {
         case (int)Target::Enemy: return "Enemy";
         case (int)Target::Team: return "Team";
         case (int)Target::Local: return "Local";
+        case (int)Target::LocalWeapon: return "Local weapon";
         case (int)Target::EnemyRagdoll: return "Enemy ragdoll";
         case (int)Target::TeamRagdoll: return "Team ragdoll";
         case (int)Target::LocalRagdoll: return "Local ragdoll";
@@ -557,7 +568,7 @@ namespace Chams {
         count = 0;
 
         static const Target kPlayerTargets[] = {
-            Target::Enemy, Target::Team, Target::Local,
+            Target::Enemy, Target::Team, Target::Local, Target::LocalWeapon,
             Target::EnemyRagdoll, Target::TeamRagdoll, Target::LocalRagdoll
         };
 
@@ -599,10 +610,6 @@ namespace Chams {
         CollectChamsMaterials(materials, materialCount);
         if (materialCount == 0) return;
 
-        const uintptr_t localPawn = CombatShared::GetLocalPawn();
-        const int localTeam = ValidPtr(localPawn)
-            ? SafeRead<int>(localPawn + OffsetConfig::fields.m_iTeamNum) : 0;
-
         for (uint32_t i = 0; i < count; i++) {
             const uintptr_t primitive = entries + (uintptr_t)i * kPrimitiveSize;
             const uintptr_t material = SafeRead<uintptr_t>(primitive + kPrimitiveMaterialOffset);
@@ -617,24 +624,8 @@ namespace Chams {
             const uintptr_t entity = CombatShared::GetEntityByHandle(handle);
             if (!ValidPtr(entity)) continue;
 
-            const char* schemaName = CombatShared::GetSchemaName(entity);
-            if (!schemaName || fnv1a::runtime_hash(schemaName) != "C_CSPlayerPawn"_hash) continue;
-
-            const int team = SafeRead<int>(entity + OffsetConfig::fields.m_iTeamNum);
-            const int health = SafeRead<int>(entity + OffsetConfig::fields.m_iHealth);
-            const bool isLocal = entity == localPawn;
-            const bool isEnemy = localTeam == 0 || team != localTeam;
-            const bool isDead = health <= 0;
-
             Target target;
-            if (isDead) {
-                target = isLocal ? Target::LocalRagdoll
-                    : (isEnemy ? Target::EnemyRagdoll : Target::TeamRagdoll);
-            }
-            else {
-                target = isLocal ? Target::Local
-                    : (isEnemy ? Target::Enemy : Target::Team);
-            }
+            if (!ResolvePlayerTarget(entity, target)) continue;
 
             const TargetCfg& cfg = g_targets[(int)target];
             if (!cfg.enabled) continue;

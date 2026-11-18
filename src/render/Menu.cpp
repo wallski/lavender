@@ -76,6 +76,10 @@ namespace Menu {
         "material names and ids must match");
 
     static const char* kChamsTargetNames[] = {
+        "Enemy", "Team", "Local", "Local weapon", "Enemy ragdoll", "Team ragdoll", "Local ragdoll"
+    };
+
+    static const char* kGlowTargetNames[] = {
         "Enemy", "Team", "Local", "Enemy ragdoll", "Team ragdoll", "Local ragdoll"
     };
 
@@ -500,7 +504,7 @@ namespace Menu {
 
     static void DrawGlowCard() {
         static int target = 0;
-        DrawGlowEditor("glow", kChamsTargetNames, IM_ARRAYSIZE(kChamsTargetNames), 0, &target);
+        DrawGlowEditor("glow", kGlowTargetNames, IM_ARRAYSIZE(kGlowTargetNames), 0, &target);
     }
 
     static void DrawItemOverlayCard() {
