@@ -201,6 +201,8 @@
     <ClCompile Include="src\core\features\skins\KnifeKits.cpp" />
     <ClCompile Include="src\core\features\skins\GloveCatalog.cpp" />
     <ClCompile Include="src\core\features\skins\Gloves.cpp" />
+    <ClCompile Include="src\core\features\skins\AgentCatalog.cpp" />
+    <ClCompile Include="src\core\features\skins\Agents.cpp" />
     <ClCompile Include="src\core\features\skins\SkinCatalog.cpp" />
     <ClCompile Include="src\core\features\skins\SkinPreview.cpp" />
     <ClCompile Include="src\core\features\skins\SkinPreviewTable.cpp" />
@@ -320,6 +322,8 @@
     <ClInclude Include="src\core\features\skins\KnifeKits.h" />
     <ClInclude Include="src\core\features\skins\GloveCatalog.h" />
     <ClInclude Include="src\core\features\skins\Gloves.h" />
+    <ClInclude Include="src\core\features\skins\AgentCatalog.h" />
+    <ClInclude Include="src\core\features\skins\Agents.h" />
     <ClInclude Include="src\core\features\skins\SkinCatalog.h" />
     <ClInclude Include="src\core\features\skins\SkinPreview.h" />
     <ClInclude Include="src\core\features\skins\SkinPreviewTable.h" />

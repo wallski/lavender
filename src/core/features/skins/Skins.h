@@ -31,4 +31,6 @@ namespace Skins {
     void        ResetEntry(int weaponIndex);
 
     int         IndexForDefIndex(int defIndex);
+
+    bool        GetWeaponListLayout(int* ptrOffset, int* sizeOffset);
 }

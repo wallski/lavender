@@ -49,7 +49,7 @@ namespace Skybox {
     static uint8_t* g_fsn_stub = nullptr;
     static uint8_t g_fsn_original[5] = { 0 };
 
-    static constexpr int kMaxFrameStageCallbacks = 4;
+    static constexpr int kMaxFrameStageCallbacks = 8;
     static FrameStageCallback g_fsnCallbacks[kMaxFrameStageCallbacks] = {};
     static volatile LONG g_fsnCallbackCount = 0;
 

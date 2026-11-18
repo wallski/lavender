@@ -1178,4 +1178,11 @@ namespace Skins {
         InterlockedExchange(&g_hookRegistered, 1);
         return true;
     }
+
+    bool GetWeaponListLayout(int* ptrOffset, int* sizeOffset) {
+        if (g_vecPtrOffset < 0 || g_vecSizeOffset < 0) return false;
+        if (ptrOffset) *ptrOffset = g_vecPtrOffset;
+        if (sizeOffset) *sizeOffset = g_vecSizeOffset;
+        return true;
+    }
 }

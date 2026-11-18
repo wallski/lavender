@@ -23,6 +23,7 @@
 #include "../features/skins/Skins.h"
 #include "../features/skins/SkinCatalog.h"
 #include "../features/skins/Gloves.h"
+#include "../features/skins/Agents.h"
 #include "../diagnostics/Log.h"
 #include "../../render/Renderer.h"
 #include "../../render/Style.h"
@@ -148,6 +149,12 @@ namespace ConfigManager {
     struct GlovesData {
         bool enabled = false;
         std::vector<GlovesEntryData> entries;
+    };
+
+    struct AgentsData {
+        bool enabled = false;
+        int  defT = 0;
+        int  defCT = 0;
     };
 
     struct MiscData {
@@ -845,6 +852,22 @@ namespace ConfigManager {
         return true;
     }
 
+    static bool ParseAgentsKey(const std::string& key, const std::string& val, AgentsData& d) {
+        if (key == "agents.enabled") {
+            d.enabled = ParseBool(val);
+            return true;
+        }
+        if (key == "agents.t.def") {
+            d.defT = ParseInt(val, d.defT);
+            return true;
+        }
+        if (key == "agents.ct.def") {
+            d.defCT = ParseInt(val, d.defCT);
+            return true;
+        }
+        return false;
+    }
+
     bool Initialize() {
         const std::string docs = GetDocumentsPath();
         g_directory = docs + "\\lavender\\configs";
@@ -1258,6 +1281,17 @@ namespace ConfigManager {
             }
         }
 
+        f << "agents.enabled=" << (Agents::IsEnabled() ? 1 : 0) << "\n";
+        {
+            const int agentDefs[2] = { Agents::GetDef(Agents::kTeamT), Agents::GetDef(Agents::kTeamCT) };
+            const char* agentTeamKeys[2] = { "t", "ct" };
+            for (int t = 0; t < 2; t++) {
+                if (agentDefs[t] > 0) {
+                    f << "agents." << agentTeamKeys[t] << ".def=" << agentDefs[t] << "\n";
+                }
+            }
+        }
+
         {
             f << "helper.enabled=" << (GrenadeHelper::IsEnabled() ? 1 : 0) << "\n";
             f << "helper.visible=" << (GrenadeHelper::IsVisible() ? 1 : 0) << "\n";
@@ -1315,6 +1349,7 @@ namespace ConfigManager {
         HelperData helperData;
         SkinsData skins;
         GlovesData gloves;
+        AgentsData agents;
 
         std::string line;
         while (std::getline(f, line)) {
@@ -1356,6 +1391,9 @@ namespace ConfigManager {
             }
             else if (key.rfind("gloves.", 0) == 0) {
                 ParseGlovesKey(key, val, gloves);
+            }
+            else if (key.rfind("agents.", 0) == 0) {
+                ParseAgentsKey(key, val, agents);
             }
             else {
                 ParseMiscKey(key, val, misc);
@@ -1572,6 +1610,10 @@ namespace ConfigManager {
         }
         Gloves::SetEnabled(gloves.enabled);
 
+        Agents::SetDef(Agents::kTeamT, agents.defT);
+        Agents::SetDef(Agents::kTeamCT, agents.defCT);
+        Agents::SetEnabled(agents.enabled);
+
         GrenadeHelper::SetEnabled(helperData.enabled);
         GrenadeHelper::SetVisible(helperData.visible);
         GrenadeHelper::SetCircleRadius(helperData.radius);
@@ -1659,6 +1701,7 @@ namespace ConfigManager {
         Movement::SetQuickPeekMode(0);
 
         Skins::SetEnabled(false);
+        Agents::SetEnabled(false);
 
         GrenadeHelper::SetEnabled(false);
 

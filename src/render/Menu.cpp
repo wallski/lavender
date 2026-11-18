@@ -30,6 +30,8 @@
 #include "../core/features/skins/KnifeKits.h"
 #include "../core/features/skins/GloveCatalog.h"
 #include "../core/features/skins/Gloves.h"
+#include "../core/features/skins/AgentCatalog.h"
+#include "../core/features/skins/Agents.h"
 #include "../core/features/skins/SkinPreview.h"
 #include "../core/features/combat/Lagcomp.h"
 #include "../core/features/fun/Minigames.h"
@@ -1810,6 +1812,69 @@ namespace Menu {
         }
     }
 
+    static void DrawAgentSection(int team, char* search,
+        float gap, int columns, float cardWidth, float cardHeight) {
+        int shown = 0;
+
+        {
+            const bool noneSelected = Agents::GetDef(team) <= 0;
+            const char* nonePath = team == Agents::kTeamCT
+                ? "panorama/images/econ/characters/customplayer_ctm_sas_png.vtex_c"
+                : "panorama/images/econ/characters/customplayer_tm_phoenix_png.vtex_c";
+            void* nonePreview = SkinPreview::TextureByPath(nonePath);
+
+            if (shown % columns != 0) ImGui::SameLine(0, gap);
+            if (InventoryCard("agent_none", "No agent", "default model",
+                    IM_COL32(150, 150, 160, 255), noneSelected, cardWidth, cardHeight, nonePreview)) {
+                Agents::SetDef(team, 0);
+            }
+            shown++;
+        }
+
+        const int count = AgentCatalog::Count();
+        for (int i = 0; i < count; i++) {
+            const AgentCatalog::Agent& agent = AgentCatalog::At(i);
+            if (agent.team != team) continue;
+            if (!ContainsNoCase(agent.name, search)) continue;
+
+            const bool selected = Agents::GetDef(team) == agent.defIndex;
+            void* preview = SkinPreview::TextureByPath(agent.preview);
+
+            char title[96];
+            char subtitle[64];
+            const char* bar = strchr(agent.name, '|');
+            if (bar) {
+                size_t titleLen = (size_t)(bar - agent.name);
+                while (titleLen > 0 && agent.name[titleLen - 1] == ' ') titleLen--;
+                if (titleLen >= sizeof(title)) titleLen = sizeof(title) - 1;
+                memcpy(title, agent.name, titleLen);
+                title[titleLen] = '\0';
+
+                const char* sub = bar + 1;
+                while (*sub == ' ') sub++;
+                snprintf(subtitle, sizeof(subtitle), "%s", sub);
+            }
+            else {
+                snprintf(title, sizeof(title), "%s", agent.name);
+                snprintf(subtitle, sizeof(subtitle), "agent");
+            }
+
+            if (shown % columns != 0) ImGui::SameLine(0, gap);
+
+            char cardId[32];
+            snprintf(cardId, sizeof(cardId), "agent_%d", agent.defIndex);
+            if (InventoryCard(cardId, title, subtitle, RarityColor(agent.rarity), selected,
+                    cardWidth, cardHeight, preview)) {
+                Agents::SetDef(team, agent.defIndex);
+            }
+            shown++;
+        }
+
+        if (shown <= 1) {
+            Widgets::TextMuted("no agents match your search");
+        }
+    }
+
     static void DrawSkinsTab() {
         static int team = 2;
         static int category = 0;
@@ -1817,6 +1882,7 @@ namespace Menu {
         static int gloveBrowsing = -1;
         static char weaponSearch[64] = "";
         static char finishSearch[64] = "";
+        static char agentSearch[64] = "";
 
         const int weaponCount = SkinCatalog::WeaponCount();
         const float contentWidth = ImGui::GetContentRegionAvail().x;
@@ -1826,7 +1892,9 @@ namespace Menu {
         const float cardHeight = floorf(cardWidth * 0.88f);
         const float searchWidth = 170.0f;
 
-        bool enabled = category == 0 ? Skins::IsEnabled() : Gloves::IsEnabled();
+        bool enabled = category == 0 ? Skins::IsEnabled()
+            : category == 1 ? Gloves::IsEnabled()
+            : Agents::IsEnabled();
 
         const ImVec2 rowAnchor = ImGui::GetCursorScreenPos();
         const float rowRight = rowAnchor.x + contentWidth;
@@ -1841,10 +1909,13 @@ namespace Menu {
         if (ChipButton("Weapons", category == 0, 74.0f)) category = 0;
         ImGui::SameLine(0, 6.0f);
         if (ChipButton("Gloves", category == 1, 66.0f)) category = 1;
+        ImGui::SameLine(0, 6.0f);
+        if (ChipButton("Agents", category == 2, 66.0f)) category = 2;
         ImGui::SameLine(0, 10.0f);
         if (ChipButton(enabled ? "ENABLED" : "DISABLED", enabled, 86.0f)) {
             if (category == 0) Skins::SetEnabled(!enabled);
-            else Gloves::SetEnabled(!enabled);
+            else if (category == 1) Gloves::SetEnabled(!enabled);
+            else Agents::SetEnabled(!enabled);
         }
 
         if (category == 0) {
@@ -1856,6 +1927,15 @@ namespace Menu {
             ImGui::InputTextWithHint("##skin_search", "search...", weaponSearch, sizeof(weaponSearch));
             PopCompactFieldStyle();
         }
+        else if (category == 2) {
+            PushCompactFieldStyle();
+            const float fieldHeight = ImGui::GetFrameHeight();
+            ImGui::SetCursorScreenPos(ImVec2(rowRight - searchWidth,
+                rowAnchor.y + (chipHeight - fieldHeight) * 0.5f));
+            ImGui::SetNextItemWidth(searchWidth);
+            ImGui::InputTextWithHint("##agent_search", "search...", agentSearch, sizeof(agentSearch));
+            PopCompactFieldStyle();
+        }
 
         if (team != previousTeam || category != previousCategory) {
             browsing = -1;
@@ -1864,6 +1944,7 @@ namespace Menu {
         if (category != previousCategory) {
             weaponSearch[0] = '\0';
             finishSearch[0] = '\0';
+            agentSearch[0] = '\0';
         }
 
         ImGui::SetCursorScreenPos(ImVec2(rowAnchor.x, rowAnchor.y + chipHeight));
@@ -1872,6 +1953,11 @@ namespace Menu {
         if (category == 1) {
             DrawGloveSection(team, gloveBrowsing, finishSearch, gap, columns,
                 cardWidth, cardHeight, searchWidth, contentWidth);
+            return;
+        }
+
+        if (category == 2) {
+            DrawAgentSection(team, agentSearch, gap, columns, cardWidth, cardHeight);
             return;
         }
 

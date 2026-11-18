@@ -32,6 +32,7 @@
 #include "core/features/movement/Movement.h"
 #include "core/features/skins/Skins.h"
 #include "core/features/skins/Gloves.h"
+#include "core/features/skins/Agents.h"
 #include "core/features/skins/SkinPreview.h"
 #include "core/features/combat/legit/triggerbot/Triggerbot.h"
 #include "core/features/combat/legit/aim/Aim.h"
@@ -219,6 +220,7 @@ void MainThread(HMODULE hModule) {
     if (!Skybox::Initialize())    Log("[Lavender] Skybox failed\n");
     if (!Skins::Register())       Log("[Lavender] Skins frame stage unavailable\n");
     if (!Gloves::Register())      Log("[Lavender] Gloves frame stage unavailable\n");
+    if (!Agents::Register())      Log("[Lavender] Agents frame stage unavailable\n");
 
     CVar::Initialize();
     systems::schemas::Initialize();
@@ -241,6 +243,7 @@ void MainThread(HMODULE hModule) {
     Movement::Initialize();
     Skins::Initialize();
     Gloves::Initialize();
+    Agents::Initialize();
     GrenadeHelper::Initialize();
 
     PresentHook::Initialize();

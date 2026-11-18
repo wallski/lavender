@@ -498,6 +498,14 @@ namespace SkinPreview {
         return (void*)Load(path);
     }
 
+    void* TextureByPath(const char* path) {
+        if (!path || !path[0]) return nullptr;
+
+        if (!g_vpkReady && !InitVpk()) return nullptr;
+
+        return (void*)Load(path);
+    }
+
     void Shutdown() {
         for (auto& pair : g_textures) {
             if (pair.second.view) pair.second.view->Release();
