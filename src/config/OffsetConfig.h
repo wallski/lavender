@@ -73,6 +73,15 @@ namespace OffsetConfig {
         uint32_t m_bSpottedByMask = 0;
         uint32_t m_predictableBaseAngle = 0;
         uint32_t m_unpredictableBaseAngle = 0;
+        uint32_t m_flSimulationTime = 0;
+        uint32_t m_vecVelocity = 0;
+        uint32_t m_weaponMode = 0;
+        uint32_t m_fAccuracyPenalty = 0;
+        uint32_t m_flRecoilIndex = 0;
+        uint32_t m_nNextPrimaryAttackTick = 0;
+        uint32_t m_AttributeManager = 0;
+        uint32_t m_Item = 0;
+        uint32_t m_iItemDefinitionIndex = 0;
     };
 
     extern Globals globals;

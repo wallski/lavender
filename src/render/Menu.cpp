@@ -21,6 +21,7 @@
 #include "../core/features/combat/legit/triggerbot/Triggerbot.h"
 #include "../core/features/combat/legit/aim/Aim.h"
 #include "../core/features/combat/legit/rcs/Rcs.h"
+#include "../core/features/combat/semirage/SemiRage.h"
 #include "../core/features/visuals/grenade/Grenade.h"
 #include "../core/features/visuals/grenade/GrenadeHelper.h"
 #include "../core/features/movement/Movement.h"
@@ -48,7 +49,8 @@ namespace Menu {
     static char g_configNameBuf[64] = "default";
     static std::string g_pendingDelete;
 
-    static const char* kLegitSubTabs[] = { "Aim", "Trigger" };
+    static const char* kLegitSubTabs[] = { "Aim", "Trigger", "Semi-rage" };
+    static const char* kSemiRageGroupNames[] = { "Pistol", "SMG", "Rifle", "Shotgun", "Sniper", "Other" };
     static const char* kVisualsSubTabs[] = { "Chams", "Glow", "ESP", "Info", "Backtrack", "Items" };
     static const char* kWorldSubTabs[] = { "Effects", "Grenades" };
 
@@ -368,12 +370,65 @@ namespace Menu {
         ImGui::EndChild();
     }
 
+    static void DrawSemiRageHitchanceCard() {
+        static int group = 0;
+
+        Widgets::BeginCard("HITCHANCE", 2);
+        Widgets::Combo("Group", &group, kSemiRageGroupNames,
+            IM_ARRAYSIZE(kSemiRageGroupNames));
+
+        float value = SemiRage::GetHitchance(group);
+        if (Widgets::SliderFloat("Minimum", &value, 0.0f, 100.0f, "%.0f%%")) {
+            SemiRage::SetHitchance(group, value);
+        }
+        Widgets::EndCard();
+    }
+
+    static void DrawSemiRageSubTab() {
+        const float totalW = ImGui::GetContentRegionAvail().x;
+        const float gap = 10.0f;
+        const float colW = (totalW - gap) * 0.5f;
+
+        ImGui::BeginChild("##semirage_col_left", ImVec2(colW, 0), false,
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
+
+        bool debug = SemiRage::IsDebug();
+        Widgets::BeginCard("DEBUG", 1);
+        if (Widgets::Toggle("Overlay", &debug)) {
+            SemiRage::SetDebug(debug);
+        }
+        Widgets::EndCard();
+
+        DrawSemiRageHitchanceCard();
+
+        ImGui::EndChild();
+
+        ImGui::SameLine(0, gap);
+
+        ImGui::BeginChild("##semirage_col_right", ImVec2(colW, 0), false,
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
+
+        SemiRage::Snapshot snapshot{};
+        SemiRage::GetSnapshot(snapshot);
+
+        char summary[1024];
+        SemiRage::BuildSummary(snapshot, summary, sizeof(summary));
+
+        Widgets::SectionHeader("STATE");
+        Widgets::TextMuted(summary);
+
+        ImGui::EndChild();
+    }
+
     static void DrawLegitTab() {
         DrawSubTabBar(kLegitSubTabs, IM_ARRAYSIZE(kLegitSubTabs), &g_legitSubTab);
 
         switch (g_legitSubTab) {
-        case 0: DrawAimSubTab();     break;
-        case 1: DrawTriggerSubTab(); break;
+        case 0: DrawAimSubTab();      break;
+        case 1: DrawTriggerSubTab();  break;
+        case 2: DrawSemiRageSubTab(); break;
         }
     }
 
@@ -1366,6 +1421,30 @@ namespace Menu {
         Widgets::EndCard();
     }
 
+    static void DrawPenetrationCrosshairCard() {
+        bool enabled = SemiRage::IsPenetrationCrosshairEnabled();
+        float opacity = SemiRage::GetPenetrationCrosshairOpacity();
+        float penetrable[4];
+        float blocked[4];
+        memcpy(penetrable, SemiRage::GetPenetrationCrosshairPenetrableColor(), sizeof(penetrable));
+        memcpy(blocked, SemiRage::GetPenetrationCrosshairBlockedColor(), sizeof(blocked));
+
+        Widgets::BeginCard("PENETRATION CROSSHAIR", 4);
+        if (Widgets::Toggle("Enabled", &enabled)) {
+            SemiRage::SetPenetrationCrosshairEnabled(enabled);
+        }
+        if (Widgets::SliderFloat("Opacity", &opacity, 0.0f, 1.0f, "%.2f")) {
+            SemiRage::SetPenetrationCrosshairOpacity(opacity);
+        }
+        if (Widgets::ColorPicker("Penetrable", penetrable)) {
+            SemiRage::SetPenetrationCrosshairPenetrableColor(penetrable);
+        }
+        if (Widgets::ColorPicker("Blocked", blocked)) {
+            SemiRage::SetPenetrationCrosshairBlockedColor(blocked);
+        }
+        Widgets::EndCard();
+    }
+
     static void DrawBombTimerCard() {
         bool enabled = BombTimer::IsEnabled();
         bool defuse = BombTimer::IsDefuseEnabled();
@@ -1490,6 +1569,7 @@ namespace Menu {
 
         DrawBombTimerCard();
         DrawFovCircleCard();
+        DrawPenetrationCrosshairCard();
         DrawSpotifyCard();
 
         ImGui::EndChild();

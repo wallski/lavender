@@ -144,7 +144,16 @@ $fieldNames = @(
     "m_bSpotted",
     "m_bSpottedByMask",
     "m_predictableBaseAngle",
-    "m_unpredictableBaseAngle"
+    "m_unpredictableBaseAngle",
+    "m_flSimulationTime",
+    "m_vecVelocity",
+    "m_weaponMode",
+    "m_fAccuracyPenalty",
+    "m_flRecoilIndex",
+    "m_nNextPrimaryAttackTick",
+    "m_AttributeManager",
+    "m_Item",
+    "m_iItemDefinitionIndex"
 )
 
 $specialFields = @{
@@ -174,7 +183,45 @@ $specialFields = @{
     "m_bSpottedByMask"       = @{ Namespace = "EntitySpottedState_t"; Name = "m_bSpottedByMask" }
     "m_predictableBaseAngle" = @{ Namespace = "CCSPlayer_AimPunchServices"; Name = "m_predictableBaseAngle" }
     "m_unpredictableBaseAngle" = @{ Namespace = "CCSPlayer_AimPunchServices"; Name = "m_unpredictableBaseAngle" }
+    "m_flSimulationTime"     = @{ Namespace = "C_BaseEntity"; Name = "m_flSimulationTime" }
+    "m_vecVelocity"          = @{ Namespace = "C_BaseEntity"; Name = "m_vecVelocity" }
+    "m_weaponMode"           = @{ Namespace = "C_CSWeaponBase"; Name = "m_weaponMode" }
+    "m_fAccuracyPenalty"     = @{ Namespace = "C_CSWeaponBase"; Name = "m_fAccuracyPenalty" }
+    "m_flRecoilIndex"        = @{ Namespace = "C_CSWeaponBase"; Name = "m_flRecoilIndex" }
+    "m_nNextPrimaryAttackTick" = @{ Namespace = "C_BasePlayerWeapon"; Name = "m_nNextPrimaryAttackTick" }
+    "m_AttributeManager"     = @{ Namespace = "C_EconEntity"; Name = "m_AttributeManager" }
+    "m_Item"                 = @{ Namespace = "C_AttributeContainer"; Name = "m_Item" }
+    "m_iItemDefinitionIndex" = @{ Namespace = "C_EconItemView"; Name = "m_iItemDefinitionIndex" }
 }
+
+$vdataFields = @(
+    "m_WeaponType",
+    "m_WeaponCategory",
+    "m_szName",
+    "m_bMeleeWeapon",
+    "m_bHasBurstMode",
+    "m_bIsRevolver",
+    "m_bIsFullAuto",
+    "m_bUnzoomsAfterShot",
+    "m_nNumBullets",
+    "m_nPrimaryReserveAmmoMax",
+    "m_flCycleTime",
+    "m_flSpread",
+    "m_flInaccuracyCrouch",
+    "m_flInaccuracyStand",
+    "m_flInaccuracyJump",
+    "m_flInaccuracyLand",
+    "m_flInaccuracyLadder",
+    "m_flInaccuracyFire",
+    "m_flInaccuracyMove",
+    "m_flInaccuracyReload",
+    "m_nDamage",
+    "m_flHeadshotMultiplier",
+    "m_flArmorRatio",
+    "m_flPenetration",
+    "m_flRange",
+    "m_flRangeModifier"
+)
 
 $c4Fields = @(
     "m_bBombTicking",
@@ -252,6 +299,23 @@ foreach ($name in $fieldNames) {
 
 $lines.Add("    }")
 $lines.Add("")
+$lines.Add("    namespace WeaponVData {")
+
+$missingVData = 0
+foreach ($name in $vdataFields) {
+    $hexVal = Get-NamespacedConstant -Hpp $hpp -Namespace "CCSWeaponBaseVData" -Name $name
+    if ($hexVal) {
+        $lines.Add("        constexpr uint32_t $name = $hexVal;")
+    }
+    else {
+        $lines.Add("        constexpr uint32_t $name = 0;")
+        Write-Host "[gen-offsets] WARN: VData field '$name' not found" -ForegroundColor Yellow
+        $missingVData++
+    }
+}
+
+$lines.Add("    }")
+$lines.Add("")
 $lines.Add("    namespace C4 {")
 
 $missingC4 = 0
@@ -274,8 +338,8 @@ $lines.Add("}")
 $content = $lines -join "`r`n"
 Set-Content -Path $OutputFile -Value $content -Encoding ASCII
 
-Write-Host "[gen-offsets] Wrote $OutputFile (globals: $($globalNames.Count - $missingGlobals)/$($globalNames.Count), fields: $($fieldNames.Count - $missingFields)/$($fieldNames.Count), C4: $($c4Fields.Count - $missingC4)/$($c4Fields.Count))" -ForegroundColor Green
+Write-Host "[gen-offsets] Wrote $OutputFile (globals: $($globalNames.Count - $missingGlobals)/$($globalNames.Count), fields: $($fieldNames.Count - $missingFields)/$($fieldNames.Count), vdata: $($vdataFields.Count - $missingVData)/$($vdataFields.Count), C4: $($c4Fields.Count - $missingC4)/$($c4Fields.Count))" -ForegroundColor Green
 
-if ($missingGlobals -gt 0 -or $missingFields -gt 0) {
+if ($missingGlobals -gt 0 -or $missingFields -gt 0 -or $missingVData -gt 0) {
     exit 1
 }

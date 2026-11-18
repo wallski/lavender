@@ -72,6 +72,44 @@ namespace GeneratedOffsets {
         constexpr uint32_t m_bSpottedByMask = 0xC;
         constexpr uint32_t m_predictableBaseAngle = 0x50;
         constexpr uint32_t m_unpredictableBaseAngle = 0xA4;
+        constexpr uint32_t m_flSimulationTime = 0x3B8;
+        constexpr uint32_t m_vecVelocity = 0x430;
+        constexpr uint32_t m_weaponMode = 0x1A40;
+        constexpr uint32_t m_fAccuracyPenalty = 0x1A58;
+        constexpr uint32_t m_flRecoilIndex = 0x1A68;
+        constexpr uint32_t m_nNextPrimaryAttackTick = 0x1918;
+        constexpr uint32_t m_AttributeManager = 0x1290;
+        constexpr uint32_t m_Item = 0x50;
+        constexpr uint32_t m_iItemDefinitionIndex = 0x1BA;
+    }
+
+    namespace WeaponVData {
+        constexpr uint32_t m_WeaponType = 0x520;
+        constexpr uint32_t m_WeaponCategory = 0x524;
+        constexpr uint32_t m_szName = 0x720;
+        constexpr uint32_t m_bMeleeWeapon = 0x71C;
+        constexpr uint32_t m_bHasBurstMode = 0x71D;
+        constexpr uint32_t m_bIsRevolver = 0x71E;
+        constexpr uint32_t m_bIsFullAuto = 0x72D;
+        constexpr uint32_t m_bUnzoomsAfterShot = 0x7F0;
+        constexpr uint32_t m_nNumBullets = 0x730;
+        constexpr uint32_t m_nPrimaryReserveAmmoMax = 0x714;
+        constexpr uint32_t m_flCycleTime = 0x738;
+        constexpr uint32_t m_flSpread = 0x750;
+        constexpr uint32_t m_flInaccuracyCrouch = 0x758;
+        constexpr uint32_t m_flInaccuracyStand = 0x760;
+        constexpr uint32_t m_flInaccuracyJump = 0x768;
+        constexpr uint32_t m_flInaccuracyLand = 0x770;
+        constexpr uint32_t m_flInaccuracyLadder = 0x778;
+        constexpr uint32_t m_flInaccuracyFire = 0x780;
+        constexpr uint32_t m_flInaccuracyMove = 0x788;
+        constexpr uint32_t m_flInaccuracyReload = 0x7C0;
+        constexpr uint32_t m_nDamage = 0x820;
+        constexpr uint32_t m_flHeadshotMultiplier = 0x824;
+        constexpr uint32_t m_flArmorRatio = 0x828;
+        constexpr uint32_t m_flPenetration = 0x82C;
+        constexpr uint32_t m_flRange = 0x830;
+        constexpr uint32_t m_flRangeModifier = 0x834;
     }
 
     namespace C4 {

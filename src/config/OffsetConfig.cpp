@@ -122,6 +122,15 @@ namespace OffsetConfig {
         fields.m_bSpottedByMask = GeneratedOffsets::Fields::m_bSpottedByMask;
         fields.m_predictableBaseAngle = GeneratedOffsets::Fields::m_predictableBaseAngle;
         fields.m_unpredictableBaseAngle = GeneratedOffsets::Fields::m_unpredictableBaseAngle;
+        fields.m_flSimulationTime = GeneratedOffsets::Fields::m_flSimulationTime;
+        fields.m_vecVelocity = GeneratedOffsets::Fields::m_vecVelocity;
+        fields.m_weaponMode = GeneratedOffsets::Fields::m_weaponMode;
+        fields.m_fAccuracyPenalty = GeneratedOffsets::Fields::m_fAccuracyPenalty;
+        fields.m_flRecoilIndex = GeneratedOffsets::Fields::m_flRecoilIndex;
+        fields.m_nNextPrimaryAttackTick = GeneratedOffsets::Fields::m_nNextPrimaryAttackTick;
+        fields.m_AttributeManager = GeneratedOffsets::Fields::m_AttributeManager;
+        fields.m_Item = GeneratedOffsets::Fields::m_Item;
+        fields.m_iItemDefinitionIndex = GeneratedOffsets::Fields::m_iItemDefinitionIndex;
 
         if (globals.dwEntityList == 0 ||
             globals.dwLocalPlayerPawn == 0 ||

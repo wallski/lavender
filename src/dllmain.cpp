@@ -26,6 +26,7 @@
 #include "core/features/visuals/bombtimer/BombTimer.h"
 #include "core/features/visuals/thirdperson/ThirdPerson.h"
 #include "core/features/combat/CombatShared.h"
+#include "core/features/combat/Spread.h"
 #include "core/features/combat/Lagcomp.h"
 #include "core/features/visuals/grenade/Grenade.h"
 #include "core/features/visuals/grenade/GrenadeHelper.h"
@@ -37,6 +38,7 @@
 #include "core/features/combat/legit/triggerbot/Triggerbot.h"
 #include "core/features/combat/legit/aim/Aim.h"
 #include "core/features/combat/legit/rcs/Rcs.h"
+#include "core/features/combat/semirage/SemiRage.h"
 #include "render/Renderer.h"
 #include <thread>
 #include <cstdarg>
@@ -229,6 +231,9 @@ void MainThread(HMODULE hModule) {
     if (!Tracing::Initialize()) {
         Log("[Lavender] Tracing failed\n");
     }
+    if (!Spread::Initialize()) {
+        Log("[Lavender] Spread failed\n");
+    }
     Lagcomp::Initialize();
 
     Removals::Initialize();
@@ -241,6 +246,7 @@ void MainThread(HMODULE hModule) {
     Triggerbot::Initialize();
     Rcs::Initialize();
     Movement::Initialize();
+    SemiRage::Initialize();
     Skins::Initialize();
     Gloves::Initialize();
     Agents::Initialize();
@@ -283,6 +289,7 @@ void MainThread(HMODULE hModule) {
     Triggerbot::Shutdown();
     Rcs::Shutdown();
     Movement::Shutdown();
+    SemiRage::Shutdown();
     Grenade::Shutdown();
     GrenadeHelper::Shutdown();
     ThirdPerson::Shutdown();
@@ -300,6 +307,7 @@ void MainThread(HMODULE hModule) {
     World::Shutdown();
     Particles::Shutdown();
     Lagcomp::Shutdown();
+    Spread::Shutdown();
     Tracing::Shutdown();
     CombatShared::Shutdown();
     systems::schemas::Shutdown();

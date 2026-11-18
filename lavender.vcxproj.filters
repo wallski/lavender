@@ -105,6 +105,12 @@
     <ClCompile Include="src\core\features\combat\CombatShared.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\core\features\combat\WeaponData.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\core\features\combat\semirage\SemiRage.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\core\features\combat\legit\triggerbot\Triggerbot.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -288,6 +294,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\core\features\combat\CombatShared.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\core\features\combat\WeaponData.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\core\features\combat\semirage\SemiRage.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\core\features\combat\legit\triggerbot\Triggerbot.h">

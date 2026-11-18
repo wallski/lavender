@@ -196,6 +196,9 @@
     <ClCompile Include="src\core\config\ConfigManager.cpp" />
     <ClCompile Include="src\core\cvar\CVar.cpp" />
     <ClCompile Include="src\core\features\combat\CombatShared.cpp" />
+    <ClCompile Include="src\core\features\combat\WeaponData.cpp" />
+    <ClCompile Include="src\core\features\combat\Spread.cpp" />
+    <ClCompile Include="src\core\features\combat\semirage\SemiRage.cpp" />
     <ClCompile Include="src\core\features\fun\Minigames.cpp" />
     <ClCompile Include="src\core\features\movement\Movement.cpp" />
     <ClCompile Include="src\core\features\skins\KnifeKits.cpp" />
@@ -314,6 +317,9 @@
     <ClInclude Include="src\config\GeneratedOffsets.h" />
     <ClInclude Include="src\core\cvar\CVar.h" />
     <ClInclude Include="src\core\features\combat\CombatShared.h" />
+    <ClInclude Include="src\core\features\combat\WeaponData.h" />
+    <ClInclude Include="src\core\features\combat\Spread.h" />
+    <ClInclude Include="src\core\features\combat\semirage\SemiRage.h" />
     <ClInclude Include="src\core\diagnostics\Log.h" />
     <ClInclude Include="src\core\diagnostics\Perf.h" />
     <ClInclude Include="src\core\features\fun\Minigames.h" />

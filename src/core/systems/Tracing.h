@@ -50,6 +50,33 @@ namespace Tracing {
         uint8_t pad0[0x38];
     };
 
+    struct BulletEntry {
+        float startFraction;
+        float endFraction;
+        float damage;
+        int   maxSecondary;
+        uint16_t surfaceStart;
+        uint16_t surfaceEnd;
+        uint8_t flags;
+        uint8_t pad0[0x3];
+    };
+
+    static_assert(offsetof(BulletEntry, surfaceEnd) == 0x12);
+    static_assert(offsetof(BulletEntry, flags) == 0x14);
+    static_assert(sizeof(BulletEntry) == 0x18);
+
+    struct BulletPenData {
+        float damage;
+        float penetration;
+        float rangeModifier;
+        float tailLength;
+        int   penetrationCount;
+        bool  stopped;
+        uint8_t pad0[0x3];
+    };
+
+    static_assert(sizeof(BulletPenData) == 0x18);
+
     struct TraceData {
         int unknown1;
         float unknown2{ 52.0f };
@@ -88,10 +115,14 @@ namespace Tracing {
     Filter MakeFilter(uintptr_t skipEntity, uintptr_t mask, uint8_t layer, int type);
     Filter MakeFilter(uintptr_t skipEntity, uintptr_t mask, uint8_t layer);
 
+    void InitTraceData(TraceData* traceData);
     void SetupTrace(TraceData* traceData, const math::vector3& start, const math::vector3& delta, const Filter& filter, int penetrationCount, bool traceWorld);
     void InitResult(Result* result);
     void FinalizeTrace(TraceData* traceData, Result* result, float unknown, void* unk);
+    void InitGameTrace(Result* result);
+    void GetTraceInfo(TraceData* traceData, Result* result, float fraction, void* element);
     void TraceBullet(TraceData* traceData, float damage, float penetration, float rangeModifier, int penetrationCount, int team, uintptr_t unknown);
+    bool HandleBulletPenetration(TraceData* traceData, BulletPenData* penData, BulletEntry* entry, int team, void* debug);
 
     bool IsVisible(const math::vector3& start, const math::vector3& end, uintptr_t targetEntity, uintptr_t skipEntity, uintptr_t mask = 0x1c3003);
 }

@@ -15,6 +15,10 @@ namespace Tracing {
     static uintptr_t g_traceHull = 0;
     static uintptr_t g_traceBullet = 0;
     static uintptr_t g_traceBulletDataInit = 0;
+    static uintptr_t g_initTraceData = 0;
+    static uintptr_t g_initGameTrace = 0;
+    static uintptr_t g_getTraceInfo = 0;
+    static uintptr_t g_handleBulletPenetration = 0;
     static uintptr_t g_traceBulletFree = 0;
     static uintptr_t g_traceBulletUpdate = 0;
 
@@ -93,6 +97,18 @@ namespace Tracing {
         g_traceBulletDataInit = Memory::FindPattern("client.dll",
             "48 89 5C 24 ? 48 89 6C 24 ? 48 89 74 24 ? 57 41 56 41 57 48 83 EC ? F2 0F 10 02");
 
+        g_initTraceData = Memory::FindPattern("client.dll",
+            "48 89 5C 24 ? 48 89 74 24 ? 57 48 83 EC ? 48 8D 79 ? 33 F6 C7 47");
+
+        g_initGameTrace = Memory::FindPattern("client.dll",
+            "40 55 41 55 41 57 48 83 EC 30 4C 8B 3D");
+
+        g_getTraceInfo = Memory::FindPattern("client.dll",
+            "48 89 5C 24 ? 48 89 6C 24 ? 48 89 74 24 ? 57 48 81 EC ? ? ? ? 48 8B E9 0F 29");
+
+        g_handleBulletPenetration = Memory::FindPattern("client.dll",
+            "48 8B C4 44 89 48 ? 48 89 50 ? 48 89 48 ? 55 57 41 57 48 8D A8");
+
         uintptr_t freeCall = Memory::FindPattern("client.dll",
             "E8 ? ? ? ? 3B DE 74 4E");
         if (freeCall) g_traceBulletFree = ResolveRelCall(freeCall);
@@ -101,9 +117,11 @@ namespace Tracing {
             "E8 ? ? ? ? F3 44 0F 10 65 74");
         if (updateCall) g_traceBulletUpdate = ResolveRelCall(updateCall);
 
-        Log("[Tracing] ready (ray=%d filter=%d bullet=%d bulletInit=%d)\n",
+        Log("[Tracing] ready (ray=%d filter=%d bullet=%d bulletInit=%d init=%d gameTrace=%d traceInfo=%d pen=%d)\n",
             g_traceRay != 0, g_traceFilterInit != 0,
-            g_traceBullet != 0, g_traceBulletDataInit != 0);
+            g_traceBullet != 0, g_traceBulletDataInit != 0,
+            g_initTraceData != 0, g_initGameTrace != 0,
+            g_getTraceInfo != 0, g_handleBulletPenetration != 0);
 
         return g_traceRay != 0
             && g_traceFilterInit != 0
@@ -118,6 +136,10 @@ namespace Tracing {
         g_traceHull = 0;
         g_traceBullet = 0;
         g_traceBulletDataInit = 0;
+        g_initTraceData = 0;
+        g_initGameTrace = 0;
+        g_getTraceInfo = 0;
+        g_handleBulletPenetration = 0;
         g_traceBulletFree = 0;
         g_traceBulletUpdate = 0;
 
@@ -248,6 +270,14 @@ namespace Tracing {
         return result;
     }
 
+    void InitTraceData(TraceData* traceData) {
+        if (!g_initTraceData || !traceData) return;
+        __try {
+            Memory::Call<void>(g_initTraceData, reinterpret_cast<uintptr_t>(traceData));
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+
     void SetupTrace(TraceData* traceData, const math::vector3& start, const math::vector3& delta, const Filter& filter, int penetrationCount, bool traceWorld) {
         if (!g_traceBulletDataInit || !traceData) return;
         __try {
@@ -295,6 +325,41 @@ namespace Tracing {
                 unknown);
         }
         __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+
+    void InitGameTrace(Result* result) {
+        if (!g_initGameTrace || !result) return;
+        __try {
+            Memory::Call<void>(g_initGameTrace, reinterpret_cast<uintptr_t>(result));
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+
+    void GetTraceInfo(TraceData* traceData, Result* result, float fraction, void* element) {
+        if (!g_getTraceInfo || !traceData || !result) return;
+        __try {
+            Memory::Call<void>(g_getTraceInfo,
+                reinterpret_cast<uintptr_t>(traceData),
+                reinterpret_cast<uintptr_t>(result),
+                fraction,
+                reinterpret_cast<uintptr_t>(element));
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+
+    bool HandleBulletPenetration(TraceData* traceData, BulletPenData* penData, BulletEntry* entry, int team, void* debug) {
+        if (!g_handleBulletPenetration || !traceData || !penData || !entry) return true;
+        __try {
+            return Memory::Call<bool>(g_handleBulletPenetration,
+                reinterpret_cast<uintptr_t>(traceData),
+                reinterpret_cast<uintptr_t>(penData),
+                reinterpret_cast<uintptr_t>(entry),
+                static_cast<uintptr_t>(team),
+                reinterpret_cast<uintptr_t>(debug));
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) {
+            return true;
+        }
     }
 
     bool IsVisible(const math::vector3& start, const math::vector3& end, uintptr_t targetEntity, uintptr_t skipEntity, uintptr_t mask) {

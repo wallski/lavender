@@ -19,6 +19,7 @@
 #include "../core/features/movement/Movement.h"
 #include "../core/features/combat/legit/triggerbot/Triggerbot.h"
 #include "../core/features/combat/legit/aim/Aim.h"
+#include "../core/features/combat/semirage/SemiRage.h"
 #include "../core/systems/systems.hpp"
 #include "../config/OffsetConfig.h"
 #include "../core/config/ConfigManager.h"
@@ -401,6 +402,8 @@ namespace Renderer {
         Grenade::Render();
         GrenadeHelper::Render();
         Movement::Render();
+        SemiRage::RenderOverlay();
+        SemiRage::RenderDebug();
 
         float targetAlpha = (g_menuOpen && !g_unloadRequested) ? 1.0f : 0.0f;
         float dt = ImGui::GetIO().DeltaTime;
