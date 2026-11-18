@@ -151,6 +151,17 @@ namespace OffsetConfig {
         return instr + 7 + rel;
     }
 
+    static uintptr_t ReadPtrSafe(uintptr_t addr) {
+        uintptr_t value = 0;
+        __try {
+            value = *reinterpret_cast<uintptr_t*>(addr);
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) {
+            value = 0;
+        }
+        return value;
+    }
+
     void Resolve() {
         uintptr_t clientBase = GetModuleBase("client.dll");
         uintptr_t engineBase = GetModuleBase("engine2.dll");
@@ -226,5 +237,14 @@ namespace OffsetConfig {
         Log("  dwCSGOInput             = 0x%llX\n", (unsigned long long)globals.dwCSGOInput);
         Log("  dwViewAngles            = 0x%llX\n", (unsigned long long)globals.dwViewAngles);
         Log("  dwGameTraceManager      = 0x%llX\n", (unsigned long long)globals.dwGameTraceManager);
+
+        const uintptr_t entityListBase = ReadPtrSafe(globals.dwEntityList);
+
+        if (entityListBase < 0x10000) {
+            Log("[OffsetConfig] warning: entity list deref=0x%llX looks invalid - embedded "
+                "offsets are probably stale for this game build (run a2x\\cs2-dumper.exe "
+                "with CS2 running, then rebuild)\n",
+                (unsigned long long)entityListBase);
+        }
     }
 }

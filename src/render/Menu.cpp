@@ -24,6 +24,11 @@
 #include "../core/features/visuals/grenade/Grenade.h"
 #include "../core/features/visuals/grenade/GrenadeHelper.h"
 #include "../core/features/movement/Movement.h"
+#include "../core/features/skins/Skins.h"
+#include "../core/features/skins/SkinCatalog.h"
+#include "../core/features/skins/KnifeCatalog.h"
+#include "../core/features/skins/KnifeKits.h"
+#include "../core/features/skins/SkinPreview.h"
 #include "../core/features/combat/Lagcomp.h"
 #include "../core/features/fun/Minigames.h"
 #include "../core/config/ConfigManager.h"
@@ -1482,6 +1487,392 @@ namespace Menu {
         ImGui::EndChild();
     }
 
+    static void PushCompactFieldStyle();
+    static void PopCompactFieldStyle();
+
+    static ImU32 RarityColor(int rarity) {
+        static const ImU32 kColors[7] = {
+            IM_COL32(176, 195, 217, 255),
+            IM_COL32(94, 152, 217, 255),
+            IM_COL32(75, 105, 255, 255),
+            IM_COL32(136, 71, 255, 255),
+            IM_COL32(211, 44, 230, 255),
+            IM_COL32(235, 75, 75, 255),
+            IM_COL32(228, 174, 57, 255)
+        };
+        if (rarity < 0) rarity = 0;
+        if (rarity > 6) rarity = 6;
+        return kColors[rarity];
+    }
+
+    static bool ChipButton(const char* label, bool active, float width) {
+        ImGui::PushID(label);
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        const ImVec2 size(width, 26.0f);
+        ImGui::InvisibleButton("##chip", size);
+
+        const bool hovered = ImGui::IsItemHovered();
+        const bool clicked = ImGui::IsItemClicked();
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+
+        const ImU32 background = active
+            ? ImGui::GetColorU32(ImVec4(Style::Accent.x, Style::Accent.y, Style::Accent.z, 0.88f))
+            : ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, hovered ? 0.10f : 0.045f));
+
+        draw->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), background, 5.0f);
+
+        const ImU32 textColor = active
+            ? IM_COL32(16, 16, 20, 255)
+            : ImGui::GetColorU32(Style::TextMuted);
+
+        const ImVec2 textSize = ImGui::CalcTextSize(label);
+        draw->AddText(
+            ImVec2(pos.x + (size.x - textSize.x) * 0.5f, pos.y + (size.y - textSize.y) * 0.5f),
+            textColor, label);
+
+        ImGui::PopID();
+        return clicked;
+    }
+
+    static void ClippedText(ImDrawList* draw, ImVec2 pos, float maxWidth, ImU32 color, const char* text) {
+        if (!text || !text[0]) return;
+        if (ImGui::CalcTextSize(text).x <= maxWidth) {
+            draw->AddText(pos, color, text);
+            return;
+        }
+
+        char buf[128];
+        size_t length = strlen(text);
+        if (length > sizeof(buf) - 4) length = sizeof(buf) - 4;
+        memcpy(buf, text, length);
+        buf[length] = 0;
+
+        while (length > 3) {
+            length--;
+            buf[length] = 0;
+            char probe[140];
+            snprintf(probe, sizeof(probe), "%s...", buf);
+            if (ImGui::CalcTextSize(probe).x <= maxWidth) {
+                draw->AddText(pos, color, probe);
+                return;
+            }
+        }
+
+        draw->AddText(pos, color, buf);
+    }
+
+    static bool ContainsNoCase(const char* haystack, const char* needle) {
+        if (!needle || !needle[0]) return true;
+        if (!haystack) return false;
+
+        const size_t needleLen = strlen(needle);
+        for (const char* p = haystack; *p; p++) {
+            size_t i = 0;
+            while (i < needleLen && p[i]) {
+                char a = p[i];
+                char b = needle[i];
+                if (a >= 'A' && a <= 'Z') a = (char)(a + 32);
+                if (b >= 'A' && b <= 'Z') b = (char)(b + 32);
+                if (a != b) break;
+                i++;
+            }
+            if (i == needleLen) return true;
+        }
+        return false;
+    }
+
+    static void* WeaponEntryPreview(int weaponIndex, const Skins::Entry& entry) {
+        if (weaponIndex < 0 || weaponIndex >= SkinCatalog::WeaponCount()) {
+            return nullptr;
+        }
+
+        const SkinCatalog::Weapon& weapon = SkinCatalog::WeaponAt(weaponIndex);
+        const int def = (weapon.defIndex == 500 && entry.model > 0) ? entry.model : weapon.defIndex;
+        if (def <= 0) return nullptr;
+
+        if (entry.kit > 0) {
+            void* preview = SkinPreview::TextureFor(def, entry.kit);
+            if (preview) return preview;
+        }
+
+        return SkinPreview::BaseTextureFor(def);
+    }
+
+    static bool InventoryCard(const char* id, const char* title, const char* subtitle,
+        ImU32 accent, bool selected, float width, float height, void* preview = nullptr) {
+        ImGui::PushID(id);
+
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        ImGui::InvisibleButton("##card", ImVec2(width, height));
+
+        const bool hovered = ImGui::IsItemHovered();
+        const bool clicked = ImGui::IsItemClicked();
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+
+        const float rounding = 6.0f;
+        const ImVec4 accentF = ImGui::ColorConvertU32ToFloat4(accent);
+
+        draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height),
+            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, hovered ? 0.075f : 0.035f)), rounding);
+
+        const ImU32 top = ImGui::GetColorU32(ImVec4(accentF.x, accentF.y, accentF.z, hovered ? 0.30f : 0.16f));
+        const ImU32 bottom = ImGui::GetColorU32(ImVec4(accentF.x, accentF.y, accentF.z, 0.02f));
+        draw->AddRectFilledMultiColor(pos, ImVec2(pos.x + width, pos.y + height * 0.72f),
+            top, top, bottom, bottom);
+
+        if (preview) {
+            const float regionH = height * 0.72f;
+            const float pad = 5.0f;
+            const float availW = width - pad * 2.0f;
+            const float availH = regionH - pad * 2.0f;
+
+            float imgW = availW;
+            float imgH = imgW * 0.75f;
+            if (imgH > availH) {
+                imgH = availH;
+                imgW = imgH / 0.75f;
+            }
+
+            const ImVec2 imgMin(pos.x + (width - imgW) * 0.5f, pos.y + (regionH - imgH) * 0.5f);
+            draw->AddImage((ImTextureID)(intptr_t)preview, imgMin,
+                ImVec2(imgMin.x + imgW, imgMin.y + imgH));
+        }
+
+        draw->AddRectFilled(ImVec2(pos.x + 7.0f, pos.y + height * 0.72f),
+            ImVec2(pos.x + width - 7.0f, pos.y + height * 0.72f + 2.0f), accent);
+
+        const ImU32 titleColor = ImGui::GetColorU32(hovered ? Style::Text : Style::TextMuted);
+        ClippedText(draw, ImVec2(pos.x + 7.0f, pos.y + height * 0.72f + 6.0f),
+            width - 14.0f, titleColor, title);
+
+        if (subtitle && subtitle[0]) {
+            const ImU32 subtitleColor = ImGui::GetColorU32(Style::TextDim);
+            ClippedText(draw, ImVec2(pos.x + 7.0f, pos.y + height * 0.72f + 20.0f),
+                width - 14.0f, subtitleColor, subtitle);
+        }
+
+        if (selected) {
+            draw->AddRect(pos, ImVec2(pos.x + width, pos.y + height),
+                ImGui::GetColorU32(Style::Accent), rounding, 0, 1.6f);
+        }
+
+        ImGui::PopID();
+        return clicked;
+    }
+
+    static void DrawSkinsTab() {
+        static int team = 2;
+        static int browsing = -1;
+        static char weaponSearch[64] = "";
+        static char finishSearch[64] = "";
+
+        const int weaponCount = SkinCatalog::WeaponCount();
+        const float contentWidth = ImGui::GetContentRegionAvail().x;
+        const float gap = 8.0f;
+        const int columns = contentWidth > 760.0f ? 6 : 5;
+        const float cardWidth = floorf((contentWidth - gap * (columns - 1)) / (float)columns);
+        const float cardHeight = floorf(cardWidth * 0.88f);
+        const float searchWidth = 170.0f;
+
+        bool enabled = Skins::IsEnabled();
+
+        const ImVec2 rowAnchor = ImGui::GetCursorScreenPos();
+        const float rowRight = rowAnchor.x + contentWidth;
+        const float chipHeight = 26.0f;
+
+        const int previousTeam = team;
+        if (ChipButton("T", team == 2, 46.0f)) team = 2;
+        ImGui::SameLine(0, 6.0f);
+        if (ChipButton("CT", team == 3, 46.0f)) team = 3;
+        ImGui::SameLine(0, 10.0f);
+        if (ChipButton(enabled ? "ENABLED" : "DISABLED", enabled, 86.0f)) {
+            Skins::SetEnabled(!enabled);
+        }
+
+        PushCompactFieldStyle();
+        const float fieldHeight = ImGui::GetFrameHeight();
+        ImGui::SetCursorScreenPos(ImVec2(rowRight - searchWidth,
+            rowAnchor.y + (chipHeight - fieldHeight) * 0.5f));
+        ImGui::SetNextItemWidth(searchWidth);
+        ImGui::InputTextWithHint("##skin_search", "search...", weaponSearch, sizeof(weaponSearch));
+        PopCompactFieldStyle();
+
+        if (team != previousTeam) browsing = -1;
+
+        ImGui::SetCursorScreenPos(ImVec2(rowAnchor.x, rowAnchor.y + chipHeight));
+        ImGui::Dummy(ImVec2(0, 8));
+
+        if (browsing < 0) {
+            int shown = 0;
+            for (int i = 0; i < weaponCount; i++) {
+                const SkinCatalog::Weapon& weapon = SkinCatalog::WeaponAt(i);
+                if (weapon.team != 0 && weapon.team != team) continue;
+                if (!ContainsNoCase(weapon.name, weaponSearch)) continue;
+
+                const Skins::Entry entry = Skins::GetEntry(i, team);
+                ImU32 accent = RarityColor(0);
+                char subtitle[64] = "no finish";
+
+                if (entry.kit > 0) {
+                    const int kitIndex = SkinCatalog::FindKit(i, entry.kit);
+                    if (kitIndex >= 0) {
+                        const SkinCatalog::Kit& kit = SkinCatalog::KitAt(i, kitIndex);
+                        accent = RarityColor(kit.rarity);
+                        snprintf(subtitle, sizeof(subtitle), "%s", kit.name);
+                    }
+                    else {
+                        accent = ImGui::GetColorU32(Style::Accent);
+                        snprintf(subtitle, sizeof(subtitle), "unknown finish");
+                    }
+                }
+
+                if (shown % columns != 0) ImGui::SameLine(0, gap);
+
+                char cardId[32];
+                snprintf(cardId, sizeof(cardId), "weapon_%d", i);
+                if (InventoryCard(cardId, weapon.name, subtitle, accent, entry.kit > 0, cardWidth, cardHeight,
+                        WeaponEntryPreview(i, entry))) {
+                    browsing = i;
+                }
+
+                shown++;
+            }
+
+            if (shown == 0) {
+                Widgets::TextMuted("no weapons match this loadout");
+            }
+
+            return;
+        }
+
+        if (browsing >= weaponCount) browsing = 0;
+        const SkinCatalog::Weapon& weapon = SkinCatalog::WeaponAt(browsing);
+        Skins::Entry entry = Skins::GetEntry(browsing, team);
+
+        const ImVec2 browserAnchor = ImGui::GetCursorScreenPos();
+
+        if (ChipButton("BACK", false, 56.0f)) {
+            browsing = -1;
+            return;
+        }
+
+        ImGui::SetCursorScreenPos(ImVec2(browserAnchor.x + 66.0f,
+            browserAnchor.y + (26.0f - ImGui::GetTextLineHeight()) * 0.5f));
+        ImGui::TextColored(Style::Text, "%s", weapon.name);
+
+        PushCompactFieldStyle();
+        const float finishFieldHeight = ImGui::GetFrameHeight();
+        ImGui::SetCursorScreenPos(ImVec2(browserAnchor.x + contentWidth - searchWidth,
+            browserAnchor.y + (26.0f - finishFieldHeight) * 0.5f));
+        ImGui::SetNextItemWidth(searchWidth);
+        ImGui::InputTextWithHint("##finish_search", "search...", finishSearch, sizeof(finishSearch));
+        PopCompactFieldStyle();
+
+        ImGui::SetCursorScreenPos(ImVec2(browserAnchor.x, browserAnchor.y + 26.0f));
+        ImGui::Dummy(ImVec2(0, 6));
+
+        const bool knifeBrowsing = browsing == SkinCatalog::FindWeapon(500);
+
+        Widgets::BeginCard("FINISH OPTIONS", knifeBrowsing ? 5 : 4);
+        if (knifeBrowsing) {
+            const int modelCount = KnifeCatalog::Count() + 1;
+            const char* modelNames[32] = {};
+            modelNames[0] = "Default (held knife)";
+            int modelSel = 0;
+            for (int i = 0; i < KnifeCatalog::Count(); i++) {
+                modelNames[i + 1] = KnifeCatalog::At(i).name;
+                if (KnifeCatalog::At(i).defIndex == entry.model) modelSel = i + 1;
+            }
+            if (Widgets::Combo("Knife filter", &modelSel, modelNames, modelCount)) {
+                Skins::SetModel(browsing, team,
+                    modelSel == 0 ? 0 : KnifeCatalog::At(modelSel - 1).defIndex);
+                entry = Skins::GetEntry(browsing, team);
+            }
+        }
+        if (Widgets::SliderFloat("Wear", &entry.wear, 0.0f, 1.0f, "%.4f")) {
+            Skins::SetWear(browsing, team, entry.wear);
+        }
+        if (Widgets::SliderInt("Seed", &entry.seed, 0, 1000)) {
+            Skins::SetSeed(browsing, team, entry.seed);
+        }
+        bool statTrak = entry.statTrak > 0;
+        if (Widgets::Toggle("StatTrak", &statTrak)) {
+            Skins::SetStatTrak(browsing, team, statTrak ? 1 : -1);
+        }
+        int kills = entry.statTrak > 0 ? entry.statTrak : 1;
+        if (statTrak) {
+            if (Widgets::SliderInt("Kills", &kills, 1, 9999)) {
+                Skins::SetStatTrak(browsing, team, kills);
+            }
+        }
+        else {
+            const float rowH = Style::RowHeight;
+            const float textH = ImGui::GetTextLineHeight();
+            const ImVec2 pos = ImGui::GetCursorScreenPos();
+            ImGui::Dummy(ImVec2(0.0f, rowH));
+            ImGui::GetWindowDrawList()->AddText(
+                ImVec2(pos.x + Style::RowInnerPad, pos.y + rowH * 0.5f - textH * 0.5f),
+                ImGui::GetColorU32(Style::TextDim), "statTrak disabled");
+        }
+        Widgets::EndCard();
+
+        ImGui::Dummy(ImVec2(0, 8));
+
+        int shown = 0;
+        if (!finishSearch[0]) {
+            const bool noneSelected = entry.kit <= 0;
+            const int noneDef = knifeBrowsing && entry.model > 0 ? entry.model : weapon.defIndex;
+            void* nonePreview = noneDef > 0 ? SkinPreview::BaseTextureFor(noneDef) : nullptr;
+            if (InventoryCard("finish_none", "No skin", "default finish",
+                    IM_COL32(150, 150, 160, 255), noneSelected, cardWidth, cardHeight, nonePreview)) {
+                Skins::ResetEntry(browsing, team);
+                entry = Skins::GetEntry(browsing, team);
+            }
+            shown++;
+        }
+
+        const int kitCount = knifeBrowsing
+            ? (entry.model > 0 ? KnifeKits::KitCount(entry.model) : 0)
+            : SkinCatalog::KitCount(browsing);
+        for (int k = 0; k < kitCount; k++) {
+            const SkinCatalog::Kit* kitPtr = nullptr;
+            if (knifeBrowsing) {
+                const int kitIndex = SkinCatalog::FindKit(browsing, KnifeKits::KitIdAt(entry.model, k));
+                if (kitIndex >= 0) kitPtr = &SkinCatalog::KitAt(browsing, kitIndex);
+            }
+            else {
+                kitPtr = &SkinCatalog::KitAt(browsing, k);
+            }
+            if (!kitPtr) continue;
+            const SkinCatalog::Kit& kit = *kitPtr;
+            if (!ContainsNoCase(kit.name, finishSearch)) continue;
+
+            if (shown % columns != 0) ImGui::SameLine(0, gap);
+
+            char cardId[32];
+            snprintf(cardId, sizeof(cardId), "kit_%d", kit.id);
+
+            const int previewDef = knifeBrowsing ? entry.model : weapon.defIndex;
+            void* preview = previewDef > 0 ? SkinPreview::TextureFor(previewDef, kit.id) : nullptr;
+            if (!preview && previewDef > 0) preview = SkinPreview::BaseTextureFor(previewDef);
+
+            if (InventoryCard(cardId, kit.name, kit.legacy ? "legacy model" : "new model",
+                    RarityColor(kit.rarity), entry.kit == kit.id, cardWidth, cardHeight, preview)) {
+                Skins::SetKit(browsing, team, kit.id);
+                entry = Skins::GetEntry(browsing, team);
+            }
+
+            shown++;
+        }
+
+        if (knifeBrowsing && entry.model <= 0) {
+            Widgets::TextMuted("pick a knife model to list its finishes");
+        }
+        else if (shown == 0) {
+            Widgets::TextMuted("no finishes match your search");
+        }
+    }
+
     static void PushCompactFieldStyle() {
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 4.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
@@ -1743,11 +2134,11 @@ namespace Menu {
     }
 
     static const char* kTabTitles[] = {
-        "Legit", "Visuals", "World", "Misc", "Fun", "Config"
+        "Legit", "Visuals", "World", "Misc", "Skins", "Config", "Fun"
     };
     static const char* kTabSubtitles[] = {
         "aim assist", "visual effects", "world effects", "movement & utility",
-        "cards & roulette", "settings"
+        "weapon finishes", "settings", "cards & roulette"
     };
 
     static ImGuiWindow* g_rootWindow = nullptr;
@@ -1888,7 +2279,7 @@ namespace Menu {
 
             ImGui::Dummy(ImVec2(0, 12));
 
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < 7; i++) {
                 Widgets::SidebarItem(kTabTitles[i], kTabSubtitles[i], &g_activeTab, i);
             }
 
@@ -1942,8 +2333,9 @@ namespace Menu {
             case 1: DrawVisualsTab(); break;
             case 2: DrawWorldTab();   break;
             case 3: DrawMiscTab();    break;
-            case 4: Minigames::DrawMenu(); break;
+            case 4: DrawSkinsTab();   break;
             case 5: DrawConfigTab();  break;
+            case 6: Minigames::DrawMenu(); break;
             }
         }
         ImGui::EndChild();

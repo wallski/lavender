@@ -4,15 +4,15 @@
 namespace GeneratedOffsets {
 
     namespace Globals {
-        constexpr uintptr_t dwEntityList = 0x2709010;
-        constexpr uintptr_t dwLocalPlayerController = 0x252B0C8;
-        constexpr uintptr_t dwLocalPlayerPawn = 0x2553D38;
-        constexpr uintptr_t dwViewMatrix = 0x2559640;
-        constexpr uintptr_t dwGlobalVars = 0x2221AB8;
-        constexpr uintptr_t dwGameRules = 0x25537E8;
+        constexpr uintptr_t dwEntityList = 0x270C680;
+        constexpr uintptr_t dwLocalPlayerController = 0x252ED78;
+        constexpr uintptr_t dwLocalPlayerPawn = 0x2557538;
+        constexpr uintptr_t dwViewMatrix = 0x255CE50;
+        constexpr uintptr_t dwGlobalVars = 0x2223AD0;
+        constexpr uintptr_t dwGameRules = 0x2556E78;
         constexpr uintptr_t dwInputSystem = 0x46BC0;
-        constexpr uintptr_t dwCSGOInput = 0x2569E30;
-        constexpr uintptr_t dwViewAngles = 0x256A4B8;
+        constexpr uintptr_t dwCSGOInput = 0x256CFE0;
+        constexpr uintptr_t dwViewAngles = 0x256D668;
     }
 
     namespace Fields {

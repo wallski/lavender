@@ -30,6 +30,8 @@
 #include "core/features/visuals/grenade/Grenade.h"
 #include "core/features/visuals/grenade/GrenadeHelper.h"
 #include "core/features/movement/Movement.h"
+#include "core/features/skins/Skins.h"
+#include "core/features/skins/SkinPreview.h"
 #include "core/features/combat/legit/triggerbot/Triggerbot.h"
 #include "core/features/combat/legit/aim/Aim.h"
 #include "core/features/combat/legit/rcs/Rcs.h"
@@ -214,6 +216,7 @@ void MainThread(HMODULE hModule) {
 
     if (!Materials::Initialize()) Log("[Lavender] Materials failed\n");
     if (!Skybox::Initialize())    Log("[Lavender] Skybox failed\n");
+    if (!Skins::Register())       Log("[Lavender] Skins frame stage unavailable\n");
 
     CVar::Initialize();
     systems::schemas::Initialize();
@@ -234,6 +237,7 @@ void MainThread(HMODULE hModule) {
     Triggerbot::Initialize();
     Rcs::Initialize();
     Movement::Initialize();
+    Skins::Initialize();
     GrenadeHelper::Initialize();
 
     PresentHook::Initialize();
@@ -298,6 +302,7 @@ void MainThread(HMODULE hModule) {
     Skybox::Shutdown();
     Materials::Shutdown();
     ConfigManager::Shutdown();
+    SkinPreview::Shutdown();
     PresentHook::Shutdown();
     fclose(f);
     LogClose();

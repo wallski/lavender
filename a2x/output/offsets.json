@@ -1,20 +1,19 @@
 {
   "client.dll": {
-    "dwCSGOInput": 39231024,
-    "dwEntityList": 40931344,
-    "dwGameEntitySystem": 40931344,
+    "dwCSGOInput": 39243744,
+    "dwEntityList": 40945280,
+    "dwGameEntitySystem": 40945280,
     "dwGameEntitySystem_highestEntityIndex": 8480,
-    "dwGameRules": 39139304,
-    "dwGlobalVars": 35789496,
-    "dwGlowManager": 39126272,
-    "dwLocalPlayerController": 38973640,
-    "dwLocalPlayerPawn": 39140664,
-    "dwPlantedC4": 38509456,
-    "dwPrediction": 39140416,
-    "dwViewAngles": 39232696,
-    "dwViewMatrix": 39163456,
-    "dwViewRender": 39165960,
-    "dwWeaponC4": 38503344
+    "dwGameRules": 39153272,
+    "dwGlobalVars": 35797712,
+    "dwGlowManager": 39140240,
+    "dwLocalPlayerController": 38989176,
+    "dwLocalPlayerPawn": 39155000,
+    "dwPrediction": 39154752,
+    "dwViewAngles": 39245416,
+    "dwViewMatrix": 39177808,
+    "dwViewRender": 39180312,
+    "dwWeaponC4": 38516352
   },
   "engine2.dll": {
     "dwBuildNumber": 7023896,

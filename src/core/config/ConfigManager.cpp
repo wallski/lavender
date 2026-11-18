@@ -20,6 +20,8 @@
 #include "../features/visuals/grenade/Grenade.h"
 #include "../features/visuals/grenade/GrenadeHelper.h"
 #include "../features/movement/Movement.h"
+#include "../features/skins/Skins.h"
+#include "../features/skins/SkinCatalog.h"
 #include "../diagnostics/Log.h"
 #include "../../render/Renderer.h"
 #include "../../render/Style.h"
@@ -117,6 +119,21 @@ namespace ConfigManager {
         int quickPeekMode = 0;
         int quickPeekKey = 'C';
         float quickPeekColor[4] = { 0.659f, 0.333f, 0.969f, 0.90f };
+    };
+
+    struct SkinEntryData {
+        int   defIndex = 0;
+        int   team = 0;
+        int   kit = 0;
+        float wear = 0.10f;
+        int   seed = 0;
+        int   statTrak = -1;
+        int   model = 0;
+    };
+
+    struct SkinsData {
+        bool enabled = false;
+        std::vector<SkinEntryData> entries;
     };
 
     struct MiscData {
@@ -719,6 +736,56 @@ namespace ConfigManager {
         return true;
     }
 
+    static SkinEntryData* FindSkinEntry(SkinsData& d, int defIndex, int team) {
+        for (auto& e : d.entries) {
+            if (e.defIndex == defIndex && e.team == team) return &e;
+        }
+
+        SkinEntryData entry;
+        entry.defIndex = defIndex;
+        entry.team = team;
+        d.entries.push_back(entry);
+        return &d.entries.back();
+    }
+
+    static bool ParseSkinsKey(const std::string& key, const std::string& val, SkinsData& d) {
+        if (key == "skins.enabled") {
+            d.enabled = ParseBool(val);
+            return true;
+        }
+
+        if (key.rfind("skins.", 0) != 0) return false;
+
+        const size_t nameStart = 6;
+        const size_t dot = key.find('.', nameStart);
+        if (dot == std::string::npos) return false;
+
+        const int defIndex = ParseInt(key.substr(nameStart, dot - nameStart), 0);
+        if (defIndex <= 0) return false;
+
+        std::string field = key.substr(dot + 1);
+        int team = 0;
+        if (field.rfind("t.", 0) == 0) {
+            team = 2;
+            field = field.substr(2);
+        }
+        else if (field.rfind("ct.", 0) == 0) {
+            team = 3;
+            field = field.substr(3);
+        }
+
+        SkinEntryData* entry = FindSkinEntry(d, defIndex, team);
+
+        if (field == "kit") entry->kit = ParseInt(val, entry->kit);
+        else if (field == "wear") entry->wear = ParseFloat(val, entry->wear);
+        else if (field == "seed") entry->seed = ParseInt(val, entry->seed);
+        else if (field == "stat_trak") entry->statTrak = ParseInt(val, entry->statTrak);
+        else if (field == "model") entry->model = ParseInt(val, entry->model);
+        else return false;
+
+        return true;
+    }
+
     bool Initialize() {
         const std::string docs = GetDocumentsPath();
         g_directory = docs + "\\lavender\\configs";
@@ -1099,6 +1166,25 @@ namespace ConfigManager {
         f << "movement.quick_peek_color_b=" << qpc[2] << "\n";
         f << "movement.quick_peek_color_a=" << qpc[3] << "\n";
 
+        f << "skins.enabled=" << (Skins::IsEnabled() ? 1 : 0) << "\n";
+        for (int i = 0; i < SkinCatalog::WeaponCount(); i++) {
+            const int defIndex = SkinCatalog::WeaponAt(i).defIndex;
+            const int teams[2] = { Skins::kTeamT, Skins::kTeamCT };
+            const char* teamKeys[2] = { "t", "ct" };
+            for (int t = 0; t < 2; t++) {
+                const Skins::Entry entry = Skins::GetEntry(i, teams[t]);
+                if (entry.kit <= 0) continue;
+
+                f << "skins." << defIndex << "." << teamKeys[t] << ".kit=" << entry.kit << "\n";
+                f << "skins." << defIndex << "." << teamKeys[t] << ".wear=" << entry.wear << "\n";
+                f << "skins." << defIndex << "." << teamKeys[t] << ".seed=" << entry.seed << "\n";
+                f << "skins." << defIndex << "." << teamKeys[t] << ".stat_trak=" << entry.statTrak << "\n";
+                if (entry.model > 0) {
+                    f << "skins." << defIndex << "." << teamKeys[t] << ".model=" << entry.model << "\n";
+                }
+            }
+        }
+
         {
             f << "helper.enabled=" << (GrenadeHelper::IsEnabled() ? 1 : 0) << "\n";
             f << "helper.visible=" << (GrenadeHelper::IsVisible() ? 1 : 0) << "\n";
@@ -1154,6 +1240,7 @@ namespace ConfigManager {
         int lagcompMaxTicks = Lagcomp::GetMaxTicks();
         MovementData movement;
         HelperData helperData;
+        SkinsData skins;
 
         std::string line;
         while (std::getline(f, line)) {
@@ -1189,6 +1276,9 @@ namespace ConfigManager {
             }
             else if (key.rfind("helper.", 0) == 0) {
                 ParseHelperKey(key, val, helperData);
+            }
+            else if (key.rfind("skins.", 0) == 0) {
+                ParseSkinsKey(key, val, skins);
             }
             else {
                 ParseMiscKey(key, val, misc);
@@ -1370,6 +1460,28 @@ namespace ConfigManager {
         Movement::SetQuickPeekColor(movement.quickPeekColor);
         Movement::SetQuickPeek(movement.quickPeek);
 
+        for (int i = 0; i < SkinCatalog::WeaponCount(); i++) {
+            Skins::ResetEntry(i);
+        }
+
+        for (const auto& entry : skins.entries) {
+            const int index = Skins::IndexForDefIndex(entry.defIndex);
+            if (index < 0) continue;
+
+            const int teams[2] = { entry.team ? entry.team : Skins::kTeamT,
+                                   entry.team ? entry.team : Skins::kTeamCT };
+            const int count = entry.team ? 1 : 2;
+            for (int t = 0; t < count; t++) {
+                Skins::SetKit(index, teams[t], entry.kit);
+                Skins::SetWear(index, teams[t], entry.wear);
+                Skins::SetSeed(index, teams[t], entry.seed);
+                Skins::SetStatTrak(index, teams[t], entry.statTrak);
+                Skins::SetModel(index, teams[t], entry.model);
+            }
+        }
+
+        Skins::SetEnabled(skins.enabled);
+
         GrenadeHelper::SetEnabled(helperData.enabled);
         GrenadeHelper::SetVisible(helperData.visible);
         GrenadeHelper::SetCircleRadius(helperData.radius);
@@ -1455,6 +1567,8 @@ namespace ConfigManager {
         Movement::SetBhop(false);
         Movement::SetQuickPeek(false);
         Movement::SetQuickPeekMode(0);
+
+        Skins::SetEnabled(false);
 
         GrenadeHelper::SetEnabled(false);
 

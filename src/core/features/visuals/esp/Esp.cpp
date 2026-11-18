@@ -838,6 +838,7 @@ namespace Esp {
 
         DrawItemOverlay(dl);
         DrawSpectatorList(dl);
+        DrawFovCircle(dl);
 
         if (g_enabled == 0) return;
 
@@ -887,8 +888,6 @@ namespace Esp {
             DrawWeapon(dl, b, shaded, off);
             DrawFlags(dl, b, shaded);
         }
-
-        DrawFovCircle(dl);
     }
 
     void Shutdown() {}

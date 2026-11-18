@@ -9,6 +9,7 @@
 #include "../core/features/visuals/esp/Esp.h"
 #include "../core/features/visuals/removals/Removals.h"
 #include "../core/features/visuals/spotify/Spotify.h"
+#include "../core/features/skins/SkinPreview.h"
 #include "../core/features/visuals/bombtimer/BombTimer.h"
 #include "../core/features/visuals/backtrack/Backtrack.h"
 #include "../core/features/combat/CombatShared.h"
@@ -307,6 +308,8 @@ namespace Renderer {
         Perf::Frame();
         ReadGpuTimer();
         BeginGpuTimer();
+
+        SkinPreview::BeginFrame();
 
         if (GetAsyncKeyState(Menu::GetMenuKey()) & 1) {
             g_menuOpen = !g_menuOpen;
