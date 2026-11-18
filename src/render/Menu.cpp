@@ -28,6 +28,8 @@
 #include "../core/features/skins/SkinCatalog.h"
 #include "../core/features/skins/KnifeCatalog.h"
 #include "../core/features/skins/KnifeKits.h"
+#include "../core/features/skins/GloveCatalog.h"
+#include "../core/features/skins/Gloves.h"
 #include "../core/features/skins/SkinPreview.h"
 #include "../core/features/combat/Lagcomp.h"
 #include "../core/features/fun/Minigames.h"
@@ -1660,9 +1662,159 @@ namespace Menu {
         return clicked;
     }
 
+    static void DrawGloveSection(int team, int& browsing, char* finishSearch,
+        float gap, int columns, float cardWidth, float cardHeight, float searchWidth,
+        float contentWidth) {
+        const int gloveCount = GloveCatalog::Count();
+        const int baseDef = team == Gloves::kTeamCT ? 5029 : 5028;
+
+        if (browsing < 0) {
+            int shown = 0;
+            {
+                const bool noneSelected = Gloves::GetEntry(team).model <= 0;
+                void* nonePreview = SkinPreview::BaseTextureFor(baseDef);
+                if (shown % columns != 0) ImGui::SameLine(0, gap);
+                if (InventoryCard("glove_none", "No gloves", "default arms",
+                        IM_COL32(150, 150, 160, 255), noneSelected, cardWidth, cardHeight, nonePreview)) {
+                    Gloves::ResetEntry(team);
+                }
+                shown++;
+            }
+
+            for (int i = 0; i < gloveCount; i++) {
+                const GloveCatalog::Glove& glove = GloveCatalog::At(i);
+                const Gloves::Entry entry = Gloves::GetEntry(team);
+                const int kitCount = GloveCatalog::KitCount(i);
+                const bool selected = entry.model == glove.defIndex;
+
+                void* preview = nullptr;
+                if (selected && entry.kit > 0) {
+                    preview = SkinPreview::TextureFor(glove.defIndex, entry.kit);
+                }
+                if (!preview && kitCount > 0) {
+                    preview = SkinPreview::TextureFor(glove.defIndex, GloveCatalog::KitAt(i, 0).id);
+                }
+                if (!preview) {
+                    preview = SkinPreview::BaseTextureFor(baseDef);
+                }
+
+                uint8_t rarity = 5;
+                char subtitle[64];
+                if (selected && entry.kit > 0) {
+                    const int kitIndex = GloveCatalog::FindKit(i, entry.kit);
+                    if (kitIndex >= 0) {
+                        const GloveCatalog::Kit& kit = GloveCatalog::KitAt(i, kitIndex);
+                        rarity = kit.rarity;
+                        snprintf(subtitle, sizeof(subtitle), "%s", kit.name);
+                    }
+                    else {
+                        snprintf(subtitle, sizeof(subtitle), "%d finishes", kitCount);
+                    }
+                }
+                else {
+                    snprintf(subtitle, sizeof(subtitle), "%d finishes", kitCount);
+                }
+
+                if (shown % columns != 0) ImGui::SameLine(0, gap);
+
+                char cardId[32];
+                snprintf(cardId, sizeof(cardId), "glove_%d", i);
+                if (InventoryCard(cardId, glove.name, subtitle, RarityColor(rarity), selected,
+                        cardWidth, cardHeight, preview)) {
+                    Gloves::SetModel(team, glove.defIndex);
+                    browsing = i;
+                }
+                shown++;
+            }
+
+            return;
+        }
+
+        if (browsing >= gloveCount) browsing = 0;
+        const GloveCatalog::Glove& glove = GloveCatalog::At(browsing);
+        Gloves::Entry entry = Gloves::GetEntry(team);
+
+        const ImVec2 browserAnchor = ImGui::GetCursorScreenPos();
+
+        if (ChipButton("BACK", false, 56.0f)) {
+            browsing = -1;
+            return;
+        }
+
+        ImGui::SetCursorScreenPos(ImVec2(browserAnchor.x + 66.0f,
+            browserAnchor.y + (26.0f - ImGui::GetTextLineHeight()) * 0.5f));
+        ImGui::TextColored(Style::Text, "%s", glove.name);
+
+        PushCompactFieldStyle();
+        const float finishFieldHeight = ImGui::GetFrameHeight();
+        ImGui::SetCursorScreenPos(ImVec2(browserAnchor.x + contentWidth - searchWidth,
+            browserAnchor.y + (26.0f - finishFieldHeight) * 0.5f));
+        ImGui::SetNextItemWidth(searchWidth);
+        ImGui::InputTextWithHint("##glove_search", "search...", finishSearch, 64);
+        PopCompactFieldStyle();
+
+        ImGui::SetCursorScreenPos(ImVec2(browserAnchor.x, browserAnchor.y + 26.0f));
+        ImGui::Dummy(ImVec2(0, 6));
+
+        Widgets::BeginCard("FINISH OPTIONS", 2);
+        if (Widgets::SliderFloat("Wear", &entry.wear, 0.0f, 1.0f, "%.4f")) {
+            Gloves::SetWear(team, entry.wear);
+        }
+        if (Widgets::SliderInt("Seed", &entry.seed, 0, 1000)) {
+            Gloves::SetSeed(team, entry.seed);
+        }
+        Widgets::EndCard();
+
+        ImGui::Dummy(ImVec2(0, 8));
+
+        int shown = 0;
+        if (!finishSearch[0]) {
+            const bool noneSelected = entry.kit <= 0;
+            void* nonePreview = nullptr;
+            if (GloveCatalog::KitCount(browsing) > 0) {
+                nonePreview = SkinPreview::TextureFor(glove.defIndex, GloveCatalog::KitAt(browsing, 0).id);
+            }
+            if (!nonePreview) nonePreview = SkinPreview::BaseTextureFor(baseDef);
+            if (InventoryCard("glove_finish_none", "No finish", "default finish",
+                    IM_COL32(150, 150, 160, 255), noneSelected, cardWidth, cardHeight, nonePreview)) {
+                Gloves::SetKit(team, 0);
+                entry = Gloves::GetEntry(team);
+            }
+            shown++;
+        }
+
+        const int kitCount = GloveCatalog::KitCount(browsing);
+        for (int k = 0; k < kitCount; k++) {
+            const GloveCatalog::Kit& kit = GloveCatalog::KitAt(browsing, k);
+            if (!ContainsNoCase(kit.name, finishSearch)) continue;
+
+            if (shown % columns != 0) ImGui::SameLine(0, gap);
+
+            char cardId[32];
+            snprintf(cardId, sizeof(cardId), "glove_kit_%d", kit.id);
+
+            void* preview = SkinPreview::TextureFor(glove.defIndex, kit.id);
+            if (!preview) preview = SkinPreview::BaseTextureFor(baseDef);
+
+            if (InventoryCard(cardId, kit.name, "glove finish", RarityColor(kit.rarity),
+                    entry.kit == kit.id, cardWidth, cardHeight, preview)) {
+                Gloves::SetKit(team, kit.id);
+                entry = Gloves::GetEntry(team);
+            }
+
+            shown++;
+        }
+
+        if (shown == 0) {
+            Widgets::TextMuted("no finishes match your search");
+        }
+    }
+
     static void DrawSkinsTab() {
         static int team = 2;
+        static int category = 0;
         static int browsing = -1;
+        static int gloveBrowsing = -1;
         static char weaponSearch[64] = "";
         static char finishSearch[64] = "";
 
@@ -1674,33 +1826,54 @@ namespace Menu {
         const float cardHeight = floorf(cardWidth * 0.88f);
         const float searchWidth = 170.0f;
 
-        bool enabled = Skins::IsEnabled();
+        bool enabled = category == 0 ? Skins::IsEnabled() : Gloves::IsEnabled();
 
         const ImVec2 rowAnchor = ImGui::GetCursorScreenPos();
         const float rowRight = rowAnchor.x + contentWidth;
         const float chipHeight = 26.0f;
 
         const int previousTeam = team;
+        const int previousCategory = category;
         if (ChipButton("T", team == 2, 46.0f)) team = 2;
         ImGui::SameLine(0, 6.0f);
         if (ChipButton("CT", team == 3, 46.0f)) team = 3;
         ImGui::SameLine(0, 10.0f);
+        if (ChipButton("Weapons", category == 0, 74.0f)) category = 0;
+        ImGui::SameLine(0, 6.0f);
+        if (ChipButton("Gloves", category == 1, 66.0f)) category = 1;
+        ImGui::SameLine(0, 10.0f);
         if (ChipButton(enabled ? "ENABLED" : "DISABLED", enabled, 86.0f)) {
-            Skins::SetEnabled(!enabled);
+            if (category == 0) Skins::SetEnabled(!enabled);
+            else Gloves::SetEnabled(!enabled);
         }
 
-        PushCompactFieldStyle();
-        const float fieldHeight = ImGui::GetFrameHeight();
-        ImGui::SetCursorScreenPos(ImVec2(rowRight - searchWidth,
-            rowAnchor.y + (chipHeight - fieldHeight) * 0.5f));
-        ImGui::SetNextItemWidth(searchWidth);
-        ImGui::InputTextWithHint("##skin_search", "search...", weaponSearch, sizeof(weaponSearch));
-        PopCompactFieldStyle();
+        if (category == 0) {
+            PushCompactFieldStyle();
+            const float fieldHeight = ImGui::GetFrameHeight();
+            ImGui::SetCursorScreenPos(ImVec2(rowRight - searchWidth,
+                rowAnchor.y + (chipHeight - fieldHeight) * 0.5f));
+            ImGui::SetNextItemWidth(searchWidth);
+            ImGui::InputTextWithHint("##skin_search", "search...", weaponSearch, sizeof(weaponSearch));
+            PopCompactFieldStyle();
+        }
 
-        if (team != previousTeam) browsing = -1;
+        if (team != previousTeam || category != previousCategory) {
+            browsing = -1;
+            gloveBrowsing = -1;
+        }
+        if (category != previousCategory) {
+            weaponSearch[0] = '\0';
+            finishSearch[0] = '\0';
+        }
 
         ImGui::SetCursorScreenPos(ImVec2(rowAnchor.x, rowAnchor.y + chipHeight));
         ImGui::Dummy(ImVec2(0, 8));
+
+        if (category == 1) {
+            DrawGloveSection(team, gloveBrowsing, finishSearch, gap, columns,
+                cardWidth, cardHeight, searchWidth, contentWidth);
+            return;
+        }
 
         if (browsing < 0) {
             int shown = 0;

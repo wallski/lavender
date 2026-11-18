@@ -199,6 +199,8 @@
     <ClCompile Include="src\core\features\fun\Minigames.cpp" />
     <ClCompile Include="src\core\features\movement\Movement.cpp" />
     <ClCompile Include="src\core\features\skins\KnifeKits.cpp" />
+    <ClCompile Include="src\core\features\skins\GloveCatalog.cpp" />
+    <ClCompile Include="src\core\features\skins\Gloves.cpp" />
     <ClCompile Include="src\core\features\skins\SkinCatalog.cpp" />
     <ClCompile Include="src\core\features\skins\SkinPreview.cpp" />
     <ClCompile Include="src\core\features\skins\SkinPreviewTable.cpp" />
@@ -316,6 +318,8 @@
     <ClInclude Include="src\core\features\movement\Movement.h" />
     <ClInclude Include="src\core\features\skins\KnifeCatalog.h" />
     <ClInclude Include="src\core\features\skins\KnifeKits.h" />
+    <ClInclude Include="src\core\features\skins\GloveCatalog.h" />
+    <ClInclude Include="src\core\features\skins\Gloves.h" />
     <ClInclude Include="src\core\features\skins\SkinCatalog.h" />
     <ClInclude Include="src\core\features\skins\SkinPreview.h" />
     <ClInclude Include="src\core\features\skins\SkinPreviewTable.h" />

@@ -22,6 +22,7 @@
 #include "../features/movement/Movement.h"
 #include "../features/skins/Skins.h"
 #include "../features/skins/SkinCatalog.h"
+#include "../features/skins/Gloves.h"
 #include "../diagnostics/Log.h"
 #include "../../render/Renderer.h"
 #include "../../render/Style.h"
@@ -134,6 +135,19 @@ namespace ConfigManager {
     struct SkinsData {
         bool enabled = false;
         std::vector<SkinEntryData> entries;
+    };
+
+    struct GlovesEntryData {
+        int   team = 0;
+        int   model = 0;
+        int   kit = 0;
+        float wear = 0.10f;
+        int   seed = 0;
+    };
+
+    struct GlovesData {
+        bool enabled = false;
+        std::vector<GlovesEntryData> entries;
     };
 
     struct MiscData {
@@ -786,6 +800,51 @@ namespace ConfigManager {
         return true;
     }
 
+    static GlovesEntryData* FindGlovesEntry(GlovesData& d, int team) {
+        for (auto& e : d.entries) {
+            if (e.team == team) return &e;
+        }
+
+        GlovesEntryData entry;
+        entry.team = team;
+        d.entries.push_back(entry);
+        return &d.entries.back();
+    }
+
+    static bool ParseGlovesKey(const std::string& key, const std::string& val, GlovesData& d) {
+        if (key == "gloves.enabled") {
+            d.enabled = ParseBool(val);
+            return true;
+        }
+
+        if (key.rfind("gloves.", 0) != 0) return false;
+
+        int team = 0;
+        size_t fieldStart = 0;
+        if (key.rfind("gloves.t.", 0) == 0) {
+            team = 2;
+            fieldStart = 9;
+        }
+        else if (key.rfind("gloves.ct.", 0) == 0) {
+            team = 3;
+            fieldStart = 10;
+        }
+        else {
+            return false;
+        }
+
+        const std::string field = key.substr(fieldStart);
+        GlovesEntryData* entry = FindGlovesEntry(d, team);
+
+        if (field == "model") entry->model = ParseInt(val, entry->model);
+        else if (field == "kit") entry->kit = ParseInt(val, entry->kit);
+        else if (field == "wear") entry->wear = ParseFloat(val, entry->wear);
+        else if (field == "seed") entry->seed = ParseInt(val, entry->seed);
+        else return false;
+
+        return true;
+    }
+
     bool Initialize() {
         const std::string docs = GetDocumentsPath();
         g_directory = docs + "\\lavender\\configs";
@@ -1185,6 +1244,20 @@ namespace ConfigManager {
             }
         }
 
+        f << "gloves.enabled=" << (Gloves::IsEnabled() ? 1 : 0) << "\n";
+        {
+            const int gloveTeams[2] = { Gloves::kTeamT, Gloves::kTeamCT };
+            const char* gloveTeamKeys[2] = { "t", "ct" };
+            for (int t = 0; t < 2; t++) {
+                const Gloves::Entry entry = Gloves::GetEntry(gloveTeams[t]);
+                if (entry.model <= 0) continue;
+                f << "gloves." << gloveTeamKeys[t] << ".model=" << entry.model << "\n";
+                f << "gloves." << gloveTeamKeys[t] << ".kit=" << entry.kit << "\n";
+                f << "gloves." << gloveTeamKeys[t] << ".wear=" << entry.wear << "\n";
+                f << "gloves." << gloveTeamKeys[t] << ".seed=" << entry.seed << "\n";
+            }
+        }
+
         {
             f << "helper.enabled=" << (GrenadeHelper::IsEnabled() ? 1 : 0) << "\n";
             f << "helper.visible=" << (GrenadeHelper::IsVisible() ? 1 : 0) << "\n";
@@ -1241,6 +1314,7 @@ namespace ConfigManager {
         MovementData movement;
         HelperData helperData;
         SkinsData skins;
+        GlovesData gloves;
 
         std::string line;
         while (std::getline(f, line)) {
@@ -1279,6 +1353,9 @@ namespace ConfigManager {
             }
             else if (key.rfind("skins.", 0) == 0) {
                 ParseSkinsKey(key, val, skins);
+            }
+            else if (key.rfind("gloves.", 0) == 0) {
+                ParseGlovesKey(key, val, gloves);
             }
             else {
                 ParseMiscKey(key, val, misc);
@@ -1481,6 +1558,19 @@ namespace ConfigManager {
         }
 
         Skins::SetEnabled(skins.enabled);
+
+        Gloves::ResetEntry(Gloves::kTeamT);
+        Gloves::ResetEntry(Gloves::kTeamCT);
+        for (const auto& entry : gloves.entries) {
+            const int team = entry.team ? entry.team : Gloves::kTeamT;
+            Gloves::SetModel(team, entry.model);
+            if (entry.model > 0) {
+                Gloves::SetKit(team, entry.kit);
+            }
+            Gloves::SetWear(team, entry.wear);
+            Gloves::SetSeed(team, entry.seed);
+        }
+        Gloves::SetEnabled(gloves.enabled);
 
         GrenadeHelper::SetEnabled(helperData.enabled);
         GrenadeHelper::SetVisible(helperData.visible);
