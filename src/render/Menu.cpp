@@ -1798,7 +1798,7 @@ static void DrawPanelFrame() {
         if (Widgets::SliderFloat("Wear", &entry.wear, 0.0f, 1.0f, "%.4f")) {
             Skins::SetWear(weaponIndex, team, entry.wear);
         }
-        if (Widgets::SliderInt("Seed", &entry.seed, 0, 1000)) {
+        if (Widgets::InputIntRow("Pattern", &entry.seed, 0, 1000)) {
             Skins::SetSeed(weaponIndex, team, entry.seed);
         }
     }
@@ -1844,7 +1844,7 @@ static void DrawPanelFrame() {
         if (Widgets::SliderFloat("Wear", &mutableEntry.wear, 0.0f, 1.0f, "%.4f")) {
             Gloves::SetWear(team, mutableEntry.wear);
         }
-        if (Widgets::SliderInt("Seed", &mutableEntry.seed, 0, 1000)) {
+        if (Widgets::InputIntRow("Pattern", &mutableEntry.seed, 0, 1000)) {
             Gloves::SetSeed(team, mutableEntry.seed);
         }
     }

@@ -44,6 +44,8 @@ namespace Renderer {
     static bool g_prevMenuOpen = true;
     static bool g_hasSavedInputSystem = false;
     static uint8_t g_savedInputSystemRelative = 1;
+    static POINT g_savedCursor = {};
+    static bool g_hasSavedCursor = false;
 
     static volatile LONG g_useLagcomp = 0;
 
@@ -161,8 +163,12 @@ namespace Renderer {
             if (g_menuOpen) {
                 SaveInputSystemState();
                 ForceMouseUnlock();
+                if (g_hasSavedCursor) {
+                    SetCursorPos(g_savedCursor.x, g_savedCursor.y);
+                }
             }
             else {
+                if (GetCursorPos(&g_savedCursor)) g_hasSavedCursor = true;
                 ForceMouseRestore();
             }
             g_prevMenuOpen = g_menuOpen;

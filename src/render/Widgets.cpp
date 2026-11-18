@@ -325,7 +325,16 @@ namespace Widgets {
         float avail = ImGui::GetContentRegionAvail().x;
         float rowH = Style::RowHeight;
 
-        ImGui::InvisibleButton("##row", ImVec2(avail, rowH));
+        const float boxW = 56.0f;
+        const float boxH = 20.0f;
+        ImVec2 boxPos(pos.x + avail - boxW - Style::RowInnerPad,
+            pos.y + rowH * 0.5f - boxH * 0.5f);
+        ImVec2 boxEnd(boxPos.x + boxW, boxPos.y + boxH);
+
+        float rowW = boxPos.x - pos.x;
+        if (rowW < 1.0f) rowW = 1.0f;
+
+        ImGui::InvisibleButton("##row", ImVec2(rowW, rowH));
         bool hovered = ImGui::IsItemHovered();
         bool active = ImGui::IsItemActive();
         const ImVec2 afterRow = ImGui::GetCursorScreenPos();
@@ -334,12 +343,6 @@ namespace Widgets {
         TickHover(hid, hovered);
         DrawRowHover(pos, avail, rowH, g_hoverAnim[hid]);
         DrawRowLabel(pos, rowH, label);
-
-        const float boxW = 56.0f;
-        const float boxH = 20.0f;
-        ImVec2 boxPos(pos.x + avail - boxW - Style::RowInnerPad,
-            pos.y + rowH * 0.5f - boxH * 0.5f);
-        ImVec2 boxEnd(boxPos.x + boxW, boxPos.y + boxH);
 
         const float labelW = ImGui::CalcTextSize(label).x;
         const float trackStart = pos.x + Style::RowInnerPad + labelW + 14.0f;
@@ -414,6 +417,58 @@ namespace Widgets {
         float fv = (float)*v;
         bool changed = SliderFloat(label, &fv, (float)min, (float)max, "%.0f");
         if (changed) *v = (int)(fv + 0.5f);
+        return changed;
+    }
+
+    bool InputIntRow(const char* label, int* v, int min, int max) {
+        ImGui::PushID(label);
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        const float avail = ImGui::GetContentRegionAvail().x;
+        const float rowH = Style::RowHeight;
+        const float boxW = 84.0f;
+        const float boxH = ImGui::GetFrameHeight();
+
+        const ImVec2 boxPos(pos.x + avail - boxW - Style::RowInnerPad,
+            pos.y + rowH * 0.5f - boxH * 0.5f);
+        const ImVec2 boxEnd(boxPos.x + boxW, boxPos.y + boxH);
+        const ImVec2 afterRow(pos.x, pos.y + rowH + ImGui::GetStyle().ItemSpacing.y);
+
+        DrawRowLabel(pos, rowH, label);
+        ImGui::GetWindowDrawList()->AddRectFilled(boxPos, boxEnd,
+            ImGui::GetColorU32(ImVec4(0.0f, 0.0f, 0.0f, 0.32f)), 4.0f);
+
+        if (*v < min) *v = min;
+        if (*v > max) *v = max;
+
+        int typed = *v;
+
+        ImGui::SetCursorScreenPos(boxPos);
+        ImGui::SetNextItemWidth(boxW);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+        ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(1.0f, 1.0f, 1.0f, 0.06f));
+        ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(1.0f, 1.0f, 1.0f, 0.09f));
+
+        ImGui::InputScalar("##val", ImGuiDataType_S32, &typed, nullptr, nullptr, "%d",
+            ImGuiInputTextFlags_CharsDecimal);
+
+        bool changed = false;
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+            if (typed < min) typed = min;
+            if (typed > max) typed = max;
+            if (typed != *v) { *v = typed; changed = true; }
+        }
+
+        ImGui::PopStyleColor(3);
+        ImGui::PopStyleVar();
+
+        ImGuiWindow* window = ImGui::GetCurrentWindow();
+        window->DC.CursorPos = afterRow;
+        if (afterRow.x > window->DC.CursorMaxPos.x) window->DC.CursorMaxPos.x = afterRow.x;
+        if (afterRow.y > window->DC.CursorMaxPos.y) window->DC.CursorMaxPos.y = afterRow.y;
+        window->DC.IsSetPos = false;
+
+        ImGui::PopID();
         return changed;
     }
 
