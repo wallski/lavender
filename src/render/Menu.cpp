@@ -391,7 +391,7 @@ namespace Menu {
     }
 
     static void DrawSemiRageCombatCard() {
-        Widgets::BeginCard("SEMI-RAGE", 6);
+        Widgets::BeginCard("SEMI-RAGE", 8);
 
         bool enabled = SemiRage::IsEnabled();
         if (Widgets::Toggle("Enabled", &enabled)) {
@@ -421,6 +421,16 @@ namespace Menu {
         int shotDelay = SemiRage::GetShotDelay();
         if (Widgets::SliderInt("Shot delay", &shotDelay, 0, 500)) {
             SemiRage::SetShotDelay(shotDelay);
+        }
+
+        int smoothing = SemiRage::GetSmoothing();
+        if (Widgets::SliderInt("Smoothing", &smoothing, 0, 100)) {
+            SemiRage::SetSmoothing(smoothing);
+        }
+
+        int reaction = SemiRage::GetReactionTime();
+        if (Widgets::SliderInt("Reaction time", &reaction, 0, 500)) {
+            SemiRage::SetReactionTime(reaction);
         }
 
         Widgets::EndCard();

@@ -261,6 +261,8 @@ namespace ConfigManager {
 
         bool combatEnabled = false;
         int combatShotDelay = 0;
+        int combatSmoothing = 30;
+        int combatReactionTime = 60;
         uint32_t combatHitboxes = 1;
         bool combatAutoFire = true;
         bool combatAutoScope = true;
@@ -609,6 +611,8 @@ namespace ConfigManager {
 
         else if (key == "combat.enabled") d.combatEnabled = ParseBool(val);
         else if (key == "combat.shot_delay") d.combatShotDelay = ParseInt(val, d.combatShotDelay);
+        else if (key == "combat.smoothing") d.combatSmoothing = ParseInt(val, d.combatSmoothing);
+        else if (key == "combat.reaction_time") d.combatReactionTime = ParseInt(val, d.combatReactionTime);
         else if (key == "combat.hitboxes") d.combatHitboxes = (uint32_t)ParseInt(val, (int)d.combatHitboxes);
         else if (key == "combat.autofire") d.combatAutoFire = ParseBool(val);
         else if (key == "combat.autoscope") d.combatAutoScope = ParseBool(val);
@@ -1310,6 +1314,8 @@ namespace ConfigManager {
 
         f << "combat.enabled=" << (SemiRage::IsEnabled() ? 1 : 0) << "\n";
         f << "combat.shot_delay=" << SemiRage::GetShotDelay() << "\n";
+        f << "combat.smoothing=" << SemiRage::GetSmoothing() << "\n";
+        f << "combat.reaction_time=" << SemiRage::GetReactionTime() << "\n";
         f << "combat.hitboxes=" << SemiRage::GetHitboxes() << "\n";
         f << "combat.autofire=" << (SemiRage::IsAutoFire() ? 1 : 0) << "\n";
         f << "combat.autoscope=" << (SemiRage::IsAutoScope() ? 1 : 0) << "\n";
@@ -1665,6 +1671,8 @@ namespace ConfigManager {
 
         SemiRage::SetEnabled(misc.combatEnabled);
         SemiRage::SetShotDelay(misc.combatShotDelay);
+        SemiRage::SetSmoothing(misc.combatSmoothing);
+        SemiRage::SetReactionTime(misc.combatReactionTime);
         SemiRage::SetHitboxes(misc.combatHitboxes);
         SemiRage::SetAutoFire(misc.combatAutoFire);
         SemiRage::SetAutoScope(misc.combatAutoScope);

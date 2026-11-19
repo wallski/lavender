@@ -85,6 +85,10 @@ namespace SemiRage {
     void SetAutoWall(bool enabled);
     int  GetShotDelay();
     void SetShotDelay(int ms);
+    int  GetSmoothing();
+    void SetSmoothing(int value);
+    int  GetReactionTime();
+    void SetReactionTime(int ms);
     uint32_t GetHitboxes();
     void SetHitboxes(uint32_t mask);
     bool IsAutoFire();

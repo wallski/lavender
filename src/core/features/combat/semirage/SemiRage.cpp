@@ -66,11 +66,24 @@ namespace SemiRage {
     static volatile LONG g_autoWall = 1;
     static volatile LONG g_shotDelay = 0;
     static volatile LONG g_hitboxes = 1;
+    static volatile LONG g_smoothing = 30;
+    static volatile LONG g_reactionTime = 60;
 
     static int g_scopeCooldown = 0;
     static bool g_scopePressed = false;
     static int g_scopePressTick = -1;
+    static int g_lastScopeTick = -1;
     static ULONGLONG g_lastFireMs = 0;
+    static intptr_t g_lastFireCmd = -1;
+
+    static uintptr_t g_aimPawn = 0;
+    static ULONGLONG g_aimAcquireMs = 0;
+    static intptr_t g_lastAimCmd = -1;
+    static bool g_smoothedValid = false;
+    static Vec3 g_smoothedAngles{};
+
+    static constexpr float kStickyBonusDeg = 6.0f;
+    static constexpr float kSmoothingBaseRate = 1080.0f;
 
     static bool      g_stopActive = false;
     static ULONGLONG g_stopStartMs = 0;
@@ -114,6 +127,26 @@ namespace SemiRage {
         g_stopActive = false;
         g_stopStartMs = 0;
         g_stopReleaseUntilMs = 0;
+    }
+
+    static void ResetAimCycle() {
+        g_aimPawn = 0;
+        g_aimAcquireMs = 0;
+        g_lastAimCmd = -1;
+        g_lastFireCmd = -1;
+        g_smoothedValid = false;
+        g_smoothedAngles = Vec3();
+    }
+
+    static float SmoothingStepDegrees() {
+        const int s = (int)g_smoothing;
+        if (s <= 0) return 180.0f;
+
+        const int clamped = s > 100 ? 100 : s;
+        const float rate = kSmoothingBaseRate * powf(0.974f, (float)clamped);
+        float step = rate * kTickInterval;
+        if (step < 0.35f) step = 0.35f;
+        return step;
     }
 
     static bool WeaponCycleReady(const WeaponData::Entry& weapon, ULONGLONG now) {
@@ -637,6 +670,24 @@ namespace SemiRage {
         return pitch;
     }
 
+    static Vec3 StepAnglesToward(const Vec3& from, const Vec3& to, float maxStep) {
+        float dPitch = to.x - from.x;
+        float dYaw = to.y - from.y;
+        while (dYaw > 180.0f) dYaw -= 360.0f;
+        while (dYaw < -180.0f) dYaw += 360.0f;
+
+        const float dist = sqrtf(dPitch * dPitch + dYaw * dYaw);
+        if (!std::isfinite(dist) || dist <= maxStep || dist < 0.0001f) {
+            return to;
+        }
+
+        const float t = maxStep / dist;
+        Vec3 out(from.x + dPitch * t, from.y + dYaw * t, 0.0f);
+        CombatShared::NormalizeAngles(out);
+        out.x = ClampPitch(out.x);
+        return out;
+    }
+
     static proto::base_usercmd_pb* CommandBase(UsercmdLayout* cmd) {
         if (!cmd) return nullptr;
         const uintptr_t raw = reinterpret_cast<uintptr_t>(cmd->pb.base);
@@ -731,11 +782,6 @@ namespace SemiRage {
         desired.x = ClampPitch(desired.x);
         if (!std::isfinite(desired.x) || !std::isfinite(desired.y)) return;
 
-        const float error = CombatShared::AngleDistance(view, desired);
-
-        WriteAngles(cmd, desired);
-        Rcs::SetSuppressed(true);
-
         const float distanceUnits = (target.aimPoint - eye).Length();
         float tolerance = atan2f(3.6f, distanceUnits > 1.0f ? distanceUnits : 1.0f)
             * (180.0f / 3.14159265359f);
@@ -743,13 +789,50 @@ namespace SemiRage {
         if (tolerance > 6.0f) tolerance = 6.0f;
         tolerance += 0.35f;
 
+        const ULONGLONG now = GetTickCount64();
+        const intptr_t cmdNum = cmd->command_number;
+        const bool newCommand = (cmdNum != g_lastAimCmd);
+        if (newCommand) g_lastAimCmd = cmdNum;
+
+        if (g_aimPawn != target.pawn) {
+            g_aimPawn = target.pawn;
+            g_aimAcquireMs = now;
+            g_smoothedValid = false;
+        }
+
+        const int reactionMs = (int)g_reactionTime;
+        const bool reactionDone = reactionMs <= 0
+            || now - g_aimAcquireMs >= (ULONGLONG)reactionMs;
+
+        Vec3 aimView = view;
+        bool wrote = false;
+
+        if (reactionDone) {
+            if (newCommand) {
+                const Vec3 base = g_smoothedValid ? g_smoothedAngles : view;
+                g_smoothedAngles = StepAnglesToward(base, desired, SmoothingStepDegrees());
+                g_smoothedValid = true;
+            }
+            else if (!g_smoothedValid) {
+                g_smoothedAngles = view;
+                g_smoothedValid = true;
+            }
+
+            aimView = g_smoothedAngles;
+            WriteAngles(cmd, aimView);
+            Rcs::SetSuppressed(true);
+            wrote = true;
+        }
+
+        const float error = CombatShared::AngleDistance(aimView, desired);
+
         const int group = snap.weaponGroup;
         const bool damageOk = pen.hit && pen.damage >= GetMinDamage(group);
         const bool hitchanceOk = !hc.valid
             || !snap.targetVisible
             || hc.percent >= GetHitchance(group);
 
-        snap.aimWriting = true;
+        snap.aimWriting = wrote;
         snap.aimError = error;
         snap.aimTolerance = tolerance;
         snap.targetDamageOk = damageOk;
@@ -762,7 +845,6 @@ namespace SemiRage {
         snap.aimScoped = scoped;
         snap.scopeCooldown = g_scopeCooldown;
 
-        const ULONGLONG now = GetTickCount64();
         const bool returning = Movement::IsQuickPeekReturning();
 
         if (!g_autoStop) {
@@ -780,8 +862,9 @@ namespace SemiRage {
             g_stopReleaseUntilMs = now + kStopReleaseMs;
         }
 
-        const bool stopReady = g_autoStop != 0 && !returning && damageOk
-            && error <= tolerance * 2.0f && WeaponCycleReady(weapon, now);
+        const float stopLead = tolerance * 2.0f + SmoothingStepDegrees() * 2.0f;
+        const bool stopReady = g_autoStop != 0 && !returning && wrote
+            && damageOk && error <= stopLead && WeaponCycleReady(weapon, now);
 
         if (!g_stopActive && stopReady && now >= g_stopReleaseUntilMs) {
             g_stopActive = true;
@@ -789,7 +872,7 @@ namespace SemiRage {
         }
 
         if (g_stopActive) {
-            ApplyCounterStrafe(cmd, base, localPawn, desired.y);
+            ApplyCounterStrafe(cmd, base, localPawn, aimView.y);
             snap.aimStopping = true;
         }
 
@@ -811,24 +894,28 @@ namespace SemiRage {
             return;
         }
 
-        const bool fireBase = g_autoFire != 0 && damageOk
+        const bool fireBase = g_autoFire != 0 && wrote && damageOk
             && error <= tolerance && weapon.clip != 0
             && g_scopeCooldown == 0 && FireDelayElapsed();
 
         if (fireBase && hitchanceOk) {
             cmd->buttons.value |= kBtnAttack;
             snap.aimFired = true;
-            g_lastFireMs = GetTickCount64();
             g_stopActive = false;
             g_stopStartMs = 0;
-            g_stopReleaseUntilMs = g_lastFireMs + kStopReleaseMs;
-            Movement::RequestQuickPeekReturn();
 
-            if (g_debug != 0) {
-                LogFile("[SemiRage] fire t=%d dmg=%.1f hc=%.0f%% err=%.2f/%.2f "
-                    "vis=%d\n",
-                    snap.tick, pen.damage, hc.valid ? hc.percent : -1.0f,
-                    error, tolerance, snap.targetVisible ? 1 : 0);
+            if (g_lastFireCmd != cmdNum) {
+                g_lastFireCmd = cmdNum;
+                g_lastFireMs = now;
+                g_stopReleaseUntilMs = g_lastFireMs + kStopReleaseMs;
+                Movement::RequestQuickPeekReturn();
+
+                if (g_debug != 0) {
+                    LogFile("[SemiRage] fire t=%d dmg=%.1f hc=%.0f%% err=%.2f/%.2f "
+                        "vis=%d\n",
+                        snap.tick, pen.damage, hc.valid ? hc.percent : -1.0f,
+                        error, tolerance, snap.targetVisible ? 1 : 0);
+                }
             }
         }
     }
@@ -848,6 +935,7 @@ namespace SemiRage {
 
         const uintptr_t localPawn = CombatShared::GetLocalPawn();
         if (!IsUserPtr(localPawn)) {
+            ResetAimCycle();
             std::lock_guard<std::mutex> lock(g_mtx);
             g_snapshot = snap;
             return;
@@ -866,10 +954,12 @@ namespace SemiRage {
         if (!armed) {
             g_scopeCooldown = 0;
             ResetStopCycle();
+            ResetAimCycle();
         }
-        else if (g_scopeCooldown > 0) {
+        else if (g_scopeCooldown > 0 && snap.tick != g_lastScopeTick) {
             g_scopeCooldown--;
         }
+        g_lastScopeTick = snap.tick;
 
         WeaponData::Entry weapon;
         if (WeaponData::ReadActive(weapon)) {
@@ -891,6 +981,7 @@ namespace SemiRage {
         Vec3 view;
         if (!CombatShared::GetEyePosition(localPawn, localEye) || !ReadViewAngles(view)) {
             ResetStopCycle();
+            ResetAimCycle();
             std::lock_guard<std::mutex> lock(g_mtx);
             g_snapshot = snap;
             return;
@@ -901,7 +992,10 @@ namespace SemiRage {
         const bool haveGun = snap.weaponValid && WeaponData::IsGun(weapon);
         const bool active = armed && haveGun;
 
-        if (!active) ResetStopCycle();
+        if (!active) {
+            ResetStopCycle();
+            ResetAimCycle();
+        }
 
         snap.combatActive = armed;
 
@@ -985,8 +1079,13 @@ namespace SemiRage {
             }
         }
 
+        const uintptr_t stickyPawn = g_aimPawn;
         std::sort(candidates.begin(), candidates.end(),
-            [](const Candidate& a, const Candidate& b) { return a.angle < b.angle; });
+            [stickyPawn](const Candidate& a, const Candidate& b) {
+                const float ka = a.angle - (a.pawn == stickyPawn ? kStickyBonusDeg : 0.0f);
+                const float kb = b.angle - (b.pawn == stickyPawn ? kStickyBonusDeg : 0.0f);
+                return ka < kb;
+            });
 
         Candidate best{};
         PenResult targetPen{};
@@ -1094,6 +1193,7 @@ namespace SemiRage {
 
         if (!best.pawn) {
             ResetStopCycle();
+            ResetAimCycle();
             std::lock_guard<std::mutex> lock(g_mtx);
             g_snapshot = snap;
             return;
@@ -1195,6 +1295,7 @@ namespace SemiRage {
         InterlockedExchange(&g_penCrosshair, 0);
         Rcs::SetSuppressed(false);
         ResetStopCycle();
+        ResetAimCycle();
         std::lock_guard<std::mutex> lock(g_mtx);
         g_snapshot = Snapshot{};
     }
@@ -1220,6 +1321,20 @@ namespace SemiRage {
         if (ms < 0) ms = 0;
         if (ms > 500) ms = 500;
         InterlockedExchange(&g_shotDelay, ms);
+    }
+
+    int GetSmoothing() { return (int)g_smoothing; }
+    void SetSmoothing(int value) {
+        if (value < 0) value = 0;
+        if (value > 100) value = 100;
+        InterlockedExchange(&g_smoothing, value);
+    }
+
+    int GetReactionTime() { return (int)g_reactionTime; }
+    void SetReactionTime(int ms) {
+        if (ms < 0) ms = 0;
+        if (ms > 500) ms = 500;
+        InterlockedExchange(&g_reactionTime, ms);
     }
 
     uint32_t GetHitboxes() { return (uint32_t)g_hitboxes; }
@@ -1290,6 +1405,8 @@ namespace SemiRage {
         InterlockedExchange(&g_autoWall, 1);
         InterlockedExchange(&g_shotDelay, 0);
         InterlockedExchange(&g_hitboxes, (LONG)HB_HEAD);
+        InterlockedExchange(&g_smoothing, 30);
+        InterlockedExchange(&g_reactionTime, 60);
     }
 
     bool IsPenetrationCrosshairEnabled() { return g_penCrosshair != 0; }
