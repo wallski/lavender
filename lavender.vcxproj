@@ -198,7 +198,6 @@
     <ClCompile Include="src\core\features\combat\CombatShared.cpp" />
     <ClCompile Include="src\core\features\combat\WeaponData.cpp" />
     <ClCompile Include="src\core\features\combat\Spread.cpp" />
-    <ClCompile Include="src\core\features\combat\semirage\SemiRage.cpp" />
     <ClCompile Include="src\core\features\fun\Minigames.cpp" />
     <ClCompile Include="src\core\features\movement\Movement.cpp" />
     <ClCompile Include="src\core\features\skins\KnifeKits.cpp" />
@@ -228,6 +227,7 @@
     <ClCompile Include="src\core\features\visuals\radar\Radar.cpp" />
     <ClCompile Include="src\core\features\visuals\spotify\Spotify.cpp" />
     <ClCompile Include="src\core\features\visuals\thirdperson\ThirdPerson.cpp" />
+    <ClCompile Include="src\core\features\visuals\crosshair\PenCrosshair.cpp" />
     <ClCompile Include="src\core\hooks\CreateMoveHook.cpp" />
     <ClCompile Include="src\core\hooks\InlineHook.cpp" />
     <ClCompile Include="src\core\hooks\PresentHook.cpp">
@@ -319,7 +319,6 @@
     <ClInclude Include="src\core\features\combat\CombatShared.h" />
     <ClInclude Include="src\core\features\combat\WeaponData.h" />
     <ClInclude Include="src\core\features\combat\Spread.h" />
-    <ClInclude Include="src\core\features\combat\semirage\SemiRage.h" />
     <ClInclude Include="src\core\diagnostics\Log.h" />
     <ClInclude Include="src\core\diagnostics\Perf.h" />
     <ClInclude Include="src\core\features\fun\Minigames.h" />
@@ -354,6 +353,7 @@
     <ClInclude Include="src\core\features\visuals\radar\Radar.h" />
     <ClInclude Include="src\core\features\visuals\spotify\Spotify.h" />
     <ClInclude Include="src\core\features\visuals\thirdperson\ThirdPerson.h" />
+    <ClInclude Include="src\core\features\visuals\crosshair\PenCrosshair.h" />
     <ClInclude Include="src\core\hooks\CreateMoveHook.h" />
     <ClInclude Include="src\core\hooks\InlineHook.h" />
     <ClInclude Include="src\core\hooks\PresentHook.h" />

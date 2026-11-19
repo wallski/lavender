@@ -21,7 +21,7 @@
 #include "../core/features/combat/legit/triggerbot/Triggerbot.h"
 #include "../core/features/combat/legit/aim/Aim.h"
 #include "../core/features/combat/legit/rcs/Rcs.h"
-#include "../core/features/combat/semirage/SemiRage.h"
+#include "../core/features/visuals/crosshair/PenCrosshair.h"
 #include "../core/features/visuals/grenade/Grenade.h"
 #include "../core/features/visuals/grenade/GrenadeHelper.h"
 #include "../core/features/movement/Movement.h"
@@ -49,8 +49,7 @@ namespace Menu {
     static char g_configNameBuf[64] = "default";
     static std::string g_pendingDelete;
 
-    static const char* kLegitSubTabs[] = { "Aim", "Trigger", "Semi-rage" };
-    static const char* kSemiRageGroupNames[] = { "Pistol", "SMG", "Rifle", "Shotgun", "Sniper", "Other" };
+    static const char* kLegitSubTabs[] = { "Aim", "Trigger" };
     static const char* kVisualsSubTabs[] = { "Chams", "Glow", "ESP", "Info", "Backtrack", "Items" };
     static const char* kWorldSubTabs[] = { "Effects", "Grenades" };
 
@@ -375,254 +374,12 @@ namespace Menu {
         ImGui::EndChild();
     }
 
-    static const char* StateHitgroupName(int hitgroup) {
-        switch (hitgroup) {
-        case 1: return "head";
-        case 2: return "chest";
-        case 3: return "stomach";
-        case 4: return "left arm";
-        case 5: return "right arm";
-        case 6: return "left leg";
-        case 7: return "right leg";
-        case 8: return "neck";
-        default: break;
-        }
-        return "none";
-    }
-
-    static void DrawSemiRageCombatCard() {
-        Widgets::BeginCard("SEMI-RAGE", 8);
-
-        bool enabled = SemiRage::IsEnabled();
-        if (Widgets::Toggle("Enabled", &enabled)) {
-            SemiRage::SetEnabled(enabled);
-        }
-
-        bool autoWall = SemiRage::IsAutoWall();
-        if (Widgets::Toggle("Autowall", &autoWall)) {
-            SemiRage::SetAutoWall(autoWall);
-        }
-
-        bool autoFire = SemiRage::IsAutoFire();
-        if (Widgets::Toggle("Autofire", &autoFire)) {
-            SemiRage::SetAutoFire(autoFire);
-        }
-
-        bool autoScope = SemiRage::IsAutoScope();
-        if (Widgets::Toggle("Auto scope", &autoScope)) {
-            SemiRage::SetAutoScope(autoScope);
-        }
-
-        bool autoStop = SemiRage::IsAutoStop();
-        if (Widgets::Toggle("Auto stop", &autoStop)) {
-            SemiRage::SetAutoStop(autoStop);
-        }
-
-        int shotDelay = SemiRage::GetShotDelay();
-        if (Widgets::SliderInt("Shot delay", &shotDelay, 0, 500)) {
-            SemiRage::SetShotDelay(shotDelay);
-        }
-
-        int smoothing = SemiRage::GetSmoothing();
-        if (Widgets::SliderInt("Smoothing", &smoothing, 0, 100)) {
-            SemiRage::SetSmoothing(smoothing);
-        }
-
-        int reaction = SemiRage::GetReactionTime();
-        if (Widgets::SliderInt("Reaction time", &reaction, 0, 500)) {
-            SemiRage::SetReactionTime(reaction);
-        }
-
-        Widgets::EndCard();
-    }
-
-    static void DrawSemiRageHitboxCard() {
-        uint32_t hitboxes = SemiRage::GetHitboxes();
-
-        Widgets::BeginCard("HITBOXES", 1);
-        DrawHitboxDropdown("##semirage_hb", &hitboxes,
-            [](uint32_t mask) { SemiRage::SetHitboxes(mask); });
-        Widgets::EndCard();
-    }
-
-    static void DrawSemiRageGroupCard() {
-        static int group = 0;
-
-        Widgets::BeginCard("COMBAT", 4);
-        Widgets::Combo("Group", &group, kSemiRageGroupNames,
-            IM_ARRAYSIZE(kSemiRageGroupNames));
-
-        float damage = SemiRage::GetMinDamage(group);
-        if (Widgets::SliderFloat("Min damage", &damage, 0.0f, 200.0f, "%.0f")) {
-            SemiRage::SetMinDamage(group, damage);
-        }
-
-        float hitchance = SemiRage::GetHitchance(group);
-        if (Widgets::SliderFloat("Hitchance", &hitchance, 0.0f, 100.0f, "%.0f%%")) {
-            SemiRage::SetHitchance(group, hitchance);
-        }
-
-        float fov = SemiRage::GetFov(group);
-        if (Widgets::SliderFloat("FOV", &fov, 0.5f, 180.0f, "%.1f")) {
-            SemiRage::SetFov(group, fov);
-        }
-
-        Widgets::EndCard();
-    }
-
-    static void DrawSemiRageDebugCard() {
-        bool debug = SemiRage::IsDebug();
-
-        Widgets::BeginCard("DEBUG", 1);
-        if (Widgets::Toggle("Overlay", &debug)) {
-            SemiRage::SetDebug(debug);
-        }
-        Widgets::EndCard();
-    }
-
-    static void DrawSemiRageStateCards() {
-        SemiRage::Snapshot s{};
-        SemiRage::GetSnapshot(s);
-
-        const bool live = s.valid;
-        const bool armed = live && s.combatActive;
-        const bool hasTarget = live && s.targetValid;
-
-        char value[96];
-
-        Widgets::BeginCard("STATE", 5);
-
-        Widgets::StatRow("Status",
-            !live ? "waiting for player" : armed ? "armed" : "idle", armed);
-
-        Widgets::StatRow("Weapon",
-            s.weaponValid && s.weaponName[0] ? s.weaponName : "none");
-
-        if (s.weaponValid && s.clip >= 0) {
-            snprintf(value, sizeof(value), "%d / %d", s.clip, s.maxClip);
-        }
-        else {
-            snprintf(value, sizeof(value), "-");
-        }
-        Widgets::StatRow("Clip", value);
-
-        snprintf(value, sizeof(value), "%d", s.enemyCount);
-        Widgets::StatRow("Enemies", value);
-
-        snprintf(value, sizeof(value), "%.4f", s.accuracyPenalty);
-        Widgets::StatRow("Inaccuracy", value);
-
-        Widgets::EndCard();
-
-        Widgets::BeginCard("TARGET", 5);
-
-        Widgets::StatRow("State",
-            hasTarget ? (s.targetVisible ? "visible" : "wallbang") : "none",
-            hasTarget);
-
-        if (hasTarget) {
-            snprintf(value, sizeof(value), "%d hp", s.targetHealth);
-        }
-        else {
-            snprintf(value, sizeof(value), "-");
-        }
-        Widgets::StatRow("Health", value);
-
-        if (hasTarget) {
-            snprintf(value, sizeof(value), "%.1f m", s.targetDistance);
-        }
-        else {
-            snprintf(value, sizeof(value), "-");
-        }
-        Widgets::StatRow("Distance", value);
-
-        if (hasTarget) {
-            snprintf(value, sizeof(value), "%.2f deg", s.targetAngle);
-        }
-        else {
-            snprintf(value, sizeof(value), "-");
-        }
-        Widgets::StatRow("Angle", value);
-
-        Widgets::StatRow("Hitbox",
-            hasTarget ? StateHitgroupName(s.targetHitgroup) : "none");
-
-        Widgets::EndCard();
-
-        Widgets::BeginCard("GATES", 6);
-
-        if (hasTarget) {
-            snprintf(value, sizeof(value), "%.0f / %.0f",
-                s.targetDamage, s.minDamage);
-        }
-        else {
-            snprintf(value, sizeof(value), "-");
-        }
-        Widgets::StatRow("Damage", value, hasTarget && s.targetDamageOk);
-
-        if (hasTarget && s.hitchanceValid) {
-            snprintf(value, sizeof(value), "%.0f%% / %.0f%%",
-                s.hitchance, s.minHitchance);
-        }
-        else {
-            snprintf(value, sizeof(value), "-");
-        }
-        Widgets::StatRow("Hitchance", value, hasTarget && s.targetHitchanceOk);
-
-        if (hasTarget) {
-            snprintf(value, sizeof(value), "%.2f / %.2f deg",
-                s.aimError, s.aimTolerance);
-        }
-        else {
-            snprintf(value, sizeof(value), "-");
-        }
-        Widgets::StatRow("Aim error", value,
-            hasTarget && s.aimError <= s.aimTolerance);
-
-        Widgets::StatRow("Fire",
-            s.aimFired ? "fired" : hasTarget && armed ? "holding" : "-",
-            s.aimFired);
-
-        Widgets::StatRow("Scope",
-            s.aimScoped ? "scoped" : s.aimScoping ? "scoping" : "-",
-            s.aimScoped);
-
-        Widgets::StatRow("Auto stop",
-            s.aimStopping ? "active" : "-", s.aimStopping);
-
-        Widgets::EndCard();
-    }
-
-    static void DrawSemiRageSubTab() {
-        const float totalW = ImGui::GetContentRegionAvail().x;
-        const float gap = 10.0f;
-        const float colW = (totalW - gap) * 0.5f;
-
-        ImGui::BeginChild("##semirage_col_left", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollWithMouse);
-        Widgets::SmoothScroll();
-        DrawSemiRageCombatCard();
-        DrawSemiRageHitboxCard();
-        DrawSemiRageGroupCard();
-        DrawSemiRageDebugCard();
-        ImGui::EndChild();
-
-        ImGui::SameLine(0, gap);
-
-        ImGui::BeginChild("##semirage_col_right", ImVec2(colW, 0), false,
-            ImGuiWindowFlags_NoScrollWithMouse);
-        Widgets::SmoothScroll();
-        DrawSemiRageStateCards();
-        ImGui::EndChild();
-    }
-
     static void DrawLegitTab() {
         DrawSubTabBar(kLegitSubTabs, IM_ARRAYSIZE(kLegitSubTabs), &g_legitSubTab);
 
         switch (g_legitSubTab) {
         case 0: DrawAimSubTab();      break;
         case 1: DrawTriggerSubTab();  break;
-        case 2: DrawSemiRageSubTab(); break;
         }
     }
 
@@ -1616,25 +1373,25 @@ namespace Menu {
     }
 
     static void DrawPenetrationCrosshairCard() {
-        bool enabled = SemiRage::IsPenetrationCrosshairEnabled();
-        float opacity = SemiRage::GetPenetrationCrosshairOpacity();
+        bool enabled = PenCrosshair::IsEnabled();
+        float opacity = PenCrosshair::GetOpacity();
         float penetrable[4];
         float blocked[4];
-        memcpy(penetrable, SemiRage::GetPenetrationCrosshairPenetrableColor(), sizeof(penetrable));
-        memcpy(blocked, SemiRage::GetPenetrationCrosshairBlockedColor(), sizeof(blocked));
+        PenCrosshair::GetPenetrableColor(penetrable);
+        PenCrosshair::GetBlockedColor(blocked);
 
         Widgets::BeginCard("PENETRATION CROSSHAIR", 4);
         if (Widgets::Toggle("Enabled", &enabled)) {
-            SemiRage::SetPenetrationCrosshairEnabled(enabled);
+            PenCrosshair::SetEnabled(enabled);
         }
         if (Widgets::SliderFloat("Opacity", &opacity, 0.0f, 1.0f, "%.2f")) {
-            SemiRage::SetPenetrationCrosshairOpacity(opacity);
+            PenCrosshair::SetOpacity(opacity);
         }
         if (Widgets::ColorPicker("Penetrable", penetrable)) {
-            SemiRage::SetPenetrationCrosshairPenetrableColor(penetrable);
+            PenCrosshair::SetPenetrableColor(penetrable);
         }
         if (Widgets::ColorPicker("Blocked", blocked)) {
-            SemiRage::SetPenetrationCrosshairBlockedColor(blocked);
+            PenCrosshair::SetBlockedColor(blocked);
         }
         Widgets::EndCard();
     }
@@ -3043,8 +2800,8 @@ static void DrawPanelFrame() {
         "Legit", "Visuals", "World", "Misc", "Skins", "Fun", "Config"
     };
     static const char* kTabSubtitles[] = {
-        "aim assist", "visual effects", "world effects", "movement & utility",
-        "weapon finishes", "cards & roulette", "settings"
+        "aim assist", "visual effects", "world effects",
+        "movement & utility", "weapon finishes", "cards & roulette", "settings"
     };
 
     static ImGuiWindow* g_rootWindow = nullptr;

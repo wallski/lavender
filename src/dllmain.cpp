@@ -25,6 +25,7 @@
 #include "core/features/visuals/removals/Removals.h"
 #include "core/features/visuals/bombtimer/BombTimer.h"
 #include "core/features/visuals/thirdperson/ThirdPerson.h"
+#include "core/features/visuals/crosshair/PenCrosshair.h"
 #include "core/features/combat/CombatShared.h"
 #include "core/features/combat/Spread.h"
 #include "core/features/combat/Lagcomp.h"
@@ -38,7 +39,6 @@
 #include "core/features/combat/legit/triggerbot/Triggerbot.h"
 #include "core/features/combat/legit/aim/Aim.h"
 #include "core/features/combat/legit/rcs/Rcs.h"
-#include "core/features/combat/semirage/SemiRage.h"
 #include "render/Renderer.h"
 #include <thread>
 #include <cstdarg>
@@ -246,7 +246,7 @@ void MainThread(HMODULE hModule) {
     Triggerbot::Initialize();
     Rcs::Initialize();
     Movement::Initialize();
-    SemiRage::Initialize();
+    PenCrosshair::Initialize();
     Skins::Initialize();
     Gloves::Initialize();
     Agents::Initialize();
@@ -289,7 +289,7 @@ void MainThread(HMODULE hModule) {
     Triggerbot::Shutdown();
     Rcs::Shutdown();
     Movement::Shutdown();
-    SemiRage::Shutdown();
+    PenCrosshair::Shutdown();
     Grenade::Shutdown();
     GrenadeHelper::Shutdown();
     ThirdPerson::Shutdown();

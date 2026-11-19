@@ -17,7 +17,7 @@
 #include "../features/combat/legit/triggerbot/Triggerbot.h"
 #include "../features/combat/legit/aim/Aim.h"
 #include "../features/combat/legit/rcs/Rcs.h"
-#include "../features/combat/semirage/SemiRage.h"
+#include "../features/visuals/crosshair/PenCrosshair.h"
 #include "../features/visuals/grenade/Grenade.h"
 #include "../features/visuals/grenade/GrenadeHelper.h"
 #include "../features/movement/Movement.h"
@@ -254,20 +254,6 @@ namespace ConfigManager {
         float rcsYaw = 100.0f;
         int rcsStartBullet = 1;
         float rcsDampening = 0.0f;
-
-        float combatMinDamage[6] = { 25.0f, 20.0f, 30.0f, 15.0f, 50.0f, 25.0f };
-        float combatHitchance[6] = { 60.0f, 60.0f, 60.0f, 40.0f, 70.0f, 60.0f };
-        float combatFov[6] = { 20.0f, 25.0f, 30.0f, 20.0f, 15.0f, 20.0f };
-
-        bool combatEnabled = false;
-        int combatShotDelay = 0;
-        int combatSmoothing = 30;
-        int combatReactionTime = 60;
-        uint32_t combatHitboxes = 1;
-        bool combatAutoFire = true;
-        bool combatAutoScope = true;
-        bool combatAutoStop = true;
-        bool combatAutoWall = true;
 
         bool penCrosshairEnabled = false;
         float penCrosshairOpacity = 1.0f;
@@ -587,39 +573,8 @@ namespace ConfigManager {
         return true;
     }
 
-    static bool ParseCombatKey(const std::string& key, const std::string& val, MiscData& d) {
-        if (key == "combat.min_damage_pistol") d.combatMinDamage[0] = ParseFloat(val, d.combatMinDamage[0]);
-        else if (key == "combat.min_damage_smg") d.combatMinDamage[1] = ParseFloat(val, d.combatMinDamage[1]);
-        else if (key == "combat.min_damage_rifle") d.combatMinDamage[2] = ParseFloat(val, d.combatMinDamage[2]);
-        else if (key == "combat.min_damage_shotgun") d.combatMinDamage[3] = ParseFloat(val, d.combatMinDamage[3]);
-        else if (key == "combat.min_damage_sniper") d.combatMinDamage[4] = ParseFloat(val, d.combatMinDamage[4]);
-        else if (key == "combat.min_damage_other") d.combatMinDamage[5] = ParseFloat(val, d.combatMinDamage[5]);
-
-        else if (key == "combat.hitchance_pistol") d.combatHitchance[0] = ParseFloat(val, d.combatHitchance[0]);
-        else if (key == "combat.hitchance_smg") d.combatHitchance[1] = ParseFloat(val, d.combatHitchance[1]);
-        else if (key == "combat.hitchance_rifle") d.combatHitchance[2] = ParseFloat(val, d.combatHitchance[2]);
-        else if (key == "combat.hitchance_shotgun") d.combatHitchance[3] = ParseFloat(val, d.combatHitchance[3]);
-        else if (key == "combat.hitchance_sniper") d.combatHitchance[4] = ParseFloat(val, d.combatHitchance[4]);
-        else if (key == "combat.hitchance_other") d.combatHitchance[5] = ParseFloat(val, d.combatHitchance[5]);
-
-        else if (key == "combat.fov_pistol") d.combatFov[0] = ParseFloat(val, d.combatFov[0]);
-        else if (key == "combat.fov_smg") d.combatFov[1] = ParseFloat(val, d.combatFov[1]);
-        else if (key == "combat.fov_rifle") d.combatFov[2] = ParseFloat(val, d.combatFov[2]);
-        else if (key == "combat.fov_shotgun") d.combatFov[3] = ParseFloat(val, d.combatFov[3]);
-        else if (key == "combat.fov_sniper") d.combatFov[4] = ParseFloat(val, d.combatFov[4]);
-        else if (key == "combat.fov_other") d.combatFov[5] = ParseFloat(val, d.combatFov[5]);
-
-        else if (key == "combat.enabled") d.combatEnabled = ParseBool(val);
-        else if (key == "combat.shot_delay") d.combatShotDelay = ParseInt(val, d.combatShotDelay);
-        else if (key == "combat.smoothing") d.combatSmoothing = ParseInt(val, d.combatSmoothing);
-        else if (key == "combat.reaction_time") d.combatReactionTime = ParseInt(val, d.combatReactionTime);
-        else if (key == "combat.hitboxes") d.combatHitboxes = (uint32_t)ParseInt(val, (int)d.combatHitboxes);
-        else if (key == "combat.autofire") d.combatAutoFire = ParseBool(val);
-        else if (key == "combat.autoscope") d.combatAutoScope = ParseBool(val);
-        else if (key == "combat.autostop") d.combatAutoStop = ParseBool(val);
-        else if (key == "combat.autowall") d.combatAutoWall = ParseBool(val);
-
-        else if (key == "crosshair.penetration_enabled") d.penCrosshairEnabled = ParseBool(val);
+    static bool ParseCrosshairKey(const std::string& key, const std::string& val, MiscData& d) {
+        if (key == "crosshair.penetration_enabled") d.penCrosshairEnabled = ParseBool(val);
         else if (key == "crosshair.opacity") d.penCrosshairOpacity = ParseFloat(val, d.penCrosshairOpacity);
         else if (key == "crosshair.penetrable_r") d.penCrosshairPenetrable[0] = ParseFloat(val, d.penCrosshairPenetrable[0]);
         else if (key == "crosshair.penetrable_g") d.penCrosshairPenetrable[1] = ParseFloat(val, d.penCrosshairPenetrable[1]);
@@ -635,7 +590,7 @@ namespace ConfigManager {
     }
 
     static bool ParseMiscKey(const std::string& key, const std::string& val, MiscData& d) {
-        if (ParseCombatKey(key, val, d)) return true;
+        if (ParseCrosshairKey(key, val, d)) return true;
 
         if (key == "removals.flash") d.removalsFlash = ParseBool(val);
         else if (key == "removals.smoke") d.removalsSmoke = ParseBool(val);
@@ -1291,45 +1246,16 @@ namespace ConfigManager {
         f << "rcs.start_bullet=" << Rcs::GetStartBullet() << "\n";
         f << "rcs.dampening=" << Rcs::GetDampening() << "\n";
 
-        f << "combat.min_damage_pistol=" << SemiRage::GetMinDamage(0) << "\n";
-        f << "combat.min_damage_smg=" << SemiRage::GetMinDamage(1) << "\n";
-        f << "combat.min_damage_rifle=" << SemiRage::GetMinDamage(2) << "\n";
-        f << "combat.min_damage_shotgun=" << SemiRage::GetMinDamage(3) << "\n";
-        f << "combat.min_damage_sniper=" << SemiRage::GetMinDamage(4) << "\n";
-        f << "combat.min_damage_other=" << SemiRage::GetMinDamage(5) << "\n";
-
-        f << "combat.hitchance_pistol=" << SemiRage::GetHitchance(0) << "\n";
-        f << "combat.hitchance_smg=" << SemiRage::GetHitchance(1) << "\n";
-        f << "combat.hitchance_rifle=" << SemiRage::GetHitchance(2) << "\n";
-        f << "combat.hitchance_shotgun=" << SemiRage::GetHitchance(3) << "\n";
-        f << "combat.hitchance_sniper=" << SemiRage::GetHitchance(4) << "\n";
-        f << "combat.hitchance_other=" << SemiRage::GetHitchance(5) << "\n";
-
-        f << "combat.fov_pistol=" << SemiRage::GetFov(0) << "\n";
-        f << "combat.fov_smg=" << SemiRage::GetFov(1) << "\n";
-        f << "combat.fov_rifle=" << SemiRage::GetFov(2) << "\n";
-        f << "combat.fov_shotgun=" << SemiRage::GetFov(3) << "\n";
-        f << "combat.fov_sniper=" << SemiRage::GetFov(4) << "\n";
-        f << "combat.fov_other=" << SemiRage::GetFov(5) << "\n";
-
-        f << "combat.enabled=" << (SemiRage::IsEnabled() ? 1 : 0) << "\n";
-        f << "combat.shot_delay=" << SemiRage::GetShotDelay() << "\n";
-        f << "combat.smoothing=" << SemiRage::GetSmoothing() << "\n";
-        f << "combat.reaction_time=" << SemiRage::GetReactionTime() << "\n";
-        f << "combat.hitboxes=" << SemiRage::GetHitboxes() << "\n";
-        f << "combat.autofire=" << (SemiRage::IsAutoFire() ? 1 : 0) << "\n";
-        f << "combat.autoscope=" << (SemiRage::IsAutoScope() ? 1 : 0) << "\n";
-        f << "combat.autostop=" << (SemiRage::IsAutoStop() ? 1 : 0) << "\n";
-        f << "combat.autowall=" << (SemiRage::IsAutoWall() ? 1 : 0) << "\n";
-
-        f << "crosshair.penetration_enabled=" << (SemiRage::IsPenetrationCrosshairEnabled() ? 1 : 0) << "\n";
-        f << "crosshair.opacity=" << SemiRage::GetPenetrationCrosshairOpacity() << "\n";
-        const float* penCrosshairPenetrable = SemiRage::GetPenetrationCrosshairPenetrableColor();
+        f << "crosshair.penetration_enabled=" << (PenCrosshair::IsEnabled() ? 1 : 0) << "\n";
+        f << "crosshair.opacity=" << PenCrosshair::GetOpacity() << "\n";
+        float penCrosshairPenetrable[4];
+        PenCrosshair::GetPenetrableColor(penCrosshairPenetrable);
         f << "crosshair.penetrable_r=" << penCrosshairPenetrable[0] << "\n";
         f << "crosshair.penetrable_g=" << penCrosshairPenetrable[1] << "\n";
         f << "crosshair.penetrable_b=" << penCrosshairPenetrable[2] << "\n";
         f << "crosshair.penetrable_a=" << penCrosshairPenetrable[3] << "\n";
-        const float* penCrosshairBlocked = SemiRage::GetPenetrationCrosshairBlockedColor();
+        float penCrosshairBlocked[4];
+        PenCrosshair::GetBlockedColor(penCrosshairBlocked);
         f << "crosshair.blocked_r=" << penCrosshairBlocked[0] << "\n";
         f << "crosshair.blocked_g=" << penCrosshairBlocked[1] << "\n";
         f << "crosshair.blocked_b=" << penCrosshairBlocked[2] << "\n";
@@ -1663,26 +1589,10 @@ namespace ConfigManager {
         Rcs::SetStartBullet(misc.rcsStartBullet);
         Rcs::SetDampening(misc.rcsDampening);
 
-        for (int i = 0; i < 6; ++i) {
-            SemiRage::SetMinDamage(i, misc.combatMinDamage[i]);
-            SemiRage::SetHitchance(i, misc.combatHitchance[i]);
-            SemiRage::SetFov(i, misc.combatFov[i]);
-        }
-
-        SemiRage::SetEnabled(misc.combatEnabled);
-        SemiRage::SetShotDelay(misc.combatShotDelay);
-        SemiRage::SetSmoothing(misc.combatSmoothing);
-        SemiRage::SetReactionTime(misc.combatReactionTime);
-        SemiRage::SetHitboxes(misc.combatHitboxes);
-        SemiRage::SetAutoFire(misc.combatAutoFire);
-        SemiRage::SetAutoScope(misc.combatAutoScope);
-        SemiRage::SetAutoStop(misc.combatAutoStop);
-        SemiRage::SetAutoWall(misc.combatAutoWall);
-
-        SemiRage::SetPenetrationCrosshairEnabled(misc.penCrosshairEnabled);
-        SemiRage::SetPenetrationCrosshairOpacity(misc.penCrosshairOpacity);
-        SemiRage::SetPenetrationCrosshairPenetrableColor(misc.penCrosshairPenetrable);
-        SemiRage::SetPenetrationCrosshairBlockedColor(misc.penCrosshairBlocked);
+        PenCrosshair::SetEnabled(misc.penCrosshairEnabled);
+        PenCrosshair::SetOpacity(misc.penCrosshairOpacity);
+        PenCrosshair::SetPenetrableColor(misc.penCrosshairPenetrable);
+        PenCrosshair::SetBlockedColor(misc.penCrosshairBlocked);
 
         Movement::SetBhop(movement.bhop);
         Movement::SetQuickPeekMode(movement.quickPeekMode);
@@ -1806,8 +1716,7 @@ namespace ConfigManager {
         Triggerbot::SetSeedTrigger(false);
         Aim::SetEnabled(false);
         Rcs::SetEnabled(false);
-        SemiRage::SetEnabled(false);
-        SemiRage::SetPenetrationCrosshairEnabled(false);
+        PenCrosshair::SetEnabled(false);
 
         Movement::SetBhop(false);
         Movement::SetQuickPeek(false);

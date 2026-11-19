@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <Filter Include="Source Files">
@@ -108,9 +108,6 @@
     <ClCompile Include="src\core\features\combat\WeaponData.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="src\core\features\combat\semirage\SemiRage.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="src\core\features\combat\legit\triggerbot\Triggerbot.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -171,22 +168,13 @@
     <ClCompile Include="src\core\features\combat\Lagcomp.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="src\core\features\combat\rage\Rage.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="src\core\features\combat\rage\NoSpread.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="src\core\features\visuals\thirdperson\ThirdPerson.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\core\features\visuals\crosshair\PenCrosshair.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\core\features\visuals\backtrack\Backtrack.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="src\core\features\combat\Penetration.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="src\core\features\combat\rage\Resolver.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
@@ -299,9 +287,6 @@
     <ClInclude Include="src\core\features\combat\WeaponData.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="src\core\features\combat\semirage\SemiRage.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="src\core\features\combat\legit\triggerbot\Triggerbot.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -380,22 +365,13 @@
     <ClInclude Include="src\core\features\combat\Lagcomp.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="src\core\features\combat\rage\Rage.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="src\core\features\combat\rage\NoSpread.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="src\core\features\visuals\thirdperson\ThirdPerson.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\core\features\visuals\crosshair\PenCrosshair.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\core\features\visuals\backtrack\Backtrack.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="src\core\features\combat\Penetration.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="src\core\features\combat\rage\Resolver.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
