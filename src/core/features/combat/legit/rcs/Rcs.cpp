@@ -20,6 +20,7 @@ namespace Rcs {
     static constexpr uintptr_t kMessageImplOffset = 0x10;
 
     static Vec3 g_applied{};
+    static volatile LONG g_suppressed = 0;
 
     static float NormalizeYaw(float yaw) {
         while (yaw > 180.0f) yaw -= 360.0f;
@@ -78,6 +79,9 @@ namespace Rcs {
         if (!std::isfinite(out.x) || !std::isfinite(out.y)) return false;
         if (out.x > 45.0f || out.x < -45.0f) return false;
         if (out.y > 45.0f || out.y < -45.0f) return false;
+
+        out.x *= 2.0f;
+        out.y *= 2.0f;
         return true;
     }
 
@@ -87,6 +91,11 @@ namespace Rcs {
 
         if (g_enabled == 0 || Renderer::IsMenuOpen()) {
             UnwindGlobal();
+            return;
+        }
+
+        if (g_suppressed != 0) {
+            g_applied = Vec3{};
             return;
         }
 
@@ -198,5 +207,25 @@ namespace Rcs {
         if (percent < 0.0f) percent = 0.0f;
         if (percent > 100.0f) percent = 100.0f;
         g_dampening = percent;
+    }
+
+    bool GetPunch(float& pitch, float& yaw) {
+        pitch = 0.0f;
+        yaw = 0.0f;
+
+        const uintptr_t pawn = CombatShared::GetLocalPawn();
+        if (!pawn) return false;
+
+        Vec3 punch{};
+        if (!ReadPunch(pawn, punch)) return false;
+
+        pitch = punch.x;
+        yaw = punch.y;
+        return true;
+    }
+
+    bool IsSuppressed() { return g_suppressed != 0; }
+    void SetSuppressed(bool suppressed) {
+        InterlockedExchange(&g_suppressed, suppressed ? 1 : 0);
     }
 }

@@ -11,6 +11,7 @@ namespace CreateMoveHook {
     void Shutdown();
 
     void Register(CallbackFn fn);
+    void RegisterLate(CallbackFn fn);
 
     UsercmdLayout* GetCurrentUsercmd();
 }

@@ -15,6 +15,7 @@ namespace Widgets {
     bool TopTab(const char* label, int* current, int index);
     void SectionHeader(const char* text);
     void TextMuted(const char* text);
+    void StatRow(const char* label, const char* value, bool accent = false);
 
     void BeginCard(const char* title, int rows);
     void EndCard();

@@ -138,6 +138,10 @@ namespace proto {
         float leftmove() const { return m_leftmove; }
         void set_leftmove(float v) { m_has_bits.set(0x80u); m_leftmove = v; }
 
+        std::int32_t client_tick() const { return m_client_tick; }
+        std::int32_t random_seed() const { return m_random_seed; }
+        void set_random_seed(std::int32_t v) { m_has_bits.set(0x800u); m_random_seed = v; }
+
         repeated_ptr_field<subtick_move_step>* mutable_subtick_moves() { return &m_subtick_moves; }
         int subtick_moves_size() const { return m_subtick_moves.size(); }
         subtick_move_step* mutable_subtick_moves(int i) { return m_subtick_moves.mutable_at(i); }

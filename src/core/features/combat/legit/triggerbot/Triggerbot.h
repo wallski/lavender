@@ -21,5 +21,8 @@ namespace Triggerbot {
     int GetDelayMs();
     void SetDelayMs(int ms);
 
+    bool IsSeedTrigger();
+    void SetSeedTrigger(bool enabled);
+
     void Tick();
 }

@@ -37,12 +37,16 @@ namespace Movement {
         bool  armed = false;
         bool  hasOrigin = false;
         bool  returning = false;
+        bool  pendingReturn = false;
         bool  prevAttack = false;
+        bool  returnRequested = false;
         Vec3  savedOrigin{};
 
+        intptr_t pendingCmd = 0;
         ULONGLONG returnStartMs = 0;
         float lastDistance = 0.0f;
         int   stuckTicks = 0;
+        int   lastReturnTick = -1;
     };
     static QuickPeekState g_peek{};
 
@@ -315,11 +319,15 @@ namespace Movement {
         g_peek.armed = false;
         g_peek.hasOrigin = false;
         g_peek.returning = false;
+        g_peek.pendingReturn = false;
         g_peek.prevAttack = false;
+        g_peek.returnRequested = false;
         g_peek.savedOrigin = Vec3{};
+        g_peek.pendingCmd = 0;
         g_peek.returnStartMs = 0;
         g_peek.lastDistance = 0.0f;
         g_peek.stuckTicks = 0;
+        g_peek.lastReturnTick = -1;
         PublishPeekOrigin();
     }
 
@@ -401,45 +409,74 @@ namespace Movement {
         }
 
         const bool attack = (cmd->buttons.value & Btn::in_attack) != 0;
-        const bool attackPressed = attack && !g_peek.prevAttack;
+        bool attackPressed = attack && !g_peek.prevAttack;
+        if (g_peek.returnRequested) {
+            attackPressed = true;
+            g_peek.returnRequested = false;
+        }
         g_peek.prevAttack = attack;
+
+        if (g_peek.pendingReturn && cmd->command_number != g_peek.pendingCmd) {
+            g_peek.pendingReturn = false;
+            g_peek.returning = true;
+            g_peek.returnStartMs = GetTickCount64();
+            g_peek.lastDistance = distance;
+            g_peek.stuckTicks = 0;
+            g_peek.lastReturnTick = -1;
+
+            LogFile("[quickpeek] return start t=%d cmd=%lld d=%.2f\n",
+                CurrentTick(), (long long)cmd->command_number, (double)distance);
+        }
 
         if (g_peek.returning) {
             const ULONGLONG now = GetTickCount64();
 
-            if (distance <= 5.0f) {
+            if (distance <= 8.0f) {
                 base->set_forwardmove(0.0f);
                 base->set_leftmove(0.0f);
                 cmd->buttons.value &= ~kDirMask;
 
+                LogFile("[quickpeek] return done t=%d d=%.2f\n",
+                    CurrentTick(), (double)distance);
+
                 g_peek.returning = false;
                 g_peek.lastDistance = 0.0f;
                 g_peek.stuckTicks = 0;
+                g_peek.lastReturnTick = -1;
                 return true;
             }
 
-            const bool timedOut = (now - g_peek.returnStartMs) > 2500;
+            const bool timedOut = (now - g_peek.returnStartMs) > 2000;
+
+            const int tick = CurrentTick();
+            if (tick != g_peek.lastReturnTick) {
+                g_peek.lastReturnTick = tick;
+                if (distance < g_peek.lastDistance - 0.10f) {
+                    g_peek.lastDistance = distance;
+                    g_peek.stuckTicks = 0;
+                }
+                else {
+                    ++g_peek.stuckTicks;
+                }
+            }
+
             const bool notProgressing = g_peek.stuckTicks > 40;
             if (timedOut || notProgressing) {
+                LogFile("[quickpeek] return abort t=%d d=%.2f stuck=%d timeout=%d\n",
+                    tick, (double)distance, g_peek.stuckTicks, timedOut ? 1 : 0);
+
                 g_peek.returning = false;
                 g_peek.lastDistance = 0.0f;
                 g_peek.stuckTicks = 0;
+                g_peek.lastReturnTick = -1;
                 return false;
-            }
-
-            if (distance < g_peek.lastDistance - 0.05f) {
-                g_peek.lastDistance = distance;
-                g_peek.stuckTicks = 0;
-            }
-            else {
-                ++g_peek.stuckTicks;
             }
 
             const Vec3 toAnchor = g_peek.savedOrigin - origin;
             const float targetYaw = std::atan2(toAnchor.y, toAnchor.x) * (180.0f / std::numbers::pi_v<float>);
             const float yawDiff = (ReadCameraYaw() - targetYaw) * (std::numbers::pi_v<float> / 180.0f);
 
-            const float speed = std::clamp((distance - 2.0f) / 32.0f, 0.20f, 1.0f);
+            const float speed = std::clamp(distance / 14.0f, 0.50f, 1.0f);
 
             base->set_forwardmove(std::cos(yawDiff) * speed);
             base->set_leftmove(-std::sin(yawDiff) * speed);
@@ -449,10 +486,8 @@ namespace Movement {
         }
 
         if (attackPressed && distance > 6.0f) {
-            g_peek.returning = true;
-            g_peek.returnStartMs = GetTickCount64();
-            g_peek.lastDistance = distance;
-            g_peek.stuckTicks = 0;
+            g_peek.pendingReturn = true;
+            g_peek.pendingCmd = cmd->command_number;
         }
 
         return false;
@@ -576,6 +611,12 @@ namespace Movement {
     void SetQuickPeek(bool enabled) {
         InterlockedExchange(&g_quickPeek, enabled ? 1 : 0);
         if (!enabled) ResetQuickPeek();
+    }
+
+    bool IsQuickPeekReturning() { return g_peek.armed && g_peek.returning; }
+
+    void RequestQuickPeekReturn() {
+        if (g_quickPeek != 0 && g_peek.armed) g_peek.returnRequested = true;
     }
 
     int GetQuickPeekMode() { return (int)g_quickPeekMode; }

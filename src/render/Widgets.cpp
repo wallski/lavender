@@ -586,6 +586,22 @@ namespace Widgets {
         ImGui::PopStyleColor();
     }
 
+    void StatRow(const char* label, const char* value, bool accent) {
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        const float avail = ImGui::GetContentRegionAvail().x;
+        const float rowH = Style::RowHeight;
+
+        ImGui::Dummy(ImVec2(avail, rowH));
+
+        DrawRowLabel(pos, rowH, label);
+
+        ImVec2 ts = ImGui::CalcTextSize(value);
+        ImGui::GetWindowDrawList()->AddText(
+            ImVec2(pos.x + avail - ts.x - Style::RowInnerPad,
+                pos.y + rowH * 0.5f - ts.y * 0.5f),
+            ImGui::GetColorU32(accent ? Style::Accent : Style::TextMuted), value);
+    }
+
     void BeginCard(const char* title, int rows) {
         ImGui::PushID(title);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,

@@ -368,6 +368,40 @@ namespace Lagcomp {
         return out;
     }
 
+    std::vector<BoneSnapshot> GetBoneSnapshots(uintptr_t pawn, int boneIndex) {
+        std::vector<BoneSnapshot> out;
+
+        if (boneIndex < 0 || boneIndex >= kMaxBones) return out;
+
+        RefreshCache();
+
+        std::shared_lock lock(g_mtx);
+
+        auto it = g_records.find(pawn);
+        if (it == g_records.end() || it->second.empty()) return out;
+
+        out.reserve(it->second.size());
+
+        const int maxTicks = (int)g_maxTicks;
+        int newestTick = -1;
+
+        for (auto& rec : it->second) {
+            if (!IsRecordValid(rec)) continue;
+            if (boneIndex >= rec.boneCount) continue;
+
+            if (newestTick < 0) newestTick = rec.tick;
+            if ((newestTick - rec.tick) > maxTicks) continue;
+
+            BoneSnapshot s;
+            s.position = rec.bones[boneIndex].position;
+            s.simTime = rec.simTime;
+            s.tick = rec.tick;
+            out.push_back(s);
+        }
+
+        return out;
+    }
+
     std::vector<RenderSnapshot> GetRenderSnapshots(uintptr_t pawn) {
         std::vector<RenderSnapshot> out;
 

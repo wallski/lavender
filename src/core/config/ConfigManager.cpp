@@ -235,6 +235,7 @@ namespace ConfigManager {
         bool triggerTeamCheck = true;
         uint32_t triggerHitboxes = 1;
         int triggerDelay = 60;
+        bool triggerSeedTrigger = false;
 
         bool aimEnabled = false;
         int aimKey = VK_XBUTTON1;
@@ -256,6 +257,15 @@ namespace ConfigManager {
 
         float combatMinDamage[6] = { 25.0f, 20.0f, 30.0f, 15.0f, 50.0f, 25.0f };
         float combatHitchance[6] = { 60.0f, 60.0f, 60.0f, 40.0f, 70.0f, 60.0f };
+        float combatFov[6] = { 20.0f, 25.0f, 30.0f, 20.0f, 15.0f, 20.0f };
+
+        bool combatEnabled = false;
+        int combatShotDelay = 0;
+        uint32_t combatHitboxes = 1;
+        bool combatAutoFire = true;
+        bool combatAutoScope = true;
+        bool combatAutoStop = true;
+        bool combatAutoWall = true;
 
         bool penCrosshairEnabled = false;
         float penCrosshairOpacity = 1.0f;
@@ -590,6 +600,21 @@ namespace ConfigManager {
         else if (key == "combat.hitchance_sniper") d.combatHitchance[4] = ParseFloat(val, d.combatHitchance[4]);
         else if (key == "combat.hitchance_other") d.combatHitchance[5] = ParseFloat(val, d.combatHitchance[5]);
 
+        else if (key == "combat.fov_pistol") d.combatFov[0] = ParseFloat(val, d.combatFov[0]);
+        else if (key == "combat.fov_smg") d.combatFov[1] = ParseFloat(val, d.combatFov[1]);
+        else if (key == "combat.fov_rifle") d.combatFov[2] = ParseFloat(val, d.combatFov[2]);
+        else if (key == "combat.fov_shotgun") d.combatFov[3] = ParseFloat(val, d.combatFov[3]);
+        else if (key == "combat.fov_sniper") d.combatFov[4] = ParseFloat(val, d.combatFov[4]);
+        else if (key == "combat.fov_other") d.combatFov[5] = ParseFloat(val, d.combatFov[5]);
+
+        else if (key == "combat.enabled") d.combatEnabled = ParseBool(val);
+        else if (key == "combat.shot_delay") d.combatShotDelay = ParseInt(val, d.combatShotDelay);
+        else if (key == "combat.hitboxes") d.combatHitboxes = (uint32_t)ParseInt(val, (int)d.combatHitboxes);
+        else if (key == "combat.autofire") d.combatAutoFire = ParseBool(val);
+        else if (key == "combat.autoscope") d.combatAutoScope = ParseBool(val);
+        else if (key == "combat.autostop") d.combatAutoStop = ParseBool(val);
+        else if (key == "combat.autowall") d.combatAutoWall = ParseBool(val);
+
         else if (key == "crosshair.penetration_enabled") d.penCrosshairEnabled = ParseBool(val);
         else if (key == "crosshair.opacity") d.penCrosshairOpacity = ParseFloat(val, d.penCrosshairOpacity);
         else if (key == "crosshair.penetrable_r") d.penCrosshairPenetrable[0] = ParseFloat(val, d.penCrosshairPenetrable[0]);
@@ -718,6 +743,7 @@ namespace ConfigManager {
         else if (key == "trigger.team_check") d.triggerTeamCheck = ParseBool(val);
         else if (key == "trigger.hitboxes") d.triggerHitboxes = (uint32_t)ParseInt(val, (int)d.triggerHitboxes);
         else if (key == "trigger.delay") d.triggerDelay = ParseInt(val, d.triggerDelay);
+        else if (key == "trigger.seed_trigger") d.triggerSeedTrigger = ParseBool(val);
 
         else if (key == "aim.enabled") d.aimEnabled = ParseBool(val);
         else if (key == "aim.key") d.aimKey = ParseInt(val, d.aimKey);
@@ -1241,6 +1267,7 @@ namespace ConfigManager {
         f << "trigger.team_check=" << (Triggerbot::GetTeamCheck() ? 1 : 0) << "\n";
         f << "trigger.hitboxes=" << (unsigned int)Triggerbot::GetHitboxes() << "\n";
         f << "trigger.delay=" << Triggerbot::GetDelayMs() << "\n";
+        f << "trigger.seed_trigger=" << (Triggerbot::IsSeedTrigger() ? 1 : 0) << "\n";
 
         f << "aim.enabled=" << (Aim::IsEnabled() ? 1 : 0) << "\n";
         f << "aim.key=" << Aim::GetKey() << "\n";
@@ -1273,6 +1300,21 @@ namespace ConfigManager {
         f << "combat.hitchance_shotgun=" << SemiRage::GetHitchance(3) << "\n";
         f << "combat.hitchance_sniper=" << SemiRage::GetHitchance(4) << "\n";
         f << "combat.hitchance_other=" << SemiRage::GetHitchance(5) << "\n";
+
+        f << "combat.fov_pistol=" << SemiRage::GetFov(0) << "\n";
+        f << "combat.fov_smg=" << SemiRage::GetFov(1) << "\n";
+        f << "combat.fov_rifle=" << SemiRage::GetFov(2) << "\n";
+        f << "combat.fov_shotgun=" << SemiRage::GetFov(3) << "\n";
+        f << "combat.fov_sniper=" << SemiRage::GetFov(4) << "\n";
+        f << "combat.fov_other=" << SemiRage::GetFov(5) << "\n";
+
+        f << "combat.enabled=" << (SemiRage::IsEnabled() ? 1 : 0) << "\n";
+        f << "combat.shot_delay=" << SemiRage::GetShotDelay() << "\n";
+        f << "combat.hitboxes=" << SemiRage::GetHitboxes() << "\n";
+        f << "combat.autofire=" << (SemiRage::IsAutoFire() ? 1 : 0) << "\n";
+        f << "combat.autoscope=" << (SemiRage::IsAutoScope() ? 1 : 0) << "\n";
+        f << "combat.autostop=" << (SemiRage::IsAutoStop() ? 1 : 0) << "\n";
+        f << "combat.autowall=" << (SemiRage::IsAutoWall() ? 1 : 0) << "\n";
 
         f << "crosshair.penetration_enabled=" << (SemiRage::IsPenetrationCrosshairEnabled() ? 1 : 0) << "\n";
         f << "crosshair.opacity=" << SemiRage::GetPenetrationCrosshairOpacity() << "\n";
@@ -1595,6 +1637,7 @@ namespace ConfigManager {
         Triggerbot::SetTeamCheck(misc.triggerTeamCheck);
         Triggerbot::SetHitboxes(misc.triggerHitboxes);
         Triggerbot::SetDelayMs(misc.triggerDelay);
+        Triggerbot::SetSeedTrigger(misc.triggerSeedTrigger);
 
         Aim::SetEnabled(misc.aimEnabled);
         Aim::SetKey(misc.aimKey);
@@ -1617,7 +1660,16 @@ namespace ConfigManager {
         for (int i = 0; i < 6; ++i) {
             SemiRage::SetMinDamage(i, misc.combatMinDamage[i]);
             SemiRage::SetHitchance(i, misc.combatHitchance[i]);
+            SemiRage::SetFov(i, misc.combatFov[i]);
         }
+
+        SemiRage::SetEnabled(misc.combatEnabled);
+        SemiRage::SetShotDelay(misc.combatShotDelay);
+        SemiRage::SetHitboxes(misc.combatHitboxes);
+        SemiRage::SetAutoFire(misc.combatAutoFire);
+        SemiRage::SetAutoScope(misc.combatAutoScope);
+        SemiRage::SetAutoStop(misc.combatAutoStop);
+        SemiRage::SetAutoWall(misc.combatAutoWall);
 
         SemiRage::SetPenetrationCrosshairEnabled(misc.penCrosshairEnabled);
         SemiRage::SetPenetrationCrosshairOpacity(misc.penCrosshairOpacity);
@@ -1743,8 +1795,10 @@ namespace ConfigManager {
         Grenade::SetEnabled(false);
         ThirdPerson::SetEnabled(false);
         Triggerbot::SetEnabled(false);
+        Triggerbot::SetSeedTrigger(false);
         Aim::SetEnabled(false);
         Rcs::SetEnabled(false);
+        SemiRage::SetEnabled(false);
         SemiRage::SetPenetrationCrosshairEnabled(false);
 
         Movement::SetBhop(false);

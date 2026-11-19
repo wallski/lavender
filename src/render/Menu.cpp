@@ -289,7 +289,7 @@ namespace Menu {
         int key = Triggerbot::GetKey();
         bool teamCheck = Triggerbot::GetTeamCheck();
 
-        Widgets::BeginCard("TRIGGERBOT", 3);
+        Widgets::BeginCard("TRIGGERBOT", 4);
 
         if (Widgets::Toggle("Enabled", &enabled)) {
             Triggerbot::SetEnabled(enabled);
@@ -299,6 +299,11 @@ namespace Menu {
         }
         if (Widgets::Toggle("Team check", &teamCheck)) {
             Triggerbot::SetTeamCheck(teamCheck);
+        }
+
+        bool seedTrigger = Triggerbot::IsSeedTrigger();
+        if (Widgets::Toggle("Seed trigger", &seedTrigger)) {
+            Triggerbot::SetSeedTrigger(seedTrigger);
         }
 
         Widgets::EndCard();
@@ -370,17 +375,211 @@ namespace Menu {
         ImGui::EndChild();
     }
 
-    static void DrawSemiRageHitchanceCard() {
+    static const char* StateHitgroupName(int hitgroup) {
+        switch (hitgroup) {
+        case 1: return "head";
+        case 2: return "chest";
+        case 3: return "stomach";
+        case 4: return "left arm";
+        case 5: return "right arm";
+        case 6: return "left leg";
+        case 7: return "right leg";
+        case 8: return "neck";
+        default: break;
+        }
+        return "none";
+    }
+
+    static void DrawSemiRageCombatCard() {
+        Widgets::BeginCard("SEMI-RAGE", 6);
+
+        bool enabled = SemiRage::IsEnabled();
+        if (Widgets::Toggle("Enabled", &enabled)) {
+            SemiRage::SetEnabled(enabled);
+        }
+
+        bool autoWall = SemiRage::IsAutoWall();
+        if (Widgets::Toggle("Autowall", &autoWall)) {
+            SemiRage::SetAutoWall(autoWall);
+        }
+
+        bool autoFire = SemiRage::IsAutoFire();
+        if (Widgets::Toggle("Autofire", &autoFire)) {
+            SemiRage::SetAutoFire(autoFire);
+        }
+
+        bool autoScope = SemiRage::IsAutoScope();
+        if (Widgets::Toggle("Auto scope", &autoScope)) {
+            SemiRage::SetAutoScope(autoScope);
+        }
+
+        bool autoStop = SemiRage::IsAutoStop();
+        if (Widgets::Toggle("Auto stop", &autoStop)) {
+            SemiRage::SetAutoStop(autoStop);
+        }
+
+        int shotDelay = SemiRage::GetShotDelay();
+        if (Widgets::SliderInt("Shot delay", &shotDelay, 0, 500)) {
+            SemiRage::SetShotDelay(shotDelay);
+        }
+
+        Widgets::EndCard();
+    }
+
+    static void DrawSemiRageHitboxCard() {
+        uint32_t hitboxes = SemiRage::GetHitboxes();
+
+        Widgets::BeginCard("HITBOXES", 1);
+        DrawHitboxDropdown("##semirage_hb", &hitboxes,
+            [](uint32_t mask) { SemiRage::SetHitboxes(mask); });
+        Widgets::EndCard();
+    }
+
+    static void DrawSemiRageGroupCard() {
         static int group = 0;
 
-        Widgets::BeginCard("HITCHANCE", 2);
+        Widgets::BeginCard("COMBAT", 4);
         Widgets::Combo("Group", &group, kSemiRageGroupNames,
             IM_ARRAYSIZE(kSemiRageGroupNames));
 
-        float value = SemiRage::GetHitchance(group);
-        if (Widgets::SliderFloat("Minimum", &value, 0.0f, 100.0f, "%.0f%%")) {
-            SemiRage::SetHitchance(group, value);
+        float damage = SemiRage::GetMinDamage(group);
+        if (Widgets::SliderFloat("Min damage", &damage, 0.0f, 200.0f, "%.0f")) {
+            SemiRage::SetMinDamage(group, damage);
         }
+
+        float hitchance = SemiRage::GetHitchance(group);
+        if (Widgets::SliderFloat("Hitchance", &hitchance, 0.0f, 100.0f, "%.0f%%")) {
+            SemiRage::SetHitchance(group, hitchance);
+        }
+
+        float fov = SemiRage::GetFov(group);
+        if (Widgets::SliderFloat("FOV", &fov, 0.5f, 180.0f, "%.1f")) {
+            SemiRage::SetFov(group, fov);
+        }
+
+        Widgets::EndCard();
+    }
+
+    static void DrawSemiRageDebugCard() {
+        bool debug = SemiRage::IsDebug();
+
+        Widgets::BeginCard("DEBUG", 1);
+        if (Widgets::Toggle("Overlay", &debug)) {
+            SemiRage::SetDebug(debug);
+        }
+        Widgets::EndCard();
+    }
+
+    static void DrawSemiRageStateCards() {
+        SemiRage::Snapshot s{};
+        SemiRage::GetSnapshot(s);
+
+        const bool live = s.valid;
+        const bool armed = live && s.combatActive;
+        const bool hasTarget = live && s.targetValid;
+
+        char value[96];
+
+        Widgets::BeginCard("STATE", 5);
+
+        Widgets::StatRow("Status",
+            !live ? "waiting for player" : armed ? "armed" : "idle", armed);
+
+        Widgets::StatRow("Weapon",
+            s.weaponValid && s.weaponName[0] ? s.weaponName : "none");
+
+        if (s.weaponValid && s.clip >= 0) {
+            snprintf(value, sizeof(value), "%d / %d", s.clip, s.maxClip);
+        }
+        else {
+            snprintf(value, sizeof(value), "-");
+        }
+        Widgets::StatRow("Clip", value);
+
+        snprintf(value, sizeof(value), "%d", s.enemyCount);
+        Widgets::StatRow("Enemies", value);
+
+        snprintf(value, sizeof(value), "%.4f", s.accuracyPenalty);
+        Widgets::StatRow("Inaccuracy", value);
+
+        Widgets::EndCard();
+
+        Widgets::BeginCard("TARGET", 5);
+
+        Widgets::StatRow("State",
+            hasTarget ? (s.targetVisible ? "visible" : "wallbang") : "none",
+            hasTarget);
+
+        if (hasTarget) {
+            snprintf(value, sizeof(value), "%d hp", s.targetHealth);
+        }
+        else {
+            snprintf(value, sizeof(value), "-");
+        }
+        Widgets::StatRow("Health", value);
+
+        if (hasTarget) {
+            snprintf(value, sizeof(value), "%.1f m", s.targetDistance);
+        }
+        else {
+            snprintf(value, sizeof(value), "-");
+        }
+        Widgets::StatRow("Distance", value);
+
+        if (hasTarget) {
+            snprintf(value, sizeof(value), "%.2f deg", s.targetAngle);
+        }
+        else {
+            snprintf(value, sizeof(value), "-");
+        }
+        Widgets::StatRow("Angle", value);
+
+        Widgets::StatRow("Hitbox",
+            hasTarget ? StateHitgroupName(s.targetHitgroup) : "none");
+
+        Widgets::EndCard();
+
+        Widgets::BeginCard("GATES", 6);
+
+        if (hasTarget) {
+            snprintf(value, sizeof(value), "%.0f / %.0f",
+                s.targetDamage, s.minDamage);
+        }
+        else {
+            snprintf(value, sizeof(value), "-");
+        }
+        Widgets::StatRow("Damage", value, hasTarget && s.targetDamageOk);
+
+        if (hasTarget && s.hitchanceValid) {
+            snprintf(value, sizeof(value), "%.0f%% / %.0f%%",
+                s.hitchance, s.minHitchance);
+        }
+        else {
+            snprintf(value, sizeof(value), "-");
+        }
+        Widgets::StatRow("Hitchance", value, hasTarget && s.targetHitchanceOk);
+
+        if (hasTarget) {
+            snprintf(value, sizeof(value), "%.2f / %.2f deg",
+                s.aimError, s.aimTolerance);
+        }
+        else {
+            snprintf(value, sizeof(value), "-");
+        }
+        Widgets::StatRow("Aim error", value,
+            hasTarget && s.aimError <= s.aimTolerance);
+
+        Widgets::StatRow("Fire",
+            s.aimFired ? "fired" : hasTarget && armed ? "holding" : "-",
+            s.aimFired);
+
+        Widgets::StatRow("Scope",
+            s.aimScoped ? "scoped" : s.aimScoping ? "scoping" : "-",
+            s.aimScoped);
+
+        Widgets::StatRow("Auto stop",
+            s.aimStopping ? "active" : "-", s.aimStopping);
+
         Widgets::EndCard();
     }
 
@@ -392,16 +591,10 @@ namespace Menu {
         ImGui::BeginChild("##semirage_col_left", ImVec2(colW, 0), false,
             ImGuiWindowFlags_NoScrollWithMouse);
         Widgets::SmoothScroll();
-
-        bool debug = SemiRage::IsDebug();
-        Widgets::BeginCard("DEBUG", 1);
-        if (Widgets::Toggle("Overlay", &debug)) {
-            SemiRage::SetDebug(debug);
-        }
-        Widgets::EndCard();
-
-        DrawSemiRageHitchanceCard();
-
+        DrawSemiRageCombatCard();
+        DrawSemiRageHitboxCard();
+        DrawSemiRageGroupCard();
+        DrawSemiRageDebugCard();
         ImGui::EndChild();
 
         ImGui::SameLine(0, gap);
@@ -409,16 +602,7 @@ namespace Menu {
         ImGui::BeginChild("##semirage_col_right", ImVec2(colW, 0), false,
             ImGuiWindowFlags_NoScrollWithMouse);
         Widgets::SmoothScroll();
-
-        SemiRage::Snapshot snapshot{};
-        SemiRage::GetSnapshot(snapshot);
-
-        char summary[1024];
-        SemiRage::BuildSummary(snapshot, summary, sizeof(summary));
-
-        Widgets::SectionHeader("STATE");
-        Widgets::TextMuted(summary);
-
+        DrawSemiRageStateCards();
         ImGui::EndChild();
     }
 

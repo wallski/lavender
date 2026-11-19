@@ -42,6 +42,12 @@ namespace Lagcomp {
         int tick = 0;
     };
 
+    struct BoneSnapshot {
+        Vec3 position{};
+        float simTime = 0.0f;
+        int tick = 0;
+    };
+
     bool Initialize();
     void Shutdown();
 
@@ -51,6 +57,7 @@ namespace Lagcomp {
     Record* GetOldestWasValid(uintptr_t pawn);
     std::vector<Record*> GetValidRecords(uintptr_t pawn);
     std::vector<RenderSnapshot> GetRenderSnapshots(uintptr_t pawn);
+    std::vector<BoneSnapshot> GetBoneSnapshots(uintptr_t pawn, int boneIndex);
 
     void Apply(Record& r);
     void Restore(Record& r);

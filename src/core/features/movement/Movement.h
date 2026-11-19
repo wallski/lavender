@@ -19,6 +19,9 @@ namespace Movement {
     bool IsQuickPeek();
     void SetQuickPeek(bool enabled);
 
+    bool IsQuickPeekReturning();
+    void RequestQuickPeekReturn();
+
     int  GetQuickPeekMode();
     void SetQuickPeekMode(int mode);
 

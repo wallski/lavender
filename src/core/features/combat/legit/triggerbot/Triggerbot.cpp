@@ -2,7 +2,12 @@
 #include "Triggerbot.h"
 #include "UsercmdLayout.h"
 #include "../../CombatShared.h"
+#include "../../WeaponData.h"
+#include "../../Spread.h"
+#include "../rcs/Rcs.h"
 #include "../../../../../core/hooks/CreateMoveHook.h"
+#include "../../../../../core/memory/Proto.h"
+#include "../../../../../core/diagnostics/Log.h"
 #include "../../../../../config/OffsetConfig.h"
 #include "../../../../../render/Renderer.h"
 #include "../../../../../core/systems/Tracing.h"
@@ -16,6 +21,7 @@ namespace Triggerbot {
     static volatile LONG g_teamCheck = 1;
     static volatile LONG g_hitboxes = 0x01;
     static volatile LONG g_delay_ms = 60;
+    static volatile LONG g_seedTrigger = 0;
 
     // Level signal, not a consume-once flag. Tick() (render thread) publishes
     // where the crosshair is; the CreateMove callback (game thread) only reads
@@ -23,6 +29,7 @@ namespace Triggerbot {
     // which is what made the old trigger drop shots at random.
     static std::atomic<bool>     g_onTarget{ false };
     static std::atomic<uint64_t> g_onTargetSince{ 0 };
+    static std::atomic<uintptr_t> g_targetPawn{ 0 };
 
     static constexpr uint32_t HB_HEAD = 1u << 0;
     static constexpr uint32_t HB_NECK = 1u << 1;
@@ -35,6 +42,224 @@ namespace Triggerbot {
     static void ClearOnTarget() {
         g_onTarget.store(false, std::memory_order_relaxed);
         g_onTargetSince.store(0, std::memory_order_relaxed);
+        g_targetPawn.store(0, std::memory_order_relaxed);
+    }
+
+    static bool ReadyToFire() {
+        if (g_enabled == 0) return false;
+        if (!g_onTarget.load(std::memory_order_relaxed)) return false;
+
+        const uint64_t since = g_onTargetSince.load(std::memory_order_relaxed);
+        if (since == 0) return false;
+
+        const uint64_t now = GetTickCount64();
+        if (now < since) return false;
+        if (now - since < (uint64_t)g_delay_ms) return false;
+
+        return true;
+    }
+
+    static uintptr_t ReadPtr(uintptr_t addr) {
+        if (addr < 0x10000) return 0;
+        __try { return *reinterpret_cast<uintptr_t*>(addr); }
+        __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    }
+
+    static int ReadI32(uintptr_t addr) {
+        if (addr < 0x10000) return 0;
+        __try { return *reinterpret_cast<int*>(addr); }
+        __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    }
+
+    static int GlobalTick() {
+        const uintptr_t gv = ReadPtr(OffsetConfig::globals.dwGlobalVars);
+        if (gv < 0x10000) return 0;
+        return ReadI32(gv + 0x44);
+    }
+
+    static proto::base_usercmd_pb* CommandBase(UsercmdLayout* cmd) {
+        if (!cmd) return nullptr;
+        const uintptr_t pbRaw = reinterpret_cast<uintptr_t>(cmd->pb.base);
+        if (pbRaw < 0x10000) return nullptr;
+        return reinterpret_cast<proto::base_usercmd_pb*>(pbRaw + proto::message_impl_offset);
+    }
+
+    static bool ReadViewAngles(Vec3& out) {
+        const uintptr_t va = OffsetConfig::globals.dwViewAngles;
+        if (!va) return false;
+
+        Vec3 a{};
+        __try { a = *reinterpret_cast<Vec3*>(va); }
+        __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+
+        if (!std::isfinite(a.x) || !std::isfinite(a.y)) return false;
+        out = Vec3(a.x, a.y, 0.0f);
+        return true;
+    }
+
+    static bool ReadCmdAngles(UsercmdLayout* cmd, Vec3& out, bool* fromCmd = nullptr) {
+        if (fromCmd) *fromCmd = false;
+
+        proto::base_usercmd_pb* base = CommandBase(cmd);
+        if (base && base->m_viewangles) {
+            proto::msg_qangle* va = proto::impl_ptr<proto::msg_qangle>(base->m_viewangles);
+            if (va) {
+                const Vec3 a(va->x(), va->y(), 0.0f);
+                if (std::isfinite(a.x) && std::isfinite(a.y)) {
+                    out = a;
+                    if (fromCmd) *fromCmd = true;
+                    return true;
+                }
+            }
+        }
+
+        return ReadViewAngles(out);
+    }
+
+    static int ReadCmdClientTick(UsercmdLayout* cmd) {
+        proto::base_usercmd_pb* base = CommandBase(cmd);
+        if (!base) return 0;
+        int t = 0;
+        __try { t = base->m_client_tick; }
+        __except (EXCEPTION_EXECUTE_HANDLER) { t = 0; }
+        return t;
+    }
+
+    static bool TraceHitsPawn(uintptr_t localPawn, uintptr_t targetPawn,
+        const Vec3& from, const Vec3& to)
+    {
+        auto filter = Tracing::MakeFilter(localPawn, 0x1c3003, 4);
+        auto result = Tracing::Trace(
+            math::vector3(from.x, from.y, from.z),
+            math::vector3(to.x, to.y, to.z), filter);
+        return result.hitEntity == targetPawn;
+    }
+
+    struct SeedDiag {
+        int tick = 0;
+        int clientTick = 0;
+        bool fromCmd = false;
+        bool anglesOk = false;
+        Vec3 angles{};
+        int defIndex = 0;
+        int pellets = 1;
+        int weaponMode = 0;
+        float recoilIndex = 0.0f;
+        float inaccuracy = 0.0f;
+        float spread = 0.0f;
+        uint32_t seed[2] = {};
+        bool hit[2] = {};
+        const char* reason = "none";
+    };
+
+    static void LogSeedDiag(const SeedDiag& d, bool fired) {
+        static int s_lastTick = -1;
+        if (d.tick == s_lastTick) return;
+        s_lastTick = d.tick;
+
+        LogFile("[seed] t=%d ct=%d src=%s ang=%d a=%.3f/%.3f def=%d pel=%d mr=%d ri=%.2f "
+            "inacc=%.4f spr=%.4f s0=%u h0=%d s1=%u h1=%d fire=%d r=%s\n",
+            d.tick, d.clientTick, d.fromCmd ? "cmd" : "view", d.anglesOk ? 1 : 0,
+            (double)d.angles.x, (double)d.angles.y,
+            d.defIndex, d.pellets, d.weaponMode, (double)d.recoilIndex,
+            (double)d.inaccuracy, (double)d.spread,
+            d.seed[0], d.hit[0] ? 1 : 0, d.seed[1], d.hit[1] ? 1 : 0,
+            fired ? 1 : 0, d.reason);
+    }
+
+    static bool SeedShotHits(UsercmdLayout* cmd) {
+        SeedDiag d{};
+        bool fired = false;
+        d.tick = GlobalTick();
+
+        do {
+            if (!Spread::Ready()) { d.reason = "notready"; break; }
+
+            const uintptr_t targetPawn = g_targetPawn.load(std::memory_order_relaxed);
+            if (!targetPawn) { d.reason = "notarget"; break; }
+
+            const uintptr_t localPawn = CombatShared::GetLocalPawn();
+            if (!localPawn) { d.reason = "nopawn"; break; }
+
+            WeaponData::Entry weapon;
+            if (!WeaponData::ReadActive(weapon) || !WeaponData::IsGun(weapon)) {
+                d.reason = "noweapon";
+                break;
+            }
+            if (weapon.clip == 0) { d.reason = "noclip"; break; }
+
+            d.defIndex = weapon.defIndex;
+            d.weaponMode = weapon.weaponMode;
+            d.recoilIndex = weapon.recoilIndex;
+
+            Vec3 cmdAngles;
+            if (!ReadCmdAngles(cmd, cmdAngles, &d.fromCmd)) { d.reason = "noangles"; break; }
+            d.anglesOk = true;
+            d.angles = cmdAngles;
+            d.clientTick = ReadCmdClientTick(cmd);
+
+            const int tick = d.tick;
+            if (tick <= 0) { d.reason = "notick"; break; }
+
+            Vec3 eye;
+            if (!CombatShared::GetEyePosition(localPawn, eye)) { d.reason = "noeye"; break; }
+
+            Vec3 dirAngles = cmdAngles;
+            float punchPitch = 0.0f;
+            float punchYaw = 0.0f;
+            if (Rcs::GetPunch(punchPitch, punchYaw)) {
+                dirAngles.x += punchPitch;
+                dirAngles.y += punchYaw;
+            }
+
+            Vec3 forward, right, up;
+            Spread::AngleVectors(dirAngles, &forward, &right, &up);
+
+            const float inaccuracy = Spread::GetInaccuracy(weapon.weapon);
+            const float spread = Spread::GetWeaponSpread(weapon.weapon);
+            const float range = weapon.range > 0.0f ? weapon.range : 8192.0f;
+            d.inaccuracy = inaccuracy;
+            d.spread = spread;
+
+            int pellets = weapon.numBullets;
+            if (pellets < 1) pellets = 1;
+            if (pellets > 16) pellets = 16;
+            d.pellets = pellets;
+
+            bool allHit = true;
+            for (int offset = 0; offset < 2; ++offset) {
+                const uint32_t seed = Spread::GetSeed(cmdAngles, tick - 1 + offset);
+                d.seed[offset] = seed;
+                if (seed == 0) { allHit = false; d.reason = "seed0"; continue; }
+
+                float spreadX[16] = {};
+                float spreadY[16] = {};
+                Spread::CalculateSpread(weapon.defIndex, pellets, weapon.weaponMode,
+                    seed + 1, inaccuracy, spread, weapon.recoilIndex, spreadX, spreadY);
+
+                bool pelletHit = false;
+                for (int i = 0; i < pellets; ++i) {
+                    const Vec3 direction =
+                        (forward + right * spreadX[i] + up * spreadY[i]).Normalized();
+                    const Vec3 end = eye + direction * range;
+                    if (TraceHitsPawn(localPawn, targetPawn, eye, end)) {
+                        pelletHit = true;
+                        break;
+                    }
+                }
+
+                d.hit[offset] = pelletHit;
+                if (!pelletHit) {
+                    allHit = false;
+                    d.reason = (offset == 0) ? "miss0" : "miss1";
+                }
+            }
+
+            if (allHit) { d.reason = "hit"; fired = true; }
+        } while (0);
+
+        LogSeedDiag(d, fired);
+        return fired;
     }
 
     // Only ever writes the attack bit; it never clears it. The old callback
@@ -43,21 +268,27 @@ namespace Triggerbot {
     static void OnCreateMoveInternal(void* cmdPtr) {
         UsercmdLayout* cmd = reinterpret_cast<UsercmdLayout*>(cmdPtr);
         if (!cmd) return;
-        if (g_enabled == 0) return;
-        if (!g_onTarget.load(std::memory_order_relaxed)) return;
+        if (!ReadyToFire()) return;
 
-        const uint64_t since = g_onTargetSince.load(std::memory_order_relaxed);
-        if (since == 0) return;
+        if (g_seedTrigger != 0) return;
 
-        const uint64_t now = GetTickCount64();
-        if (now < since) return;
-        if (now - since < (uint64_t)g_delay_ms) return;
+        cmd->buttons.value |= 1ull;
+    }
+
+    static void OnCreateMoveLate(void* cmdPtr) {
+        UsercmdLayout* cmd = reinterpret_cast<UsercmdLayout*>(cmdPtr);
+        if (!cmd) return;
+        if (!ReadyToFire()) return;
+        if (g_seedTrigger == 0) return;
+
+        if (!SeedShotHits(cmd)) return;
 
         cmd->buttons.value |= 1ull;
     }
 
     bool Initialize() {
         CreateMoveHook::Register(&OnCreateMoveInternal);
+        CreateMoveHook::RegisterLate(&OnCreateMoveLate);
         return true;
     }
 
@@ -88,6 +319,11 @@ namespace Triggerbot {
         if (ms < 0) ms = 0;
         if (ms > 2000) ms = 2000;
         InterlockedExchange(&g_delay_ms, ms);
+    }
+
+    bool IsSeedTrigger() { return g_seedTrigger != 0; }
+    void SetSeedTrigger(bool enabled) {
+        InterlockedExchange(&g_seedTrigger, enabled ? 1 : 0);
     }
 
     static bool IsGameFocused() {
@@ -225,14 +461,17 @@ namespace Triggerbot {
         const auto enemies = CombatShared::GetEnemiesCached();
 
         bool hasTarget = false;
+        uintptr_t targetPawn = 0;
         for (const auto& e : enemies) {
             if (e.health <= 0) continue;
             if (!e.pawn) continue;
             if (teamCheck && e.team == localTeam) continue;
-            if (CheckEnemy(localPawn, e, hb, cx, cy)) { hasTarget = true; break; }
+            if (CheckEnemy(localPawn, e, hb, cx, cy)) { hasTarget = true; targetPawn = e.pawn; break; }
         }
 
         if (!hasTarget) { ClearOnTarget(); return; }
+
+        g_targetPawn.store(targetPawn, std::memory_order_relaxed);
 
         // Keep the original acquisition time while we stay on target so the
         // delay is measured from when the crosshair first landed.

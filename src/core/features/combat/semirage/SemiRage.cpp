@@ -3,8 +3,14 @@
 #include "../CombatShared.h"
 #include "../WeaponData.h"
 #include "../Spread.h"
+#include "../legit/rcs/Rcs.h"
+#include "../legit/triggerbot/UsercmdLayout.h"
+#include "../../movement/Movement.h"
 #include "../../../../config/OffsetConfig.h"
+#include "../../../../render/Renderer.h"
 #include "../../../hooks/CreateMoveHook.h"
+#include "../../../memory/Proto.h"
+#include "../../../systems/cstypes.hpp"
 #include "../../../systems/schemas/Schemas.h"
 #include "../../../systems/systems.hpp"
 #include "../../../systems/Tracing.h"
@@ -16,6 +22,8 @@
 #include <mutex>
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
+#include <vector>
 
 namespace SemiRage {
 
@@ -37,12 +45,86 @@ namespace SemiRage {
         60.0f, 60.0f, 60.0f, 40.0f, 70.0f, 60.0f
     };
 
+    static const float kDefaultFov[kGroupCount] = {
+        20.0f, 25.0f, 30.0f, 20.0f, 15.0f, 20.0f
+    };
+
     static float g_minDamage[kGroupCount] = {
         25.0f, 20.0f, 30.0f, 15.0f, 50.0f, 25.0f
     };
     static float g_hitchance[kGroupCount] = {
         60.0f, 60.0f, 60.0f, 40.0f, 70.0f, 60.0f
     };
+    static float g_fov[kGroupCount] = {
+        20.0f, 25.0f, 30.0f, 20.0f, 15.0f, 20.0f
+    };
+
+    static volatile LONG g_enabled = 0;
+    static volatile LONG g_autoFire = 1;
+    static volatile LONG g_autoScope = 1;
+    static volatile LONG g_autoStop = 1;
+    static volatile LONG g_autoWall = 1;
+    static volatile LONG g_shotDelay = 0;
+    static volatile LONG g_hitboxes = 1;
+
+    static int g_scopeCooldown = 0;
+    static bool g_scopePressed = false;
+    static int g_scopePressTick = -1;
+    static ULONGLONG g_lastFireMs = 0;
+
+    static bool      g_stopActive = false;
+    static ULONGLONG g_stopStartMs = 0;
+    static ULONGLONG g_stopReleaseUntilMs = 0;
+    static constexpr ULONGLONG kStopHoldMs = 250;
+    static constexpr ULONGLONG kStopReleaseMs = 400;
+
+    static constexpr uint32_t HB_HEAD = 1u << 0;
+    static constexpr uint32_t HB_NECK = 1u << 1;
+    static constexpr uint32_t HB_CHEST = 1u << 2;
+    static constexpr uint32_t HB_STOMACH = 1u << 3;
+    static constexpr uint32_t HB_PELVIS = 1u << 4;
+    static constexpr uint32_t HB_ARMS = 1u << 5;
+    static constexpr uint32_t HB_LEGS = 1u << 6;
+
+    struct PartBones {
+        uint32_t bit;
+        int      first;
+        int      second;
+    };
+
+    static const PartBones kParts[] = {
+        { HB_HEAD,    (int)cstypes::bone_ids::head,           -1 },
+        { HB_NECK,    (int)cstypes::bone_ids::neck,           -1 },
+        { HB_CHEST,   (int)cstypes::bone_ids::spine_2,        -1 },
+        { HB_STOMACH, (int)cstypes::bone_ids::spine_1,        -1 },
+        { HB_PELVIS,  (int)cstypes::bone_ids::pelvis,         -1 },
+        { HB_ARMS,    (int)cstypes::bone_ids::left_shoulder,
+                      (int)cstypes::bone_ids::right_shoulder },
+        { HB_LEGS,    (int)cstypes::bone_ids::left_hip,
+                      (int)cstypes::bone_ids::right_hip },
+    };
+
+    static bool FireDelayElapsed() {
+        const int ms = (int)g_shotDelay;
+        if (ms <= 0 || g_lastFireMs == 0) return true;
+        return (GetTickCount64() - g_lastFireMs) >= (ULONGLONG)ms;
+    }
+
+    static void ResetStopCycle() {
+        g_stopActive = false;
+        g_stopStartMs = 0;
+        g_stopReleaseUntilMs = 0;
+    }
+
+    static bool WeaponCycleReady(const WeaponData::Entry& weapon, ULONGLONG now) {
+        if (weapon.clip == 0) return false;
+        if (!FireDelayElapsed()) return false;
+        if (g_lastFireMs != 0 && weapon.cycleTime > 0.0f) {
+            const ULONGLONG cycleMs = (ULONGLONG)(weapon.cycleTime * 1000.0f);
+            if (now - g_lastFireMs < cycleMs) return false;
+        }
+        return true;
+    }
 
     static constexpr int kHitchanceSamples = 128;
     static constexpr int kMaxPellets = 16;
@@ -121,6 +203,14 @@ namespace SemiRage {
         return true;
     }
 
+    static bool IsGameFocused() {
+        HWND fg = GetForegroundWindow();
+        if (!fg) return false;
+        DWORD pid = 0;
+        GetWindowThreadProcessId(fg, &pid);
+        return pid == GetCurrentProcessId();
+    }
+
     struct Candidate {
         uintptr_t pawn = 0;
         Vec3      aimPoint{};
@@ -136,6 +226,9 @@ namespace SemiRage {
         int   hitgroup = -1;
         int   hitbox = -1;
         bool  penetrated = false;
+        int   hits = 0;
+        bool  blocked = false;
+        bool  badHitbox = false;
     };
 
     static Vec3 ForwardFromAngles(const Vec3& angles) {
@@ -232,6 +325,8 @@ namespace SemiRage {
         bullet.penetrationCount = 5;
         bullet.stopped = false;
 
+        out.hits = numHits;
+
         bool penetrated = false;
         const uintptr_t hitArray = (uintptr_t)trace.hitArrayPointer;
         const uintptr_t surfaceArray = (uintptr_t)trace.arrayPointer;
@@ -244,9 +339,11 @@ namespace SemiRage {
             bullet.tailLength = trace.direction.length();
 
             if (Tracing::HandleBulletPenetration(&trace, &bullet, entry, localTeam, nullptr)) {
+                out.blocked = true;
                 break;
             }
             if (bullet.penetrationCount <= 0 || bullet.stopped) {
+                out.blocked = true;
                 break;
             }
 
@@ -285,7 +382,10 @@ namespace SemiRage {
                 hitgroup = ReadI32((uintptr_t)result.hitboxData + 0x38);
                 hitbox = ReadI32((uintptr_t)result.hitboxData + 0x40);
             }
-            if (hitgroup < 1 || hitgroup > 8) continue;
+            if (hitgroup < 1 || hitgroup > 8) {
+                out.badHitbox = true;
+                continue;
+            }
 
             const Vec3 hitPos(result.endPos.x, result.endPos.y, result.endPos.z);
             const float travel = (hitPos - start).Length();
@@ -436,15 +536,24 @@ namespace SemiRage {
         Vec3 eye;
         if (!CombatShared::GetEyePosition(pawn, eye)) return false;
 
+        Vec3 aimPoint;
+        if (!CombatShared::GetBonePosition(pawn, kHeadBone, aimPoint)) {
+            aimPoint = eye;
+        }
+
         out.pawn = pawn;
-        out.aimPoint = eye;
+        out.aimPoint = aimPoint;
         out.health = health;
         out.team = (int)ReadU8(pawn + OffsetConfig::fields.m_iTeamNum);
         out.distance = (eye - localEye).Length() * kUnitToMeters;
         out.angle = CombatShared::AngleDistance(view,
-            CombatShared::CalculateAngle(localEye, eye));
+            CombatShared::CalculateAngle(localEye, aimPoint));
 
         return true;
+    }
+
+    static bool ResolveBonePoint(uintptr_t pawn, int bone, Vec3& out) {
+        return CombatShared::GetBonePosition(pawn, bone, out);
     }
 
     struct HitchanceResult {
@@ -519,9 +628,223 @@ namespace SemiRage {
         out.percent = (float)hits * 100.0f / (float)kHitchanceSamples;
     }
 
-    static void BuildSnapshot() {
+    static constexpr uintptr_t kBtnAttack = 1ull << 0;
+    static constexpr uintptr_t kBtnAttack2 = 1ull << 11;
+
+    static float ClampPitch(float pitch) {
+        if (pitch > 89.0f) return 89.0f;
+        if (pitch < -89.0f) return -89.0f;
+        return pitch;
+    }
+
+    static proto::base_usercmd_pb* CommandBase(UsercmdLayout* cmd) {
+        if (!cmd) return nullptr;
+        const uintptr_t raw = reinterpret_cast<uintptr_t>(cmd->pb.base);
+        if (raw < 0x10000) return nullptr;
+        return reinterpret_cast<proto::base_usercmd_pb*>(raw + proto::message_impl_offset);
+    }
+
+    static void WriteAngles(UsercmdLayout* cmd, const Vec3& angles) {
+        if (OffsetConfig::globals.dwViewAngles) {
+            __try {
+                *reinterpret_cast<Vec3*>(OffsetConfig::globals.dwViewAngles) = angles;
+            }
+            __except (EXCEPTION_EXECUTE_HANDLER) {}
+        }
+
+        proto::base_usercmd_pb* base = CommandBase(cmd);
+        if (!base) return;
+
+        __try {
+            if (!base->m_viewangles) return;
+            proto::msg_qangle* va = proto::impl_ptr<proto::msg_qangle>(base->m_viewangles);
+            if (!va) return;
+            base->m_has_bits.set(0x4u);
+            va->set_x(angles.x);
+            va->set_y(angles.y);
+            va->set_z(0.0f);
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+
+    static bool WeaponHasScope(const WeaponData::Entry& weapon) {
+        if (weapon.weaponType == 5) return true;
+        return weapon.defIndex == 8 || weapon.defIndex == 13;
+    }
+
+    static Vec3 ReadLocalVelocity(uintptr_t pawn) {
+        if (!OffsetConfig::fields.m_vecAbsVelocity) return Vec3();
+        return ReadVec3(pawn + OffsetConfig::fields.m_vecAbsVelocity);
+    }
+
+    static void ApplyCounterStrafe(UsercmdLayout* cmd, proto::base_usercmd_pb* base,
+        uintptr_t localPawn, float viewYaw)
+    {
+        if (!cmd || !base || !IsUserPtr(localPawn)) return;
+
+        const int flags = ReadI32(localPawn + OffsetConfig::fields.m_fFlags);
+        if ((flags & 1) == 0) return;
+
+        const Vec3 velocity = ReadLocalVelocity(localPawn);
+        const float speed = sqrtf(velocity.x * velocity.x + velocity.y * velocity.y);
+        if (speed < 1.0f) {
+            base->set_forwardmove(0.0f);
+            base->set_leftmove(0.0f);
+            return;
+        }
+
+        constexpr float kRadToDeg = 180.0f / 3.14159265359f;
+        constexpr float kDegToRad = 3.14159265359f / 180.0f;
+
+        const float targetYaw = atan2f(-velocity.y, -velocity.x) * kRadToDeg;
+
+        float delta = targetYaw - viewYaw;
+        while (delta > 180.0f) delta -= 360.0f;
+        while (delta < -180.0f) delta += 360.0f;
+
+        const float rad = delta * kDegToRad;
+        base->set_forwardmove(cosf(rad));
+        base->set_leftmove(sinf(rad));
+    }
+
+    static void RunCombat(UsercmdLayout* cmd, Snapshot& snap, const Candidate& target,
+        const WeaponData::Entry& weapon, const PenResult& pen, const HitchanceResult& hc,
+        const Vec3& eye, const Vec3& view, uintptr_t localPawn, int localTeam)
+    {
+        if (!cmd) return;
+
+        proto::base_usercmd_pb* base = CommandBase(cmd);
+        if (!base) return;
+
+        Vec3 desired = CombatShared::CalculateAngle(eye, target.aimPoint);
+
+        float punchPitch = 0.0f;
+        float punchYaw = 0.0f;
+        if (Rcs::GetPunch(punchPitch, punchYaw)) {
+            desired.x -= punchPitch;
+            desired.y -= punchYaw;
+            snap.aimPunch[0] = punchPitch;
+            snap.aimPunch[1] = punchYaw;
+        }
+
+        CombatShared::NormalizeAngles(desired);
+        desired.x = ClampPitch(desired.x);
+        if (!std::isfinite(desired.x) || !std::isfinite(desired.y)) return;
+
+        const float error = CombatShared::AngleDistance(view, desired);
+
+        WriteAngles(cmd, desired);
+        Rcs::SetSuppressed(true);
+
+        const float distanceUnits = (target.aimPoint - eye).Length();
+        float tolerance = atan2f(3.6f, distanceUnits > 1.0f ? distanceUnits : 1.0f)
+            * (180.0f / 3.14159265359f);
+        if (tolerance < 0.25f) tolerance = 0.25f;
+        if (tolerance > 6.0f) tolerance = 6.0f;
+        tolerance += 0.35f;
+
+        const int group = snap.weaponGroup;
+        const bool damageOk = pen.hit && pen.damage >= GetMinDamage(group);
+        const bool hitchanceOk = !hc.valid
+            || !snap.targetVisible
+            || hc.percent >= GetHitchance(group);
+
+        snap.aimWriting = true;
+        snap.aimError = error;
+        snap.aimTolerance = tolerance;
+        snap.targetDamageOk = damageOk;
+        snap.targetHitchanceOk = hitchanceOk;
+
+        const bool wantsScope = (g_autoScope != 0) && WeaponHasScope(weapon);
+        const bool scoped = OffsetConfig::fields.m_bIsScoped
+            && ReadBool(localPawn + OffsetConfig::fields.m_bIsScoped);
+
+        snap.aimScoped = scoped;
+        snap.scopeCooldown = g_scopeCooldown;
+
+        const ULONGLONG now = GetTickCount64();
+        const bool returning = Movement::IsQuickPeekReturning();
+
+        if (!g_autoStop) {
+            ResetStopCycle();
+        }
+
+        if (g_stopActive && returning) {
+            g_stopActive = false;
+            g_stopStartMs = 0;
+        }
+
+        if (g_stopActive && now - g_stopStartMs >= kStopHoldMs) {
+            g_stopActive = false;
+            g_stopStartMs = 0;
+            g_stopReleaseUntilMs = now + kStopReleaseMs;
+        }
+
+        const bool stopReady = g_autoStop != 0 && !returning && damageOk
+            && error <= tolerance * 2.0f && WeaponCycleReady(weapon, now);
+
+        if (!g_stopActive && stopReady && now >= g_stopReleaseUntilMs) {
+            g_stopActive = true;
+            g_stopStartMs = now;
+        }
+
+        if (g_stopActive) {
+            ApplyCounterStrafe(cmd, base, localPawn, desired.y);
+            snap.aimStopping = true;
+        }
+
+        if (wantsScope && !scoped) {
+            if (g_scopeCooldown == 0) {
+                cmd->buttons.value |= kBtnAttack2;
+                cmd->buttons.value_changed |= kBtnAttack2;
+                g_scopePressed = true;
+                g_scopePressTick = snap.tick;
+                g_scopeCooldown = 8;
+
+                if (g_debug != 0) {
+                    LogFile("[SemiRage] scope press t=%d weapon=%s btn=0x%llX\n",
+                        snap.tick, snap.weaponName,
+                        (unsigned long long)cmd->buttons.value);
+                }
+            }
+            snap.aimScoping = true;
+            return;
+        }
+
+        const bool fireBase = g_autoFire != 0 && damageOk
+            && error <= tolerance && weapon.clip != 0
+            && g_scopeCooldown == 0 && FireDelayElapsed();
+
+        if (fireBase && hitchanceOk) {
+            cmd->buttons.value |= kBtnAttack;
+            snap.aimFired = true;
+            g_lastFireMs = GetTickCount64();
+            g_stopActive = false;
+            g_stopStartMs = 0;
+            g_stopReleaseUntilMs = g_lastFireMs + kStopReleaseMs;
+            Movement::RequestQuickPeekReturn();
+
+            if (g_debug != 0) {
+                LogFile("[SemiRage] fire t=%d dmg=%.1f hc=%.0f%% err=%.2f/%.2f "
+                    "vis=%d\n",
+                    snap.tick, pen.damage, hc.valid ? hc.percent : -1.0f,
+                    error, tolerance, snap.targetVisible ? 1 : 0);
+            }
+        }
+    }
+
+    static void BuildSnapshot(UsercmdLayout* cmd) {
         Snapshot snap{};
         snap.tick = GlobalTick();
+
+        Rcs::SetSuppressed(false);
+
+        if (g_scopePressed && cmd
+            && (snap.tick != g_scopePressTick || g_enabled == 0)) {
+            cmd->buttons.value &= ~kBtnAttack2;
+            cmd->buttons.value_changed |= kBtnAttack2;
+            g_scopePressed = false;
+        }
 
         const uintptr_t localPawn = CombatShared::GetLocalPawn();
         if (!IsUserPtr(localPawn)) {
@@ -530,7 +853,23 @@ namespace SemiRage {
             return;
         }
 
+        const bool alive = ReadI32(localPawn + OffsetConfig::fields.m_iHealth) > 0
+            && (int)ReadU8(localPawn + OffsetConfig::fields.m_lifeState) == 0;
+
+        const bool armed = alive
+            && (g_enabled != 0)
+            && !Renderer::IsMenuOpen()
+            && IsGameFocused();
+
         snap.valid = true;
+
+        if (!armed) {
+            g_scopeCooldown = 0;
+            ResetStopCycle();
+        }
+        else if (g_scopeCooldown > 0) {
+            g_scopeCooldown--;
+        }
 
         WeaponData::Entry weapon;
         if (WeaponData::ReadActive(weapon)) {
@@ -551,6 +890,7 @@ namespace SemiRage {
         Vec3 localEye;
         Vec3 view;
         if (!CombatShared::GetEyePosition(localPawn, localEye) || !ReadViewAngles(view)) {
+            ResetStopCycle();
             std::lock_guard<std::mutex> lock(g_mtx);
             g_snapshot = snap;
             return;
@@ -558,7 +898,16 @@ namespace SemiRage {
 
         const int localTeam = (int)ReadU8(localPawn + OffsetConfig::fields.m_iTeamNum);
 
-        Candidate best{};
+        const bool haveGun = snap.weaponValid && WeaponData::IsGun(weapon);
+        const bool active = armed && haveGun;
+
+        if (!active) ResetStopCycle();
+
+        snap.combatActive = armed;
+
+        std::vector<Candidate> candidates;
+        candidates.reserve(16);
+
         int enemies = 0;
         int controllers = 0;
         int pawns = 0;
@@ -572,9 +921,7 @@ namespace SemiRage {
             if (candidate.team == localTeam) return;
 
             enemies++;
-            if (!best.pawn || candidate.angle < best.angle) {
-                best = candidate;
-            }
+            candidates.push_back(candidate);
         };
 
         auto considerController = [&](uintptr_t controller) {
@@ -608,7 +955,9 @@ namespace SemiRage {
         snap.controllerCount = controllers;
         snap.pawnCount = pawns;
 
-        if (snap.weaponValid && WeaponData::IsGun(weapon)) {
+        const int group = snap.weaponGroup;
+
+        if (haveGun && (g_debug != 0 || g_penCrosshair != 0)) {
             const Vec3 forward = ForwardFromAngles(view);
             const Vec3 endPoint = localEye + forward * weapon.range;
 
@@ -636,15 +985,118 @@ namespace SemiRage {
             }
         }
 
+        std::sort(candidates.begin(), candidates.end(),
+            [](const Candidate& a, const Candidate& b) { return a.angle < b.angle; });
+
+        Candidate best{};
+        PenResult targetPen{};
+        HitchanceResult targetHc{};
+        bool bestVisible = false;
+
+        const float fovLimit = active ? GetFov(group) : 180.0f;
+        const float minDamage = GetMinDamage(group);
+        const bool allowWallbang = g_autoWall != 0;
+
+        int evaluated = 0;
+        int partBudget = 24;
+        char candLog[512] = {};
+        size_t candLogLen = 0;
+        const uint32_t hitboxMask = (uint32_t)g_hitboxes;
+        int bestBone = -1;
+
+        for (const auto& candidate : candidates) {
+            if (candidate.angle > fovLimit + 10.0f) break;
+            if (evaluated >= 6) break;
+
+            const int candIndex = evaluated;
+            evaluated++;
+
+            bool found = false;
+            PenResult chosenPen{};
+            Vec3 chosenPoint = candidate.aimPoint;
+            int chosenBone = -1;
+            bool chosenVisible = false;
+            float chosenAngle = candidate.angle;
+            int partAttempts = 0;
+
+            for (const auto& part : kParts) {
+                if (!(hitboxMask & part.bit)) continue;
+                if (partBudget <= 0) break;
+
+                const int bones[2] = { part.first, part.second };
+                const int boneCount = part.second >= 0 ? 2 : 1;
+
+                for (int bi = 0; bi < boneCount && !found; ++bi) {
+                    if (partBudget <= 0) break;
+                    const int bone = bones[bi];
+                    Vec3 point;
+                    if (!ResolveBonePoint(candidate.pawn, bone, point)) continue;
+
+                    partAttempts++;
+                    partBudget--;
+
+                    PenResult pen;
+                    if (haveGun) {
+                        RunAutowall(localEye, point, candidate.pawn,
+                            localPawn, localTeam, weapon, pen);
+                    }
+
+                    const bool visible = CombatShared::IsVisible(
+                        localEye, point, localPawn, candidate.pawn);
+                    const float angle = CombatShared::AngleDistance(view,
+                        CombatShared::CalculateAngle(localEye, point));
+
+                    if (active && angle > fovLimit) continue;
+                    if (active) {
+                        if (!pen.hit || pen.damage < minDamage) continue;
+                        if (!allowWallbang && !visible) continue;
+                    }
+
+                    chosenPen = pen;
+                    chosenPoint = point;
+                    chosenBone = bone;
+                    chosenVisible = visible;
+                    chosenAngle = angle;
+                    found = true;
+                }
+
+                if (found) break;
+            }
+
+            if (g_debug != 0 && candLogLen + 128 < sizeof(candLog)) {
+                if (found) {
+                    candLogLen += snprintf(candLog + candLogLen,
+                        sizeof(candLog) - candLogLen,
+                        " c%d[bone=%d a=%.1f v=%d p=%d dm=%.0f hg=%d n=%d blk=%d bad=%d]",
+                        candIndex, chosenBone, chosenAngle,
+                        chosenVisible ? 1 : 0, chosenPen.hit ? 1 : 0,
+                        chosenPen.damage, chosenPen.hitgroup,
+                        chosenPen.hits, chosenPen.blocked ? 1 : 0,
+                        chosenPen.badHitbox ? 1 : 0);
+                }
+                else {
+                    candLogLen += snprintf(candLog + candLogLen,
+                        sizeof(candLog) - candLogLen,
+                        " c%d[parts=%d none]", candIndex, partAttempts);
+                }
+            }
+
+            if (!found) continue;
+
+            best = candidate;
+            best.aimPoint = chosenPoint;
+            best.angle = chosenAngle;
+            targetPen = chosenPen;
+            bestVisible = chosenVisible;
+            bestBone = chosenBone;
+            break;
+        }
+
         if (!best.pawn) {
+            ResetStopCycle();
             std::lock_guard<std::mutex> lock(g_mtx);
             g_snapshot = snap;
             return;
-        }
-
-        Vec3 head;
-        if (!CombatShared::GetBonePosition(best.pawn, kHeadBone, head)) {
-            head = best.aimPoint;
         }
 
         const uint32_t velOff = SCHEMA("C_BaseEntity", "m_vecVelocity"_hash);
@@ -664,26 +1116,65 @@ namespace SemiRage {
         snap.targetVelocity[0] = velocity.x;
         snap.targetVelocity[1] = velocity.y;
         snap.targetVelocity[2] = velocity.z;
-        snap.targetHead[0] = head.x;
-        snap.targetHead[1] = head.y;
-        snap.targetHead[2] = head.z;
+        snap.targetHead[0] = best.aimPoint.x;
+        snap.targetHead[1] = best.aimPoint.y;
+        snap.targetHead[2] = best.aimPoint.z;
 
-        if (g_debug != 0) {
-            snap.targetVisible = CombatShared::IsVisible(
-                localEye, head, localPawn, best.pawn);
+        snap.targetDamage = targetPen.damage;
+        snap.targetHitgroup = targetPen.hitgroup;
+        snap.targetBone = bestBone;
+        snap.targetPenetrated = targetPen.penetrated;
+        snap.targetVisible = bestVisible;
 
-            if (snap.weaponValid) {
-                HitchanceResult hc;
-                ComputeHitchance(localEye, head, best.pawn, localPawn, weapon, hc);
+        if (haveGun && bestVisible && (active || g_debug != 0)) {
+            ComputeHitchance(localEye, best.aimPoint, best.pawn,
+                localPawn, weapon, targetHc);
+        }
 
-                snap.hitchanceValid = hc.valid;
-                snap.hitchance = hc.percent;
-                snap.hitchanceHits = hc.hits;
-                snap.hitchanceSamples = hc.samples;
-                snap.inaccuracy = hc.inaccuracy;
-                snap.spread = hc.spread;
-                snap.hitchanceMs = hc.elapsedMs;
-            }
+        if (targetHc.valid) {
+            snap.hitchanceValid = true;
+            snap.hitchance = targetHc.percent;
+            snap.hitchanceHits = targetHc.hits;
+            snap.hitchanceSamples = targetHc.samples;
+            snap.inaccuracy = targetHc.inaccuracy;
+            snap.spread = targetHc.spread;
+            snap.hitchanceMs = targetHc.elapsedMs;
+        }
+
+        if (active) {
+            RunCombat(cmd, snap, best, weapon, targetPen, targetHc,
+                localEye, view, localPawn, localTeam);
+        }
+
+        if (g_debug != 0 && armed) {
+            LogFile("[SemiRage] t=%d arm=%d gun=%s def=%d type=%d grp=%d clip=%d/%d "
+                "acc=%.4f rec=%.3f md=%.0f mhc=%.0f fov=%.0f wall=%d | "
+                "cand=%d eval=%d | hp=%d d=%.1fm a=%.2f vis=%d pen=%d dmg=%.1f hg=%d bone=%d "
+                "n=%d blk=%d bad=%d | hc=%d %.0f%% %d/%d inacc=%.4f spr=%.4f %.2fms | "
+                "aim e=%.2f/%.2f punch=%.2f/%.2f fire=%d scope=%d scoped=%d cd=%d "
+                "stop=%d | btn=0x%llX/%llX |%s\n",
+                snap.tick, armed ? 1 : 0,
+                snap.weaponValid ? snap.weaponName : "none",
+                snap.weaponDefIndex, snap.weaponType, group,
+                snap.clip, snap.maxClip, snap.accuracyPenalty, snap.recoilIndex,
+                minDamage, GetHitchance(group), fovLimit, allowWallbang ? 1 : 0,
+                (int)candidates.size(), evaluated,
+                snap.targetHealth, snap.targetDistance, snap.targetAngle,
+                snap.targetVisible ? 1 : 0, snap.targetPenetrated ? 1 : 0,
+                snap.targetDamage, snap.targetHitgroup, snap.targetBone,
+                targetPen.hits, targetPen.blocked ? 1 : 0,
+                targetPen.badHitbox ? 1 : 0,
+                snap.hitchanceValid ? 1 : 0, snap.hitchance,
+                snap.hitchanceHits, snap.hitchanceSamples,
+                snap.inaccuracy, snap.spread, snap.hitchanceMs,
+                snap.aimError, snap.aimTolerance,
+                snap.aimPunch[0], snap.aimPunch[1],
+                snap.aimFired ? 1 : 0, snap.aimScoping ? 1 : 0,
+                snap.aimScoped ? 1 : 0, snap.scopeCooldown,
+                snap.aimStopping ? 1 : 0,
+                (unsigned long long)(cmd ? cmd->buttons.value : 0),
+                (unsigned long long)(cmd ? cmd->buttons.value_changed : 0),
+                candLog);
         }
 
         std::lock_guard<std::mutex> lock(g_mtx);
@@ -691,8 +1182,7 @@ namespace SemiRage {
     }
 
     static void OnCreateMove(void* cmd) {
-        (void)cmd;
-        BuildSnapshot();
+        BuildSnapshot(reinterpret_cast<UsercmdLayout*>(cmd));
     }
 
     void Initialize() {
@@ -703,6 +1193,8 @@ namespace SemiRage {
     void Shutdown() {
         InterlockedExchange(&g_debug, 0);
         InterlockedExchange(&g_penCrosshair, 0);
+        Rcs::SetSuppressed(false);
+        ResetStopCycle();
         std::lock_guard<std::mutex> lock(g_mtx);
         g_snapshot = Snapshot{};
     }
@@ -711,6 +1203,40 @@ namespace SemiRage {
     void SetDebug(bool enabled) {
         InterlockedExchange(&g_debug, enabled ? 1 : 0);
     }
+
+    bool IsEnabled() { return g_enabled != 0; }
+    void SetEnabled(bool enabled) {
+        InterlockedExchange(&g_enabled, enabled ? 1 : 0);
+        if (!enabled) Rcs::SetSuppressed(false);
+    }
+
+    bool IsAutoWall() { return g_autoWall != 0; }
+    void SetAutoWall(bool enabled) {
+        InterlockedExchange(&g_autoWall, enabled ? 1 : 0);
+    }
+
+    int GetShotDelay() { return (int)g_shotDelay; }
+    void SetShotDelay(int ms) {
+        if (ms < 0) ms = 0;
+        if (ms > 500) ms = 500;
+        InterlockedExchange(&g_shotDelay, ms);
+    }
+
+    uint32_t GetHitboxes() { return (uint32_t)g_hitboxes; }
+    void SetHitboxes(uint32_t mask) {
+        mask &= 0x7fu;
+        if (mask == 0) mask = HB_HEAD;
+        InterlockedExchange(&g_hitboxes, (LONG)mask);
+    }
+
+    bool IsAutoFire() { return g_autoFire != 0; }
+    void SetAutoFire(bool enabled) { InterlockedExchange(&g_autoFire, enabled ? 1 : 0); }
+
+    bool IsAutoScope() { return g_autoScope != 0; }
+    void SetAutoScope(bool enabled) { InterlockedExchange(&g_autoScope, enabled ? 1 : 0); }
+
+    bool IsAutoStop() { return g_autoStop != 0; }
+    void SetAutoStop(bool enabled) { InterlockedExchange(&g_autoStop, enabled ? 1 : 0); }
 
     float GetMinDamage(int group) {
         if (group < 0 || group >= kGroupCount) return kDefaultMinDamage[kGroupCount - 1];
@@ -736,14 +1262,34 @@ namespace SemiRage {
         g_hitchance[group] = value;
     }
 
+    float GetFov(int group) {
+        if (group < 0 || group >= kGroupCount) return kDefaultFov[kGroupCount - 1];
+        return g_fov[group];
+    }
+
+    void SetFov(int group, float value) {
+        if (group < 0 || group >= kGroupCount) return;
+        if (value < 0.1f) value = 0.1f;
+        if (value > 180.0f) value = 180.0f;
+        g_fov[group] = value;
+    }
+
     void ResetSettings() {
         for (int i = 0; i < kGroupCount; ++i) {
             g_minDamage[i] = kDefaultMinDamage[i];
             g_hitchance[i] = kDefaultHitchance[i];
+            g_fov[i] = kDefaultFov[i];
         }
         memcpy(g_penCrosshairPenetrable, kDefaultPenetrableColor, sizeof(g_penCrosshairPenetrable));
         memcpy(g_penCrosshairBlocked, kDefaultBlockedColor, sizeof(g_penCrosshairBlocked));
         g_penCrosshairOpacity = 1.0f;
+
+        InterlockedExchange(&g_autoFire, 1);
+        InterlockedExchange(&g_autoScope, 1);
+        InterlockedExchange(&g_autoStop, 1);
+        InterlockedExchange(&g_autoWall, 1);
+        InterlockedExchange(&g_shotDelay, 0);
+        InterlockedExchange(&g_hitboxes, (LONG)HB_HEAD);
     }
 
     bool IsPenetrationCrosshairEnabled() { return g_penCrosshair != 0; }
@@ -800,12 +1346,14 @@ namespace SemiRage {
             return;
         }
 
-        char weapon[160];
+        char weapon[192];
         if (s.weaponValid) {
-            snprintf(weapon, sizeof(weapon), "%s  [%s]  dmg %d  clip %d/%d  min %.0f  hc %.0f%%",
+            snprintf(weapon, sizeof(weapon),
+                "%s  [%s]  dmg %d  clip %d/%d  min %.0f  hc %.0f%%  fov %.0f",
                 s.weaponName[0] ? s.weaponName : "unknown",
                 WeaponData::TypeName(s.weaponType),
-                s.weaponDamage, s.clip, s.maxClip, s.minDamage, s.minHitchance);
+                s.weaponDamage, s.clip, s.maxClip, s.minDamage, s.minHitchance,
+                GetFov(s.weaponGroup));
         }
         else {
             snprintf(weapon, sizeof(weapon), "no weapon resolved");
@@ -837,7 +1385,7 @@ namespace SemiRage {
             }
         }
 
-        char target[256];
+        char target[512];
         if (s.targetValid) {
             char hitchance[112] = {};
             if (s.hitchanceValid) {
@@ -847,11 +1395,29 @@ namespace SemiRage {
                     s.inaccuracy, s.spread, s.hitchanceMs);
             }
 
+            char backtrack[64] = {};
+
+            char gates[224] = {};
+            if (s.combatActive) {
+                snprintf(gates, sizeof(gates),
+                    "\ndmg %.1f %s hg %d  gate dmg %d  hc %d%s\n"
+                    "aim  err %.2f/%.2f  fire %d  scope %d  scoped %d  cd %d  stop %d",
+                    s.targetDamage, s.targetPenetrated ? "pen" : "direct",
+                    s.targetHitgroup,
+                    s.targetDamageOk ? 1 : 0, s.targetHitchanceOk ? 1 : 0,
+                    s.targetVisible ? "" : " (wall)",
+                    s.aimError, s.aimTolerance,
+                    s.aimFired ? 1 : 0, s.aimScoping ? 1 : 0,
+                    s.aimScoped ? 1 : 0, s.scopeCooldown,
+                    s.aimStopping ? 1 : 0);
+            }
+
             snprintf(target, sizeof(target),
-                "target  hp %d  %.1f m  %.1f deg\nvelocity  %.1f %.1f %.1f\ntick  %d  sim %d  visible %s%s",
+                "target  hp %d  %.1f m  %.1f deg\nvelocity  %.1f %.1f %.1f\ntick  %d  sim %d  visible %s%s%s%s",
                 s.targetHealth, s.targetDistance, s.targetAngle,
                 s.targetVelocity[0], s.targetVelocity[1], s.targetVelocity[2],
-                s.tick, s.targetTick, s.targetVisible ? "yes" : "no", hitchance);
+                s.tick, s.targetTick, s.targetVisible ? "yes" : "no",
+                backtrack, hitchance, gates);
         }
         else {
             snprintf(target, sizeof(target), "no target (%d enemies, %d/%d pawns)",

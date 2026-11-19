@@ -19,4 +19,9 @@ namespace Rcs {
 
     float GetDampening();
     void  SetDampening(float percent);
+
+    bool GetPunch(float& pitch, float& yaw);
+
+    bool IsSuppressed();
+    void SetSuppressed(bool suppressed);
 }

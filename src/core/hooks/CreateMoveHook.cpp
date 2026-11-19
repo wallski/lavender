@@ -11,6 +11,7 @@
 namespace CreateMoveHook {
 
     static std::vector<CallbackFn> g_callbacks;
+    static std::vector<CallbackFn> g_lateCallbacks;
     static uintptr_t g_getUsercmdBaseFn = 0;
     static uintptr_t g_getUsercmdFn = 0;
 
@@ -156,6 +157,10 @@ namespace CreateMoveHook {
             if (fn) fn(cmd);
         }
 
+        for (auto fn : g_lateCallbacks) {
+            if (fn) fn(cmd);
+        }
+
         FlushToProtobuf(cmd);
         InputHelper::RecalculateCrc(cmd);
     }
@@ -266,9 +271,14 @@ namespace CreateMoveHook {
         if (g_trampoline) { VirtualFree(g_trampoline, 0, MEM_RELEASE); g_trampoline = nullptr; }
         if (g_stub) { VirtualFree(g_stub, 0, MEM_RELEASE); g_stub = nullptr; }
         g_callbacks.clear();
+        g_lateCallbacks.clear();
     }
 
     void Register(CallbackFn fn) {
         if (fn) g_callbacks.push_back(fn);
+    }
+
+    void RegisterLate(CallbackFn fn) {
+        if (fn) g_lateCallbacks.push_back(fn);
     }
 }
