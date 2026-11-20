@@ -33,6 +33,9 @@
 #include "../core/features/skins/Gloves.h"
 #include "../core/features/skins/AgentCatalog.h"
 #include "../core/features/skins/Agents.h"
+#include "../core/features/models/ModelCatalog.h"
+#include "../core/features/models/ModelMount.h"
+#include "../core/features/models/ModelPreview3D.h"
 #include "../core/features/skins/SkinPreview.h"
 #include "../core/features/combat/Lagcomp.h"
 #include "../core/features/fun/Minigames.h"
@@ -1638,7 +1641,8 @@ namespace Menu {
     }
 
     static bool InventoryCard(const char* id, const char* title, const char* subtitle,
-        ImU32 accent, bool selected, float width, float height, void* preview = nullptr) {
+        ImU32 accent, bool selected, float width, float height, void* preview = nullptr,
+        float imageRatio = 0.75f) {
         ImGui::PushID(id);
 
         const ImVec2 pos = ImGui::GetCursorScreenPos();
@@ -1677,6 +1681,31 @@ namespace Menu {
             const ImVec2 imgMin(pos.x + (width - imgW) * 0.5f, pos.y + (regionH - imgH) * 0.5f);
             draw->AddImage((ImTextureID)(intptr_t)preview, imgMin,
                 ImVec2(imgMin.x + imgW, imgMin.y + imgH));
+        }
+        else {
+            const float pad = 5.0f;
+            const ImVec2 tileMin(pos.x + pad, pos.y + pad);
+            const ImVec2 tileMax(pos.x + width - pad, pos.y + regionH - pad);
+
+            draw->AddRectFilled(tileMin, tileMax,
+                ImGui::GetColorU32(ImVec4(0.0f, 0.0f, 0.0f, 0.22f)), 4.0f);
+            draw->AddRectFilledMultiColor(tileMin, tileMax,
+                ImGui::GetColorU32(ImVec4(accentF.x, accentF.y, accentF.z, 0.22f)),
+                ImGui::GetColorU32(ImVec4(accentF.x, accentF.y, accentF.z, 0.10f)),
+                ImGui::GetColorU32(ImVec4(accentF.x, accentF.y, accentF.z, 0.02f)),
+                ImGui::GetColorU32(ImVec4(accentF.x, accentF.y, accentF.z, 0.02f)));
+
+            char initial = (title && title[0]) ? title[0] : '?';
+            if (initial >= 'a' && initial <= 'z') initial = (char)(initial - 'a' + 'A');
+
+            ImFont* font = ImGui::GetFont();
+            const float size = (tileMax.y - tileMin.y) * 0.46f;
+            const ImVec2 glyph = font->CalcTextSizeA(size, 1000.0f, 0.0f, &initial, &initial + 1);
+            draw->AddText(font, size,
+                ImVec2((tileMin.x + tileMax.x) * 0.5f - glyph.x * 0.5f,
+                    (tileMin.y + tileMax.y) * 0.5f - glyph.y * 0.5f),
+                ImGui::GetColorU32(ImVec4(accentF.x, accentF.y, accentF.z, 0.55f)),
+                &initial, &initial + 1);
         }
 
         draw->AddRectFilled(ImVec2(pos.x + 7.0f, pos.y + regionH),
@@ -1907,7 +1936,66 @@ static void DrawPanelFrame() {
 
         Widgets::SectionHeader("MODEL");
         Widgets::TextMuted("click the portrait to change");
-        Widgets::TextMuted("agents apply on your next spawn");
+    }
+
+    static void DrawModelDetail(int team, float width) {
+        char current[260] = {};
+        Agents::GetCustomModel(team, current, sizeof(current));
+
+        ModelCatalog::Model selected;
+        const bool found = current[0] && ModelCatalog::Find(current, &selected);
+
+        ImGui::PushFont(Style::Medium());
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+        ImGui::TextUnformatted(found ? selected.name.c_str() : (current[0] ? "Custom model" : "Default agent"));
+        ImGui::PopTextWrapPos();
+        ImGui::PopFont();
+
+        ImGui::Dummy(ImVec2(0, 4));
+        void* modelPreview = found
+            ? ModelPreview3D::TextureFor(selected.path.c_str())
+            : nullptr;
+        if (!modelPreview && found && !selected.preview.empty()) {
+            modelPreview = SkinPreview::TextureFromFile(selected.preview.c_str());
+        }
+        if (!modelPreview) {
+            modelPreview = SkinPreview::TextureByPath(WhiteBaseTexturePath(team));
+        }
+        DrawSkinPreviewBlock(modelPreview, width);
+        ImGui::Dummy(ImVec2(0, 6));
+
+        if (found) {
+            char subtitle[96];
+            if (selected.ag2) snprintf(subtitle, sizeof(subtitle), "AG2 - %s", selected.pack.c_str());
+            else snprintf(subtitle, sizeof(subtitle), "%s", selected.pack.c_str());
+            DrawWrappedLabel(subtitle, ImGui::GetColorU32(Style::TextDim), width);
+            DrawWrappedLabel(selected.path.c_str(), ImGui::GetColorU32(Style::TextDim), width);
+        }
+        else {
+            DrawWrappedLabel(current[0] ? current : "no custom model selected",
+                ImGui::GetColorU32(Style::TextDim), width);
+        }
+
+        Widgets::SectionHeader("MODEL");
+        if (current[0]) {
+            if (ChipButton("Clear", false, width)) {
+                Agents::SetCustomModel(team, "");
+            }
+        }
+        else {
+            Widgets::TextMuted("pick a model from the grid");
+        }
+
+        Widgets::SectionHeader("FOLDER");
+        const float half = (width - 6.0f) * 0.5f;
+        if (ChipButton("Open", false, half)) {
+            ModelMount::OpenDirectory();
+        }
+        ImGui::SameLine(0, 6.0f);
+        if (ChipButton(ModelCatalog::Scanning() ? "Scanning" : "Refresh", false, half)) {
+            ModelCatalog::Refresh();
+        }
+        Widgets::TextMuted("drop packs into documents/lavender/models");
     }
 
     enum SkinsView {
@@ -1916,7 +2004,8 @@ static void DrawPanelFrame() {
         ViewKnifeModels,
         ViewGloves,
         ViewGloveFinishes,
-        ViewAgents
+        ViewAgents,
+        ViewModels
     };
 
     static float GridCardHeight(float cardWidth) {
@@ -1931,6 +2020,7 @@ static void DrawPanelFrame() {
         static char weaponSearch[64] = "";
         static char finishSearch[64] = "";
         static char agentSearch[64] = "";
+        static char modelSearch[64] = "";
 
         const float contentWidth = ImGui::GetContentRegionAvail().x;
         const int previousTeam = team;
@@ -1952,6 +2042,10 @@ static void DrawPanelFrame() {
         else if (view == ViewAgents) {
             searchBuffer = agentSearch;
             searchHint = "search agents...";
+        }
+        else if (view == ViewModels) {
+            searchBuffer = modelSearch;
+            searchHint = "search models...";
         }
         else if (view == ViewGloves) {
             searchBuffer = finishSearch;
@@ -1999,8 +2093,7 @@ static void DrawPanelFrame() {
         const int agentIndex = AgentCatalog::Find(Agents::GetDef(team));
 
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(1.0f, 1.0f, 1.0f, 0.028f));
-        ImGui::BeginChild("##skins_left", ImVec2(leftWidth, bodyHeight), false,
-            ImGuiWindowFlags_NoScrollbar);
+        ImGui::BeginChild("##skins_left", ImVec2(leftWidth, bodyHeight), false, 0);
         {
             DrawPanelFrame();
 
@@ -2027,6 +2120,32 @@ static void DrawPanelFrame() {
                     portraitHeight < 132.0f ? 132.0f : portraitHeight, agentPreview)) {
                 view = ViewAgents;
                 agentSearch[0] = '\0';
+            }
+
+            ImGui::Dummy(ImVec2(0, 8));
+
+            char modelValue[96] = "none selected";
+            {
+                char currentModel[260] = {};
+                Agents::GetCustomModel(team, currentModel, sizeof(currentModel));
+                ModelCatalog::Model selectedModel;
+                if (currentModel[0] && ModelCatalog::Find(currentModel, &selectedModel)) {
+                    snprintf(modelValue, sizeof(modelValue), "%s", selectedModel.name.c_str());
+                }
+                else if (currentModel[0]) {
+                    const char* slash = strrchr(currentModel, '/');
+                    snprintf(modelValue, sizeof(modelValue), "%s", slash ? slash + 1 : currentModel);
+                }
+                else {
+                    snprintf(modelValue, sizeof(modelValue), "%d installed", ModelCatalog::Count());
+                }
+            }
+
+            if (MiniCard("models_card", "CUSTOM MODELS", modelValue,
+                    ImGui::GetColorU32(Style::Accent),
+                    SkinPreview::TextureByPath(WhiteBaseTexturePath(team)), leftInner, 56.0f)) {
+                view = ViewModels;
+                modelSearch[0] = '\0';
             }
 
             ImGui::Dummy(ImVec2(0, 8));
@@ -2147,6 +2266,7 @@ static void DrawPanelFrame() {
                 else if (view == ViewGloves) header = "Gloves";
                 else if (view == ViewGloveFinishes && gloveIndex >= 0) header = GloveCatalog::At(gloveIndex).name;
                 else if (view == ViewAgents) header = "Agents";
+                else if (view == ViewModels) header = "Custom models";
 
                 const ImVec2 headerAnchor = ImGui::GetCursorScreenPos();
                 if (ChipButton("BACK", false, 56.0f)) {
@@ -2509,6 +2629,104 @@ static void DrawPanelFrame() {
                     Widgets::TextMuted("no agents match your search");
                 }
             }
+            else if (view == ViewModels) {
+                static std::vector<ModelCatalog::Model> models;
+                static std::vector<int> filtered;
+                static unsigned cachedRevision = 0;
+                static bool filteredDirty = true;
+                static char cachedSearch[64] = { 0 };
+
+                const unsigned revision = ModelCatalog::Revision();
+                if (revision != cachedRevision) {
+                    models = ModelCatalog::Snapshot();
+                    cachedRevision = revision;
+                    filteredDirty = true;
+                }
+                if (strcmp(cachedSearch, modelSearch) != 0) {
+                    snprintf(cachedSearch, sizeof(cachedSearch), "%s", modelSearch);
+                    filteredDirty = true;
+                }
+                if (filteredDirty) {
+                    filteredDirty = false;
+                    filtered.clear();
+                    for (int i = 0; i < (int)models.size(); i++) {
+                        if (!ContainsNoCase(models[i].name.c_str(), modelSearch) &&
+                            !ContainsNoCase(models[i].pack.c_str(), modelSearch)) continue;
+                        filtered.push_back(i);
+                    }
+                }
+
+                char current[260] = {};
+                Agents::GetCustomModel(team, current, sizeof(current));
+
+                const int total = (int)filtered.size();
+                if (total == 0) {
+                    if (ModelCatalog::Scanning()) {
+                        Widgets::TextMuted("scanning models...");
+                    }
+                    else if (models.empty()) {
+                        Widgets::TextMuted("no models installed");
+                        Widgets::TextMuted("drop the pack folders into");
+                        Widgets::TextMuted("documents/lavender/models");
+                        ImGui::Dummy(ImVec2(0, 4));
+                        if (ChipButton("Open folder", false, 140.0f)) {
+                            ModelMount::OpenDirectory();
+                        }
+                        ImGui::SameLine(0, 6.0f);
+                        if (ChipButton("Refresh", false, 100.0f)) {
+                            ModelCatalog::Refresh();
+                        }
+                    }
+                    else {
+                        Widgets::TextMuted("no models match your search");
+                    }
+                }
+                else {
+                    char countLine[64];
+                    snprintf(countLine, sizeof(countLine), "%d model%s", total, total == 1 ? "" : "s");
+                    Widgets::TextMuted(countLine);
+                    ImGui::Dummy(ImVec2(0, 4));
+
+                    const float rowStep = cardHeight + gridGap;
+                    const int totalRows = (total + columns - 1) / columns;
+                    const float scroll = ImGui::GetScrollY();
+
+                    int firstRow = (int)(scroll / rowStep);
+                    if (firstRow > 0) firstRow--;
+                    int lastRow = firstRow + (int)(ImGui::GetWindowHeight() / rowStep) + 3;
+                    if (lastRow > totalRows) lastRow = totalRows;
+
+                    if (firstRow > 0) ImGui::Dummy(ImVec2(0, (float)firstRow * rowStep));
+
+                    for (int slot = firstRow * columns; slot < lastRow * columns && slot < total; slot++) {
+                        const ModelCatalog::Model& model = models[filtered[slot]];
+                        if (slot % columns != 0) ImGui::SameLine(0, gridGap);
+
+                        const bool selected = current[0] && strcmp(current, model.path.c_str()) == 0;
+                        char cardId[32];
+                        snprintf(cardId, sizeof(cardId), "model_%d", filtered[slot]);
+
+                        const ImU32 accent = model.ag2 ? IM_COL32(186, 140, 255, 255)
+                            : IM_COL32(140, 168, 200, 255);
+                        char subtitle[96];
+                        if (model.ag2) snprintf(subtitle, sizeof(subtitle), "AG2 - %s", model.pack.c_str());
+                        else snprintf(subtitle, sizeof(subtitle), "%s", model.pack.c_str());
+                        void* modelPreview = ModelPreview3D::TextureFor(model.path.c_str());
+                        if (!modelPreview && !model.preview.empty()) {
+                            modelPreview = SkinPreview::TextureFromFile(model.preview.c_str());
+                        }
+
+                        if (InventoryCard(cardId, model.name.c_str(), subtitle,
+                                accent, selected, cardWidth, cardHeight, modelPreview)) {
+                            Agents::SetCustomModel(team, model.path.c_str());
+                        }
+                    }
+
+                    if (lastRow < totalRows) {
+                        ImGui::Dummy(ImVec2(0, (float)(totalRows - lastRow) * rowStep));
+                    }
+                }
+            }
         }
         ImGui::EndChild();
         ImGui::PopStyleColor();
@@ -2523,6 +2741,9 @@ static void DrawPanelFrame() {
 
             if (view == ViewAgents) {
                 DrawAgentDetail(team, detailInner);
+            }
+            else if (view == ViewModels) {
+                DrawModelDetail(team, detailInner);
             }
             else if (view == ViewGloves || view == ViewGloveFinishes) {
                 DrawGloveDetail(gloveIndex, team, detailInner);

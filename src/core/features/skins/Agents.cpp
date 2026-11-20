@@ -3,13 +3,18 @@
 #include "AgentCatalog.h"
 #include "Skins.h"
 #include "core/diagnostics/Log.h"
+#include "core/cvar/CVar.h"
+#include "core/features/models/ModelResources.h"
 #include "core/systems/schemas/Schemas.h"
 #include "core/features/combat/CombatShared.h"
+#include "core/features/models/ModelMount.h"
 #include "core/features/visuals/skybox/Skybox.h"
 #include "config/OffsetConfig.h"
 #include "../../memory/PatternScan.h"
 #include "../../math/hash.hpp"
 #include <cstring>
+#include <mutex>
+#include <string>
 
 namespace Agents {
 
@@ -49,9 +54,14 @@ namespace Agents {
         bool      overridden;
         bool      hasOriginal;
         char      originalModel[kMaxModelName];
+        char      appliedModel[kMaxModelName];
     };
 
     static State g_state = {};
+    static std::mutex g_customMutex;
+    static std::string g_custom[2];
+    static char g_missingPath[kMaxModelName] = {};
+    static uint64_t g_missingSince = 0;
 
     static void ResetState();
 
@@ -151,12 +161,45 @@ namespace Agents {
 
     void SetDef(int team, int defIndex) {
         g_selected[TeamSlot(team)] = defIndex;
+        {
+            std::lock_guard<std::mutex> lock(g_customMutex);
+            g_custom[TeamSlot(team)].clear();
+        }
         InterlockedExchange(&g_enabled, 1);
         InterlockedIncrement(&g_revision);
     }
 
     const char* CurrentName(int team) {
         return AgentCatalog::Name(g_selected[TeamSlot(team)]);
+    }
+
+    void SetCustomModel(int team, const char* path) {
+        const int slot = TeamSlot(team);
+        bool cleared = false;
+        {
+            std::lock_guard<std::mutex> lock(g_customMutex);
+            g_custom[slot] = path ? path : "";
+            cleared = g_custom[slot].empty();
+        }
+        if (cleared) {
+            InterlockedIncrement(&g_revision);
+            return;
+        }
+        g_selected[slot] = 0;
+        InterlockedExchange(&g_enabled, 1);
+        InterlockedIncrement(&g_revision);
+    }
+
+    bool GetCustomModel(int team, char* out, size_t capacity) {
+        if (!out || capacity == 0) return false;
+        out[0] = '\0';
+        std::lock_guard<std::mutex> lock(g_customMutex);
+        const std::string& value = g_custom[TeamSlot(team)];
+        if (value.empty()) return false;
+        const size_t length = value.size() < capacity - 1 ? value.size() : capacity - 1;
+        memcpy(out, value.data(), length);
+        out[length] = '\0';
+        return true;
     }
 
     static void ResetState() {
@@ -168,6 +211,7 @@ namespace Agents {
         g_state.overridden = false;
         g_state.hasOriginal = false;
         g_state.originalModel[0] = '\0';
+        g_state.appliedModel[0] = '\0';
     }
 
     static uintptr_t ModelStateFor(uintptr_t pawn) {
@@ -337,8 +381,31 @@ namespace Agents {
         return true;
     }
 
-    static void Apply(uintptr_t pawn, const AgentCatalog::Agent& agent, int team) {
-        CallSetModel(pawn, agent.model);
+    static void Apply(uintptr_t pawn, const char* model, const char* name, int key, int team) {
+        static bool s_controlTested = false;
+        if (key == -1 && !s_controlTested && g_state.hasOriginal && g_state.originalModel[0] != '\0') {
+            s_controlTested = true;
+            CallSetModel(pawn, g_state.originalModel);
+
+            uint64_t controlHandle = 0;
+            char controlName[kMaxModelName] = {};
+            const uintptr_t controlState = ModelStateFor(pawn);
+            if (controlState) {
+                ReadU64(controlState + g_off.hModel, &controlHandle);
+                ReadModelName(controlState, controlName, kMaxModelName);
+            }
+            LogFile("[agents] control vanilla=%s actual=%s handle=0x%llX\n",
+                g_state.originalModel, controlName, (unsigned long long)controlHandle);
+        }
+
+        if (key == -1) {
+            unsigned long long binding = 0;
+            const bool loaded = ModelResources::Load(model, &binding);
+            LogFile("[agents]   resource=%s binding=0x%llX\n",
+                loaded ? "ok" : "FAILED", binding);
+        }
+
+        CallSetModel(pawn, model);
 
         if (g_off.collision) {
             WriteF32(pawn + g_off.collision + g_off.vecMins + 0, -16.0f);
@@ -361,13 +428,19 @@ namespace Agents {
         }
         g_state.appliedHandle = (uintptr_t)handle;
 
-        g_state.appliedDef = agent.defIndex;
+        g_state.appliedDef = key;
         g_state.appliedTeam = team;
         g_state.overridden = true;
+        const size_t modelLength = strlen(model);
+        const size_t copyLength = modelLength < kMaxModelName - 1 ? modelLength : kMaxModelName - 1;
+        memcpy(g_state.appliedModel, model, copyLength);
+        g_state.appliedModel[copyLength] = '\0';
         g_lastApplyTick = GetTickCount64();
 
-        LogFile("[agents] apply def=%d (%s) team=%d\n", agent.defIndex, agent.name, team);
-        LogFile("[agents]   requested=%s\n", agent.model);
+        LogFile("[agents] apply key=%d (%s) team=%d\n", key, name, team);
+        LogFile("[agents]   requested=%s\n", model);
+        LogFile("[agents]   asset=%s\n", ModelMount::AssetExists(model) ? "present" : "MISSING");
+        LogFile("[agents]   pure=%d\n", CVar::GetInt("sv_pure", -1));
         LogFile("[agents]   actual=%s handle=0x%llX\n", currentName,
             (unsigned long long)handle);
     }
@@ -403,13 +476,38 @@ namespace Agents {
             g_state.trackedPawn = pawn;
         }
 
-        const int def = g_enabled != 0 ? GetDef(team) : 0;
+        char custom[kMaxModelName] = {};
+        GetCustomModel(team, custom, kMaxModelName);
+        bool useCustom = custom[0] != '\0' && g_enabled != 0;
+
+        if (useCustom && !ModelMount::AssetExists(custom)) {
+            if (strcmp(g_missingPath, custom) != 0) {
+                snprintf(g_missingPath, sizeof(g_missingPath), "%s", custom);
+                g_missingSince = GetTickCount64();
+                Log("[agents] waiting for model file: %s\n", custom);
+                return;
+            }
+            if (GetTickCount64() - g_missingSince < 15000) return;
+            Log("[agents] model file missing, using agent instead: %s\n", custom);
+            useCustom = false;
+        }
+        else {
+            g_missingPath[0] = '\0';
+            g_missingSince = 0;
+        }
+
+        const int def = (!useCustom && g_enabled != 0) ? GetDef(team) : 0;
         const int agentIndex = def > 0 ? AgentCatalog::Find(def) : -1;
 
-        if (agentIndex < 0) {
+        if (!useCustom && agentIndex < 0) {
             if (g_state.overridden) Restore(pawn);
             return;
         }
+
+        const AgentCatalog::Agent* agent = agentIndex >= 0 ? &AgentCatalog::At(agentIndex) : nullptr;
+        const char* target = useCustom ? custom : agent->model;
+        const char* label = useCustom ? "custom" : agent->name;
+        const int key = useCustom ? -1 : def;
 
         if (!g_state.overridden) {
             if (!g_state.hasOriginal && !CaptureOriginal(pawn)) return;
@@ -418,22 +516,21 @@ namespace Agents {
         const uintptr_t modelState = ModelStateFor(pawn);
         if (!modelState) return;
 
-        const AgentCatalog::Agent& agent = AgentCatalog::At(agentIndex);
-
         char currentName[kMaxModelName];
         currentName[0] = '\0';
         ReadModelName(modelState, currentName, kMaxModelName);
         uint64_t currentHandle = 0;
         ReadU64(modelState + g_off.hModel, &currentHandle);
 
-        const bool selectionMatches = (g_state.appliedDef == def);
+        const bool selectionMatches = g_state.appliedModel[0] != '\0' &&
+            _stricmp(g_state.appliedModel, target) == 0;
         const bool teamMatches = (g_state.appliedTeam == team);
-        const bool nameMatches = ModelNameMatches(currentName, agent.model);
+        const bool nameMatches = ModelNameMatches(currentName, target);
 
         if (g_state.overridden && selectionMatches && teamMatches && nameMatches) {
             g_state.applyAttempts = 0;
             if (currentHandle == 0 && GetTickCount64() - g_lastApplyTick > 3000) {
-                Log("[agents] warning: model name set but handle is null (%s)\n", agent.model);
+                Log("[agents] warning: model name set but handle is null (%s)\n", target);
                 g_lastApplyTick = GetTickCount64();
             }
             return;
@@ -444,14 +541,17 @@ namespace Agents {
             if (!CaptureOriginal(pawn)) return;
         }
 
-        if (GetTickCount64() - g_lastApplyTick < 200) return;
+        const DWORD applyInterval = useCustom ? 500u : 200u;
+        if (GetTickCount64() - g_lastApplyTick < applyInterval) return;
+
+        const int maxAttempts = useCustom ? 24 : 5;
 
         if (selectionMatches && teamMatches) {
             g_state.applyAttempts++;
-            if (g_state.applyAttempts > 5) {
-                if (g_state.applyAttempts == 6) {
-                    Log("[agents] warning: model did not stick after 5 tries\n");
-                    Log("[agents]   requested=%s\n", agent.model);
+            if (g_state.applyAttempts > maxAttempts) {
+                if (g_state.applyAttempts == maxAttempts + 1) {
+                    Log("[agents] warning: model did not stick after %d tries\n", maxAttempts);
+                    Log("[agents]   requested=%s\n", target);
                     Log("[agents]   actual=%s handle=0x%llX\n", currentName,
                         (unsigned long long)currentHandle);
                 }
@@ -462,7 +562,7 @@ namespace Agents {
             g_state.applyAttempts = 1;
         }
 
-        Apply(pawn, agent, team);
+        Apply(pawn, target, label, key, team);
     }
 
     static volatile LONG g_hookRegistered = 0;

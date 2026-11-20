@@ -91,7 +91,7 @@
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)ThirdParty\imgui;$(ProjectDir)ThirdParty\imgui\backends;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)ThirdParty\imgui;$(ProjectDir)ThirdParty\imgui\backends;$(ProjectDir)ThirdParty\meshoptimizer;$(ProjectDir)ThirdParty\bcdec;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -118,7 +118,7 @@
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)ThirdParty\imgui;$(ProjectDir)ThirdParty\imgui\backends;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)ThirdParty\imgui;$(ProjectDir)ThirdParty\imgui\backends;$(ProjectDir)ThirdParty\meshoptimizer;$(ProjectDir)ThirdParty\bcdec;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -143,7 +143,7 @@
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)ThirdParty\imgui;$(ProjectDir)ThirdParty\imgui\backends;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)ThirdParty\imgui;$(ProjectDir)ThirdParty\imgui\backends;$(ProjectDir)ThirdParty\meshoptimizer;$(ProjectDir)ThirdParty\bcdec;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
     </ClCompile>
     <Link>
@@ -171,7 +171,7 @@
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)ThirdParty\imgui;$(ProjectDir)ThirdParty\imgui\backends;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)ThirdParty\imgui;$(ProjectDir)ThirdParty\imgui\backends;$(ProjectDir)ThirdParty\meshoptimizer;$(ProjectDir)ThirdParty\bcdec;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
     </ClCompile>
     <Link>
@@ -205,6 +205,14 @@
     <ClCompile Include="src\core\features\skins\Gloves.cpp" />
     <ClCompile Include="src\core\features\skins\AgentCatalog.cpp" />
     <ClCompile Include="src\core\features\skins\Agents.cpp" />
+    <ClCompile Include="src\core\features\models\ModelMount.cpp" />
+    <ClCompile Include="src\core\features\models\ModelCatalog.cpp" />
+    <ClCompile Include="src\core\features\models\ModelResources.cpp" />
+    <ClCompile Include="src\core\features\models\Kv3.cpp" />
+    <ClCompile Include="src\core\features\models\ModelPreview3D.cpp" />
+    <ClCompile Include="ThirdParty\bcdec\bcdec_impl.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="ThirdParty\meshoptimizer\vertexcodec.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="ThirdParty\meshoptimizer\indexcodec.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClCompile Include="src\core\features\skins\SkinCatalog.cpp" />
     <ClCompile Include="src\core\features\skins\SkinPreview.cpp" />
     <ClCompile Include="src\core\features\skins\SkinPreviewTable.cpp" />
@@ -329,6 +337,11 @@
     <ClInclude Include="src\core\features\skins\Gloves.h" />
     <ClInclude Include="src\core\features\skins\AgentCatalog.h" />
     <ClInclude Include="src\core\features\skins\Agents.h" />
+    <ClInclude Include="src\core\features\models\ModelMount.h" />
+    <ClInclude Include="src\core\features\models\ModelCatalog.h" />
+    <ClInclude Include="src\core\features\models\ModelResources.h" />
+    <ClInclude Include="src\core\features\models\Kv3.h" />
+    <ClInclude Include="src\core\features\models\ModelPreview3D.h" />
     <ClInclude Include="src\core\features\skins\SkinCatalog.h" />
     <ClInclude Include="src\core\features\skins\SkinPreview.h" />
     <ClInclude Include="src\core\features\skins\SkinPreviewTable.h" />
