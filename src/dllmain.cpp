@@ -33,10 +33,6 @@
 #include "core/features/visuals/grenade/GrenadeHelper.h"
 #include "core/features/movement/Movement.h"
 #include "core/features/skins/Skins.h"
-#include "core/features/models/ModelCatalog.h"
-#include "core/features/models/ModelMount.h"
-#include "core/features/models/ModelPreview3D.h"
-#include "core/features/models/ModelResources.h"
 #include "core/features/skins/Gloves.h"
 #include "core/features/skins/Agents.h"
 #include "core/features/skins/SkinPreview.h"
@@ -217,11 +213,6 @@ void MainThread(HMODULE hModule) {
     }
     OffsetConfig::Resolve();
 
-    if (!ModelMount::Initialize()) Log("[Lavender] model mount unavailable\n");
-    ModelResources::Initialize();
-    ModelCatalog::Initialize();
-    ModelPreview3D::Initialize();
-
     ConfigManager::Initialize();
 
     Spotify::Initialize();
@@ -299,9 +290,6 @@ void MainThread(HMODULE hModule) {
     Rcs::Shutdown();
     Movement::Shutdown();
     PenCrosshair::Shutdown();
-    ModelPreview3D::Shutdown();
-    ModelCatalog::Shutdown();
-    ModelMount::Shutdown();
     Grenade::Shutdown();
     GrenadeHelper::Shutdown();
     ThirdPerson::Shutdown();

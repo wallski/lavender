@@ -152,8 +152,6 @@ namespace ConfigManager {
     struct AgentsData {
         int  defT = 0;
         int  defCT = 0;
-        std::string customT;
-        std::string customCT;
     };
 
     struct MiscData {
@@ -877,18 +875,6 @@ namespace ConfigManager {
         return false;
     }
 
-    static bool ParseModelsKey(const std::string& key, const std::string& val, AgentsData& d) {
-        if (key == "models.t") {
-            d.customT = val;
-            return true;
-        }
-        if (key == "models.ct") {
-            d.customCT = val;
-            return true;
-        }
-        return false;
-    }
-
     bool Initialize() {
         const std::string docs = GetDocumentsPath();
         g_directory = docs + "\\lavender\\configs";
@@ -1323,13 +1309,6 @@ namespace ConfigManager {
                     f << "agents." << agentTeamKeys[t] << ".def=" << agentDefs[t] << "\n";
                 }
             }
-
-            char customT[260] = {};
-            char customCT[260] = {};
-            Agents::GetCustomModel(Agents::kTeamT, customT, sizeof(customT));
-            Agents::GetCustomModel(Agents::kTeamCT, customCT, sizeof(customCT));
-            if (customT[0]) f << "models.t=" << customT << "\n";
-            if (customCT[0]) f << "models.ct=" << customCT << "\n";
         }
 
         {
@@ -1434,9 +1413,6 @@ namespace ConfigManager {
             }
             else if (key.rfind("agents.", 0) == 0) {
                 ParseAgentsKey(key, val, agents);
-            }
-            else if (key.rfind("models.", 0) == 0) {
-                ParseModelsKey(key, val, agents);
             }
             else {
                 ParseMiscKey(key, val, misc);
@@ -1657,8 +1633,6 @@ namespace ConfigManager {
 
         Agents::SetDef(Agents::kTeamT, agents.defT);
         Agents::SetDef(Agents::kTeamCT, agents.defCT);
-        Agents::SetCustomModel(Agents::kTeamT, agents.customT.c_str());
-        Agents::SetCustomModel(Agents::kTeamCT, agents.customCT.c_str());
 
         GrenadeHelper::SetEnabled(helperData.enabled);
         GrenadeHelper::SetVisible(helperData.visible);

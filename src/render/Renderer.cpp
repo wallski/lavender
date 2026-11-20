@@ -10,7 +10,6 @@
 #include "../core/features/visuals/removals/Removals.h"
 #include "../core/features/visuals/spotify/Spotify.h"
 #include "../core/features/skins/SkinPreview.h"
-#include "../core/features/models/ModelPreview3D.h"
 #include "../core/features/visuals/bombtimer/BombTimer.h"
 #include "../core/features/visuals/backtrack/Backtrack.h"
 #include "../core/features/combat/CombatShared.h"
@@ -326,7 +325,6 @@ namespace Renderer {
         BeginGpuTimer();
 
         SkinPreview::BeginFrame();
-        ModelPreview3D::BeginFrame();
 
         if (GetAsyncKeyState(Menu::GetMenuKey()) & 1) {
             g_menuOpen = !g_menuOpen;
