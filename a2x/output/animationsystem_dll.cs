@@ -1,5 +1,5 @@
 // Generated using https://github.com/a2x/cs2-dumper
-// 2026-11-18 00:07:48.685251800 UTC
+// 2026-11-20 13:31:00.374231200 UTC
 
 namespace CS2Dumper.Schemas {
     // Module: animationsystem.dll
