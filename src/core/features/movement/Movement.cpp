@@ -496,12 +496,6 @@ namespace Movement {
 
     static void OnCreateMoveInternal(void* cmdPtr) {
         UsercmdLayout* cmd = reinterpret_cast<UsercmdLayout*>(cmdPtr);
-        static volatile LONG s_cb = 0;
-        if (g_bhop && s_cb < 400) {
-            InterlockedIncrement(&s_cb);
-            LogFile("[bhop] cb cmd=%d menu=%d focus=%d\n",
-                cmd ? 1 : 0, Renderer::IsMenuOpen() ? 1 : 0, IsGameFocused() ? 1 : 0);
-        }
         if (!cmd) return;
 
         const bool anyEnabled = g_bhop || (g_quickPeek && g_quickPeekKey);

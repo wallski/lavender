@@ -59,7 +59,7 @@ namespace Radar {
             if (!localPawn) return;
 
             const int localTeam = ReadTeam(localPawn);
-            const auto enemies = CombatShared::GetEnemiesCached();
+            const auto& enemies = CombatShared::EnemiesFrame();
             MarkVisibleEnemies(enemies, localTeam);
         }
     }

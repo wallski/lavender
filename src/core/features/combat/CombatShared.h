@@ -97,6 +97,7 @@ namespace CombatShared {
 
     void BeginFrame();
     std::vector<Enemy> GetEnemiesCached();
+    const std::vector<Enemy>& EnemiesFrame();
 
     struct WorldItem {
         uintptr_t entity;

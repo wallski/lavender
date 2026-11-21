@@ -105,6 +105,9 @@ namespace Esp {
     bool IsWeaponEnabled();
     void SetWeaponEnabled(bool enabled);
 
+    int  GetWeaponIconMode();
+    void SetWeaponIconMode(int mode);
+
     float* GetWeaponColor();
     float* GetWeaponOccludedColor();
     void SetWeaponColor(const float color[4]);

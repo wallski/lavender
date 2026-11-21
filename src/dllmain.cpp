@@ -43,35 +43,12 @@
 #include <thread>
 #include <cstdarg>
 
-static HANDLE g_logHandle = INVALID_HANDLE_VALUE;
 static CRITICAL_SECTION g_logLock;
 static bool g_logLockReady = false;
 
-static void LogInit(const char* anchor) {
+static void LogInit() {
     InitializeCriticalSection(&g_logLock);
     g_logLockReady = true;
-
-    char path[MAX_PATH] = { 0 };
-    HMODULE hm = NULL;
-    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-        anchor, &hm);
-    GetModuleFileNameA(hm, path, MAX_PATH);
-    char* lastSlash = strrchr(path, '\\');
-    if (lastSlash) *(lastSlash + 1) = 0;
-    strcat_s(path, "lavender_log.txt");
-    g_logHandle = CreateFileA(path, GENERIC_WRITE,
-        FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
-        CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (g_logHandle == INVALID_HANDLE_VALUE) {
-        char tempPath[MAX_PATH] = { 0 };
-        DWORD n = GetTempPathA(MAX_PATH, tempPath);
-        if (n > 0 && n < MAX_PATH) {
-            strcat_s(tempPath, "lavender_log.txt");
-            g_logHandle = CreateFileA(tempPath, GENERIC_WRITE,
-                FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
-                CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-        }
-    }
 }
 
 void Log(const char* fmt, ...) {
@@ -83,34 +60,17 @@ void Log(const char* fmt, ...) {
 
     if (g_logLockReady) EnterCriticalSection(&g_logLock);
     printf("%s", buf);
-    fflush(stdout);
-    if (g_logHandle != INVALID_HANDLE_VALUE) {
-        DWORD written = 0;
-        WriteFile(g_logHandle, buf, (DWORD)strlen(buf), &written, NULL);
-    }
     if (g_logLockReady) LeaveCriticalSection(&g_logLock);
 }
 
 void LogFile(const char* fmt, ...) {
-    char buf[4096];
-    va_list args;
-    va_start(args, fmt);
-    vsnprintf(buf, sizeof(buf), fmt, args);
-    va_end(args);
-
-    if (g_logLockReady) EnterCriticalSection(&g_logLock);
-    if (g_logHandle != INVALID_HANDLE_VALUE) {
-        DWORD written = 0;
-        WriteFile(g_logHandle, buf, (DWORD)strlen(buf), &written, NULL);
-    }
-    if (g_logLockReady) LeaveCriticalSection(&g_logLock);
+    (void)fmt;
 }
 
 static void LogClose() {
-    if (g_logHandle != INVALID_HANDLE_VALUE) {
-        CloseHandle(g_logHandle);
-        g_logHandle = INVALID_HANDLE_VALUE;
-    }
+    if (!g_logLockReady) return;
+    g_logLockReady = false;
+    DeleteCriticalSection(&g_logLock);
 }
 
 static volatile LONG64 g_sortCallCount = 0;
@@ -198,7 +158,7 @@ static void RestoreSortHook() {
 }
 
 void MainThread(HMODULE hModule) {
-    LogInit((const char*)&MainThread);
+    LogInit();
     if (!AllocConsole()) { LogClose(); return; }
     FILE* f;
     freopen_s(&f, "CONOUT$", "w", stdout);

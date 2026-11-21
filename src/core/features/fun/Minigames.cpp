@@ -1473,6 +1473,18 @@ namespace Minigames {
             PkFinish(g, msg);
         }
 
+        static int PkPostflopActor(const PkState& g) {
+            int contenders = 0;
+            for (const PkSeat& s : g.seats) {
+                if (s.inHand && !s.folded) ++contenders;
+            }
+            if (contenders == 2 && g.dealer >= 0 && g.dealer < kPkSeats) {
+                const PkSeat& d = g.seats[(size_t)g.dealer];
+                if (d.inHand && !d.folded && !d.allIn && d.stack > 0) return g.dealer;
+            }
+            return PkNextActor(g, g.dealer);
+        }
+
         static void PkResolveStreetEnd(PkState& g) {
             int alive = 0;
             int aliveSeat = -1;
@@ -1509,7 +1521,7 @@ namespace Minigames {
             }
 
             PkBeginStreet(g, PkNextStreet(g.street));
-            g.toAct = PkNextActor(g, g.dealer);
+            g.toAct = PkPostflopActor(g);
             if (g.toAct == -1) PkResolveStreetEnd(g);
         }
 
@@ -1543,28 +1555,39 @@ namespace Minigames {
             }
 
             case PkAction::Raise: {
-                const int want = std::max(targetTo, g.currentBet + g.minRaise);
+                const int prevBet = g.currentBet;
+                const int want = std::max(targetTo, prevBet + g.minRaise);
                 const int delta = std::clamp(want - s.commit, 0, s.stack);
                 s.stack -= delta;
                 s.commit += delta;
                 s.total += delta;
                 if (s.stack == 0) s.allIn = true;
 
-                const int prev = g.currentBet;
-                if (s.commit > g.currentBet) g.currentBet = s.commit;
-                g.minRaise = std::max(g.minRaise, g.currentBet - prev);
+                const bool increased = s.commit > prevBet;
+                const bool fullRaise = increased && (s.commit - prevBet >= g.minRaise);
+
+                if (increased) g.currentBet = s.commit;
+                if (fullRaise) g.minRaise = s.commit - prevBet;
+
                 s.acted = true;
-                s.last = PkAction::Raise;
 
-                for (int i = 0; i < kPkSeats; ++i) {
-                    if (i == seat) continue;
-                    PkSeat& other = g.seats[(size_t)i];
-                    if (other.inHand && !other.folded && !other.allIn) other.acted = false;
+                if (fullRaise) {
+                    s.last = PkAction::Raise;
+                    for (int i = 0; i < kPkSeats; ++i) {
+                        if (i == seat) continue;
+                        PkSeat& other = g.seats[(size_t)i];
+                        if (other.inHand && !other.folded && !other.allIn) other.acted = false;
+                    }
+                    g.message = std::string(kPkNames[seat])
+                        + (prevBet == 0 ? " bets " : " raises to ")
+                        + std::to_string(g.currentBet);
                 }
-
-                g.message = std::string(kPkNames[seat])
-                    + (prev == 0 ? " bets " : " raises to ")
-                    + std::to_string(g.currentBet);
+                else {
+                    s.last = increased ? PkAction::Call : PkAction::Check;
+                    g.message = std::string(kPkNames[seat])
+                        + (increased ? " all-in for " : " checks ")
+                        + std::to_string(s.commit);
+                }
                 break;
             }
 

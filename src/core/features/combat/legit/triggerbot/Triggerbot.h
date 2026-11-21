@@ -1,5 +1,7 @@
 #pragma once
 #include <cstdint>
+#include "../../CombatShared.h"
+#include "../../WeaponData.h"
 
 namespace Triggerbot {
 
@@ -23,6 +25,15 @@ namespace Triggerbot {
 
     bool IsSeedTrigger();
     void SetSeedTrigger(bool enabled);
+
+    bool IsAutowall();
+    void SetAutowall(bool enabled);
+
+    int GetMinDamage();
+    void SetMinDamage(int damage);
+
+    float AutowallDamage(const Vec3& start, const Vec3& end, uintptr_t localPawn,
+        int localTeam, const WeaponData::Entry& weapon);
 
     void Tick();
 }

@@ -55,6 +55,7 @@ namespace Esp {
     static float g_fovCircleColor[4] = { 0.659f, 0.333f, 0.969f, 0.85f };
 
     static volatile LONG g_weaponEnabled = 0;
+    static volatile LONG g_weaponIconMode = 0;
     static float g_weaponColor[4] = { 1.00f, 1.00f, 1.00f, 1.00f };
     static float g_weaponOccludedColor[4] = { 0.850f, 0.500f, 0.500f, 1.00f };
 
@@ -459,6 +460,111 @@ namespace Esp {
         DrawOutlinedText(dl, x, y, e.name, ToU32(col));
     }
 
+    enum class WeaponIcon {
+        Pistol, SMG, Rifle, Shotgun, Sniper, Knife, Grenade, Zeus, Other
+    };
+
+    static bool NameHas(const char* name, const char* part) {
+        return strstr(name, part) != nullptr;
+    }
+
+    static WeaponIcon IconForWeapon(const char* name) {
+        if (!name || !name[0]) return WeaponIcon::Other;
+
+        if (NameHas(name, "knife") || NameHas(name, "bayonet") || NameHas(name, "karambit") ||
+            NameHas(name, "butterfly") || NameHas(name, "ursus") || NameHas(name, "huntsman") ||
+            NameHas(name, "falchion") || NameHas(name, "bowie") || NameHas(name, "dagger") ||
+            NameHas(name, "paracord") || NameHas(name, "nomad") || NameHas(name, "skeleton") ||
+            NameHas(name, "stiletto") || NameHas(name, "m9_")) {
+            return WeaponIcon::Knife;
+        }
+        if (NameHas(name, "zeus") || NameHas(name, "taser")) return WeaponIcon::Zeus;
+        if (NameHas(name, "grenade") || NameHas(name, "flashbang") ||
+            NameHas(name, "molotov") || NameHas(name, "incendiary") ||
+            NameHas(name, "decoy") || NameHas(name, "smoke")) {
+            return WeaponIcon::Grenade;
+        }
+        if (NameHas(name, "awp") || NameHas(name, "ssg08") ||
+            NameHas(name, "g3sg1") || NameHas(name, "scar20")) {
+            return WeaponIcon::Sniper;
+        }
+        if (NameHas(name, "nova") || NameHas(name, "xm1014") ||
+            NameHas(name, "sawedoff") || NameHas(name, "mag7")) {
+            return WeaponIcon::Shotgun;
+        }
+        if (NameHas(name, "mp7") || NameHas(name, "mp9") || NameHas(name, "mac10") ||
+            NameHas(name, "ump45") || NameHas(name, "p90") || NameHas(name, "bizon")) {
+            return WeaponIcon::SMG;
+        }
+        if (NameHas(name, "glock") || NameHas(name, "usp") || NameHas(name, "p2000") ||
+            NameHas(name, "p250") || NameHas(name, "cz75") || NameHas(name, "deagle") ||
+            NameHas(name, "fn57") || NameHas(name, "five_seven") || NameHas(name, "tec9") ||
+            NameHas(name, "revolver") || NameHas(name, "dual")) {
+            return WeaponIcon::Pistol;
+        }
+        if (NameHas(name, "ak47") || NameHas(name, "m4a1") || NameHas(name, "m4a4") ||
+            NameHas(name, "galil") || NameHas(name, "famas") || NameHas(name, "sg553") ||
+            NameHas(name, "aug")) {
+            return WeaponIcon::Rifle;
+        }
+        return WeaponIcon::Other;
+    }
+
+    static void DrawWeaponIcon(ImDrawList* dl, ImVec2 p, ImU32 color, WeaponIcon kind) {
+        const float x = p.x;
+        const float y = p.y + 1.0f;
+
+        switch (kind) {
+        case WeaponIcon::Pistol:
+            dl->AddRectFilled(ImVec2(x + 2, y + 4), ImVec2(x + 10, y + 7), color);
+            dl->AddRectFilled(ImVec2(x + 9, y + 3), ImVec2(x + 14, y + 5), color);
+            dl->AddTriangleFilled(ImVec2(x + 4, y + 7), ImVec2(x + 8, y + 7),
+                ImVec2(x + 5, y + 12), color);
+            break;
+        case WeaponIcon::SMG:
+            dl->AddRectFilled(ImVec2(x + 1, y + 4), ImVec2(x + 13, y + 7), color);
+            dl->AddRectFilled(ImVec2(x + 13, y + 5), ImVec2(x + 17, y + 6), color);
+            dl->AddTriangleFilled(ImVec2(x + 6, y + 7), ImVec2(x + 9, y + 7),
+                ImVec2(x + 7, y + 11), color);
+            break;
+        case WeaponIcon::Rifle:
+            dl->AddRectFilled(ImVec2(x + 2, y + 4), ImVec2(x + 13, y + 7), color);
+            dl->AddRectFilled(ImVec2(x + 13, y + 5), ImVec2(x + 18, y + 6), color);
+            dl->AddLine(ImVec2(x + 2, y + 5), ImVec2(x + 0, y + 9), color, 2.0f);
+            dl->AddTriangleFilled(ImVec2(x + 8, y + 7), ImVec2(x + 11, y + 7),
+                ImVec2(x + 9, y + 12), color);
+            break;
+        case WeaponIcon::Shotgun:
+            dl->AddRectFilled(ImVec2(x + 1, y + 3), ImVec2(x + 16, y + 5), color);
+            dl->AddLine(ImVec2(x + 1, y + 4), ImVec2(x - 1, y + 8), color, 2.0f);
+            dl->AddRectFilled(ImVec2(x + 4, y + 6), ImVec2(x + 11, y + 7), color);
+            break;
+        case WeaponIcon::Sniper:
+            dl->AddRectFilled(ImVec2(x + 1, y + 4), ImVec2(x + 17, y + 6), color);
+            dl->AddCircle(ImVec2(x + 7, y + 2), 2.0f, color, 10, 1.5f);
+            dl->AddTriangleFilled(ImVec2(x + 9, y + 6), ImVec2(x + 12, y + 6),
+                ImVec2(x + 10, y + 10), color);
+            break;
+        case WeaponIcon::Knife:
+            dl->AddTriangleFilled(ImVec2(x + 4, y + 8), ImVec2(x + 17, y + 2),
+                ImVec2(x + 6, y + 6), color);
+            dl->AddLine(ImVec2(x + 2, y + 11), ImVec2(x + 6, y + 7), color, 2.5f);
+            break;
+        case WeaponIcon::Grenade:
+            dl->AddCircleFilled(ImVec2(x + 7, y + 7), 4.5f, color, 12);
+            dl->AddLine(ImVec2(x + 10, y + 4), ImVec2(x + 13, y + 1), color, 1.5f);
+            break;
+        case WeaponIcon::Zeus:
+            dl->AddRectFilled(ImVec2(x + 3, y + 5), ImVec2(x + 11, y + 8), color);
+            dl->AddLine(ImVec2(x + 11, y + 5), ImVec2(x + 16, y + 2), color, 1.5f);
+            dl->AddLine(ImVec2(x + 11, y + 8), ImVec2(x + 16, y + 11), color, 1.5f);
+            break;
+        default:
+            dl->AddRectFilled(ImVec2(x + 1, y + 4), ImVec2(x + 15, y + 6), color);
+            break;
+        }
+    }
+
     static void DrawWeapon(ImDrawList* dl, const Bounds& b,
         const CombatShared::Enemy& e, SideOffsets& off)
     {
@@ -470,13 +576,29 @@ namespace Esp {
         if (strncmp(name, "weapon_", 7) == 0) name += 7;
         if (name[0] == '\0') return;
 
-        const ImVec2 ts = ImGui::CalcTextSize(name);
-        const float x = b.minX + ((b.maxX - b.minX) * 0.5f) - (ts.x * 0.5f);
-        const float y = b.maxY + 2.0f + off.bottom;
-        off.bottom += ts.y + 2.0f;
+        const int mode = (int)g_weaponIconMode;
+        const bool showIcon = mode != 0;
+        const bool showName = mode != 1;
 
-        const float* col = e.visible ? g_weaponColor : g_weaponOccludedColor;
-        DrawOutlinedText(dl, x, y, name, ToU32(col));
+        const ImVec2 ts = showName ? ImGui::CalcTextSize(name) : ImVec2(0.0f, 0.0f);
+        constexpr float kIconWidth = 18.0f;
+        constexpr float kIconHeight = 13.0f;
+        const float iconWidth = showIcon ? kIconWidth : 0.0f;
+        const float gap = (showIcon && showName) ? 4.0f : 0.0f;
+        const float totalWidth = iconWidth + gap + ts.x;
+        const float lineHeight = showName ? ts.y : kIconHeight;
+
+        const float x = b.minX + ((b.maxX - b.minX) * 0.5f) - (totalWidth * 0.5f);
+        const float y = b.maxY + 2.0f + off.bottom;
+        off.bottom += (lineHeight > kIconHeight ? lineHeight : kIconHeight) + 2.0f;
+
+        const ImU32 color = ToU32(e.visible ? g_weaponColor : g_weaponOccludedColor);
+        if (showIcon) {
+            DrawWeaponIcon(dl, ImVec2(x, y), color, IconForWeapon(name));
+        }
+        if (showName) {
+            DrawOutlinedText(dl, x + iconWidth + gap, y, name, color);
+        }
     }
 
     static void DrawFlags(ImDrawList* dl, const Bounds& b, const CombatShared::Enemy& e) {
@@ -847,7 +969,7 @@ namespace Esp {
 
         const int localTeam = ReadTeam(localPawn);
 
-        const auto enemies = CombatShared::GetEnemiesCached();
+        const auto& enemies = CombatShared::EnemiesFrame();
 
         Vec3 localEye;
         const bool haveEye = CombatShared::GetEyePosition(localPawn, localEye);
@@ -1096,6 +1218,13 @@ namespace Esp {
 
     bool IsWeaponEnabled() { return g_weaponEnabled != 0; }
     void SetWeaponEnabled(bool enabled) { InterlockedExchange(&g_weaponEnabled, enabled ? 1 : 0); }
+
+    int GetWeaponIconMode() { return (int)g_weaponIconMode; }
+    void SetWeaponIconMode(int mode) {
+        if (mode < 0) mode = 0;
+        if (mode > 2) mode = 2;
+        InterlockedExchange(&g_weaponIconMode, mode);
+    }
 
     float* GetWeaponColor() { return g_weaponColor; }
     float* GetWeaponOccludedColor() { return g_weaponOccludedColor; }

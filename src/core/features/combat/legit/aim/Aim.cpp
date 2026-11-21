@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "Aim.h"
 #include "../../CombatShared.h"
+#include "../triggerbot/Triggerbot.h"
 #include "../../../../../config/OffsetConfig.h"
 #include "../../../../../render/Renderer.h"
 #include "../../../../../core/systems/Tracing.h"
@@ -209,7 +210,7 @@ namespace Aim {
             return;
         }
 
-        const auto enemies = CombatShared::GetEnemiesCached();
+        const auto& enemies = CombatShared::EnemiesFrame();
         if (enemies.empty()) {
             g_pathActive = false;
             return;
@@ -220,6 +221,12 @@ namespace Aim {
         const bool teamCheck = (g_teamCheck != 0);
         const int localTeam = ReadLocalTeam(localPawn);
         const int priority = g_priority;
+
+        const bool allowWall = Triggerbot::IsEnabled() && Triggerbot::IsAutowall();
+        const float minDamage = (float)Triggerbot::GetMinDamage();
+        WeaponData::Entry weapon;
+        const bool hasWeapon = allowWall && WeaponData::ReadActive(weapon) &&
+            WeaponData::IsGun(weapon);
 
         const bool multiPoint = (g_multiPoint != 0);
         float scale = g_multiPointScale * 0.01f;
@@ -321,6 +328,26 @@ namespace Aim {
                 }
 
                 if (havePoint) break;
+            }
+
+            if (!havePoint && hasWeapon) {
+                for (const auto& part : parts) {
+                    if ((mask & part.mask) == 0) continue;
+                    const Vec3& center = *part.pos;
+                    if (center.Length() < 1.0f) continue;
+
+                    const Vec3 aimAngles = CombatShared::CalculateAngle(localEye, center);
+                    const float fov = CombatShared::AngleDistance(currentAngles, aimAngles);
+                    if (fov > maxFov) continue;
+
+                    if (Triggerbot::AutowallDamage(localEye, center, localPawn, localTeam, weapon)
+                        < minDamage) continue;
+
+                    point = center;
+                    pointFov = fov;
+                    havePoint = true;
+                    break;
+                }
             }
 
             if (!havePoint) continue;

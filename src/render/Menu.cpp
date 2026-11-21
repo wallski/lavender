@@ -331,6 +331,20 @@ namespace Menu {
         Widgets::EndCard();
     }
 
+    static void DrawTriggerAutowallCard() {
+        bool autowall = Triggerbot::IsAutowall();
+        int minDamage = Triggerbot::GetMinDamage();
+
+        Widgets::BeginCard("AUTOWALL", 2);
+        if (Widgets::Toggle("Enabled", &autowall)) {
+            Triggerbot::SetAutowall(autowall);
+        }
+        if (Widgets::SliderInt("Min damage", &minDamage, 1, 150)) {
+            Triggerbot::SetMinDamage(minDamage);
+        }
+        Widgets::EndCard();
+    }
+
     static void DrawAimSubTab() {
         const float totalW = ImGui::GetContentRegionAvail().x;
         const float gap = 10.0f;
@@ -371,6 +385,7 @@ namespace Menu {
         Widgets::SmoothScroll();
         DrawTriggerHitboxCard();
         DrawTriggerTimingCard();
+        DrawTriggerAutowallCard();
         ImGui::EndChild();
     }
 
@@ -707,10 +722,15 @@ namespace Menu {
         memcpy(color, Esp::GetWeaponColor(), sizeof(color));
         memcpy(occludedColor, Esp::GetWeaponOccludedColor(), sizeof(occludedColor));
 
-        Widgets::BeginCard("WEAPON", 3);
+        Widgets::BeginCard("WEAPON", 4);
 
         if (Widgets::Toggle("Enabled", &enabled)) {
             Esp::SetWeaponEnabled(enabled);
+        }
+        static const char* const kWeaponModes[] = { "Names", "Icons", "Icon + name" };
+        int mode = Esp::GetWeaponIconMode();
+        if (Widgets::Combo("Display", &mode, kWeaponModes, 3)) {
+            Esp::SetWeaponIconMode(mode);
         }
         if (Widgets::ColorPicker("Visible color", color)) {
             Esp::SetWeaponColor(color);
@@ -2328,11 +2348,10 @@ static void DrawPanelFrame() {
                     const bool noneSelected = gloveIndex < 0;
                     const int gloveBaseDef = team == Gloves::kTeamCT ? 5029 : 5028;
                     if (shown % columns != 0) ImGui::SameLine(0, gridGap);
-                    if (InventoryCard("glove_none", "No gloves", "default arms",
+                    if (InventoryCard("glove_none", "Default gloves", "default arms",
                             IM_COL32(150, 150, 160, 255), noneSelected, cardWidth, cardHeight,
                             SkinPreview::BaseTextureFor(gloveBaseDef))) {
                         Gloves::ResetEntry(team);
-                        view = ViewGloveFinishes;
                     }
                     shown++;
                 }

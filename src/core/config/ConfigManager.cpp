@@ -80,6 +80,7 @@ namespace ConfigManager {
         float fovCircleColor[4] = { 0.659f, 0.333f, 0.969f, 0.85f };
 
         bool weaponEnabled = false;
+        int  weaponIconMode = 0;
         float weaponColor[4] = { 1.00f, 1.00f, 1.00f, 1.00f };
         float weaponOccluded[4] = { 0.850f, 0.500f, 0.500f, 1.00f };
 
@@ -236,6 +237,8 @@ namespace ConfigManager {
         uint32_t triggerHitboxes = 1;
         int triggerDelay = 60;
         bool triggerSeedTrigger = false;
+        bool triggerAutowall = false;
+        int  triggerMinDamage = 20;
 
         bool aimEnabled = false;
         int aimKey = VK_XBUTTON1;
@@ -525,6 +528,7 @@ namespace ConfigManager {
         else if (key == "esp.fov_circle_color_a") d.fovCircleColor[3] = ParseFloat(val, d.fovCircleColor[3]);
 
         else if (key == "esp.weapon_enabled") d.weaponEnabled = ParseBool(val);
+        else if (key == "esp.weapon_icon_mode") d.weaponIconMode = ParseInt(val, d.weaponIconMode);
         else if (key == "esp.weapon_color_r") d.weaponColor[0] = ParseFloat(val, d.weaponColor[0]);
         else if (key == "esp.weapon_color_g") d.weaponColor[1] = ParseFloat(val, d.weaponColor[1]);
         else if (key == "esp.weapon_color_b") d.weaponColor[2] = ParseFloat(val, d.weaponColor[2]);
@@ -703,6 +707,8 @@ namespace ConfigManager {
         else if (key == "trigger.hitboxes") d.triggerHitboxes = (uint32_t)ParseInt(val, (int)d.triggerHitboxes);
         else if (key == "trigger.delay") d.triggerDelay = ParseInt(val, d.triggerDelay);
         else if (key == "trigger.seed_trigger") d.triggerSeedTrigger = ParseBool(val);
+        else if (key == "trigger.autowall") d.triggerAutowall = ParseBool(val);
+        else if (key == "trigger.min_damage") d.triggerMinDamage = ParseInt(val, d.triggerMinDamage);
 
         else if (key == "aim.enabled") d.aimEnabled = ParseBool(val);
         else if (key == "aim.key") d.aimKey = ParseInt(val, d.aimKey);
@@ -1043,6 +1049,7 @@ namespace ConfigManager {
         f << "esp.fov_circle_color_a=" << fcc[3] << "\n";
 
         f << "esp.weapon_enabled=" << (Esp::IsWeaponEnabled() ? 1 : 0) << "\n";
+        f << "esp.weapon_icon_mode=" << Esp::GetWeaponIconMode() << "\n";
         const float* wc = Esp::GetWeaponColor();
         f << "esp.weapon_color_r=" << wc[0] << "\n";
         f << "esp.weapon_color_g=" << wc[1] << "\n";
@@ -1227,6 +1234,8 @@ namespace ConfigManager {
         f << "trigger.hitboxes=" << (unsigned int)Triggerbot::GetHitboxes() << "\n";
         f << "trigger.delay=" << Triggerbot::GetDelayMs() << "\n";
         f << "trigger.seed_trigger=" << (Triggerbot::IsSeedTrigger() ? 1 : 0) << "\n";
+        f << "trigger.autowall=" << (Triggerbot::IsAutowall() ? 1 : 0) << "\n";
+        f << "trigger.min_damage=" << Triggerbot::GetMinDamage() << "\n";
 
         f << "aim.enabled=" << (Aim::IsEnabled() ? 1 : 0) << "\n";
         f << "aim.key=" << Aim::GetKey() << "\n";
@@ -1460,6 +1469,7 @@ namespace ConfigManager {
         Esp::SetFovCircleColor(esp.fovCircleColor);
 
         Esp::SetWeaponEnabled(esp.weaponEnabled);
+        Esp::SetWeaponIconMode(esp.weaponIconMode);
         Esp::SetWeaponColor(esp.weaponColor);
         Esp::SetWeaponOccludedColor(esp.weaponOccluded);
 
@@ -1570,6 +1580,8 @@ namespace ConfigManager {
         Triggerbot::SetHitboxes(misc.triggerHitboxes);
         Triggerbot::SetDelayMs(misc.triggerDelay);
         Triggerbot::SetSeedTrigger(misc.triggerSeedTrigger);
+        Triggerbot::SetAutowall(misc.triggerAutowall);
+        Triggerbot::SetMinDamage(misc.triggerMinDamage);
 
         Aim::SetEnabled(misc.aimEnabled);
         Aim::SetKey(misc.aimKey);

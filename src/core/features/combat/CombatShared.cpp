@@ -623,6 +623,16 @@ namespace CombatShared {
         return g_enemyCache;
     }
 
+    const std::vector<Enemy>& EnemiesFrame() {
+        std::lock_guard<std::mutex> lock(g_enemyCacheMtx);
+        const LONG cur = g_frameId;
+        if (cur != g_cacheFrame) {
+            g_enemyCache = BuildEnemies();
+            InterlockedExchange(&g_cacheFrame, cur);
+        }
+        return g_enemyCache;
+    }
+
     static bool CopyCStringRaw(uintptr_t src, char* out, size_t outSize) {
         out[0] = '\0';
         if (!IsUserPtr(src) || outSize == 0) return false;

@@ -79,9 +79,7 @@ namespace PenCrosshair {
             direction.y * weapon.range,
             direction.z * weapon.range);
 
-        Tracing::Filter filter = Tracing::MakeFilter(localPawn, 0x1c300b, 3, 15);
-        filter.v1[0] |= (int64_t)0x4000000000LL;
-        filter.v6 |= 2;
+        Tracing::Filter filter = Tracing::MakeFilter(localPawn, 0x1c3003, 4);
 
         alignas(16) Tracing::TraceData trace{};
         Tracing::InitTraceData(&trace);
@@ -137,7 +135,7 @@ namespace PenCrosshair {
             return false;
         }
 
-        Tracing::Filter filter = Tracing::MakeFilter(localPawn, 0x1c300b, 3, 15);
+        Tracing::Filter filter = Tracing::MakeFilter(localPawn, 0x1c3003, 4);
         const Tracing::Result hit = Tracing::Trace(
             math::vector3(start.x, start.y, start.z),
             math::vector3(end.x, end.y, end.z), filter);
