@@ -20,7 +20,7 @@ namespace BombTimer {
 
     static uintptr_t g_c4GlobalAddr = 0;
 
-    static constexpr uint32_t kCurTimeOffset = 0x00;
+    static constexpr uint32_t kCurTimeOffset = 0x30;
 
     struct State {
         bool valid;

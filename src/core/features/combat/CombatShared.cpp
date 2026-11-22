@@ -623,7 +623,7 @@ namespace CombatShared {
         return g_enemyCache;
     }
 
-    const std::vector<Enemy>& EnemiesFrame() {
+    std::vector<Enemy> EnemiesFrame() {
         std::lock_guard<std::mutex> lock(g_enemyCacheMtx);
         const LONG cur = g_frameId;
         if (cur != g_cacheFrame) {

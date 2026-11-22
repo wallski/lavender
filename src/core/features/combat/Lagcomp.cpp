@@ -28,6 +28,12 @@ namespace Lagcomp {
     static float g_cachedLatency = 0.0f;
     static float g_cachedMaxUnlag = 0.2f;
 
+    static volatile LONG64 g_lastConsumeMs = 0;
+
+    static void MarkConsumed() {
+        InterlockedExchange64(&g_lastConsumeMs, static_cast<LONG64>(GetTickCount64()));
+    }
+
     void OnCreateMove(void* cmd);
 
     static bool SafeReadPtr(uintptr_t addr, uintptr_t* out) {
@@ -308,6 +314,15 @@ namespace Lagcomp {
 
     void OnCreateMove(void* cmd) {
         (void)cmd;
+
+        const ULONGLONG now = GetTickCount64();
+        const ULONGLONG lastConsume = static_cast<ULONGLONG>(g_lastConsumeMs);
+        if (lastConsume == 0 || now > lastConsume + 1500) {
+            std::unique_lock lock(g_mtx);
+            if (!g_records.empty()) g_records.clear();
+            return;
+        }
+
         CollectRecords();
 
 #if LAGCOMP_VERBOSE_LOG
@@ -338,6 +353,7 @@ namespace Lagcomp {
 
     std::vector<Record*> GetValidRecords(uintptr_t pawn) {
         std::vector<Record*> out;
+        MarkConsumed();
 
         RefreshCache();
 
@@ -370,6 +386,7 @@ namespace Lagcomp {
 
     std::vector<BoneSnapshot> GetBoneSnapshots(uintptr_t pawn, int boneIndex) {
         std::vector<BoneSnapshot> out;
+        MarkConsumed();
 
         if (boneIndex < 0 || boneIndex >= kMaxBones) return out;
 
@@ -404,6 +421,7 @@ namespace Lagcomp {
 
     std::vector<RenderSnapshot> GetRenderSnapshots(uintptr_t pawn) {
         std::vector<RenderSnapshot> out;
+        MarkConsumed();
 
         RefreshCache();
 
@@ -443,6 +461,7 @@ namespace Lagcomp {
     }
 
     Record* GetOldestValid(uintptr_t pawn) {
+        MarkConsumed();
         std::shared_lock lock(g_mtx);
 
         auto it = g_records.find(pawn);
@@ -455,6 +474,7 @@ namespace Lagcomp {
     }
 
     Record* GetOldestWasValid(uintptr_t pawn) {
+        MarkConsumed();
         std::shared_lock lock(g_mtx);
 
         auto it = g_records.find(pawn);
@@ -496,6 +516,7 @@ namespace Lagcomp {
     }
 
     void Run() {
+        MarkConsumed();
         CollectRecords();
     }
 
