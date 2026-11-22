@@ -8,9 +8,6 @@ namespace Movement {
 
     void Render();
 
-    bool IsBhop();
-    void SetBhop(bool enabled);
-
     enum class PeekMode : int {
         Toggle = 0,
         Hold = 1,
@@ -18,9 +15,6 @@ namespace Movement {
 
     bool IsQuickPeek();
     void SetQuickPeek(bool enabled);
-
-    bool IsQuickPeekReturning();
-    void RequestQuickPeekReturn();
 
     int  GetQuickPeekMode();
     void SetQuickPeekMode(int mode);

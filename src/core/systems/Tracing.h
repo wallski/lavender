@@ -114,6 +114,11 @@ namespace Tracing {
 
     Filter MakeFilter(uintptr_t skipEntity, uintptr_t mask, uint8_t layer, int type);
     Filter MakeFilter(uintptr_t skipEntity, uintptr_t mask, uint8_t layer);
+    Filter MakePlayerMovementFilter(uintptr_t skipEntity, uintptr_t mask, uint8_t layer);
+
+    Result TracePlayerBBox(const math::vector3& start, const math::vector3& end,
+        const math::vector3& mins, const math::vector3& maxs, const Filter& filter,
+        uintptr_t movementServices);
 
     void InitTraceData(TraceData* traceData);
     void SetupTrace(TraceData* traceData, const math::vector3& start, const math::vector3& delta, const Filter& filter, int penetrationCount, bool traceWorld);

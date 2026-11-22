@@ -23,6 +23,12 @@
 #include "../core/features/visuals/grenade/Grenade.h"
 #include "../core/features/visuals/grenade/GrenadeHelper.h"
 #include "../core/features/movement/Movement.h"
+#include "../core/features/movement/MovementExtras.h"
+#include "../core/features/movement/doli/doli_features.h"
+#include "../core/features/movement/doli/doli_indicators.h"
+#include "../core/features/movement/doli/doli_velocity_hud.h"
+#include "../core/features/movement/doli/doli_pixelfinder.h"
+#include "../core/features/movement/doli/doli_feedback.h"
 #include "../core/features/skins/Skins.h"
 #include "../core/features/skins/SkinCatalog.h"
 #include "../core/features/skins/KnifeCatalog.h"
@@ -43,6 +49,7 @@ namespace Menu {
     static int g_legitGroup = 0;
     static int g_visualsSubTab = 0;
     static int g_worldSubTab = 0;
+    static int g_miscSubTab = 0;
     static int g_menuKey = VK_INSERT;
     static int g_unloadKey = VK_END;
     static char g_configNameBuf[64] = "default";
@@ -51,6 +58,11 @@ namespace Menu {
     static const char* kLegitSubTabs[] = { "Aim", "Trigger" };
     static const char* kVisualsSubTabs[] = { "Chams", "Glow", "ESP", "Info", "Backtrack", "Items" };
     static const char* kWorldSubTabs[] = { "Effects", "Grenades" };
+    static const char* kMiscSubTabs[] = { "Misc", "Movement" };
+    static const char* kDoliBindModes[] = { "Always", "Hold", "Toggle" };
+    static const char* kPixelSurfMethods[] = { "Default", "Altitude" };
+    static const char* kEdgeBugMethods[] = { "Default", "Strafe one" };
+    static const char* kBlockbotModes[] = { "On key", "Auto" };
 
     static const char* kMaterialNames[] = {
         "None", "Matte", "Flat", "Glow", "Outlines", "Bloom",
@@ -1488,18 +1500,6 @@ namespace Menu {
         Widgets::EndCard();
     }
 
-    static void DrawMovementCard() {
-        bool bhop = Movement::IsBhop();
-
-        Widgets::BeginCard("MOVEMENT", 1);
-
-        if (Widgets::Toggle("Bunny hop", &bhop)) {
-            Movement::SetBhop(bhop);
-        }
-
-        Widgets::EndCard();
-    }
-
     static void DrawQuickPeekCard() {
         bool enabled = Movement::IsQuickPeek();
         int mode = Movement::GetQuickPeekMode();
@@ -1525,7 +1525,7 @@ namespace Menu {
         Widgets::EndCard();
     }
 
-    static void DrawMiscTab() {
+    static void DrawMiscContent() {
         const float totalW = ImGui::GetContentRegionAvail().x;
         const float gap = 10.0f;
         const float colW = (totalW - gap) * 0.5f;
@@ -1534,7 +1534,6 @@ namespace Menu {
             ImGuiWindowFlags_NoScrollWithMouse);
         Widgets::SmoothScroll();
 
-        DrawMovementCard();
         DrawQuickPeekCard();
         DrawThirdPersonCard();
         DrawRadarCard();
@@ -1553,6 +1552,231 @@ namespace Menu {
         DrawSpotifyCard();
 
         ImGui::EndChild();
+    }
+
+    static void DrawDoliBindRows(const char* keyLabel, const char* modeLabel, Doli::Bind& b) {
+        int key = b.key;
+        if (Widgets::Keybind(keyLabel, &key)) b.key = key;
+        int mode = b.mode;
+        if (Widgets::Combo(modeLabel, &mode, kDoliBindModes, IM_ARRAYSIZE(kDoliBindModes))) b.mode = mode;
+    }
+
+    static bool DrawDoliColorRow(const char* label, int col[4]) {
+        float c[4] = { col[0] / 255.0f, col[1] / 255.0f, col[2] / 255.0f, col[3] / 255.0f };
+        if (Widgets::ColorPicker(label, c)) {
+            for (int i = 0; i < 4; ++i) col[i] = (int)(c[i] * 255.0f + 0.5f);
+            return true;
+        }
+        return false;
+    }
+
+    static void DrawMovementExtrasCards() {
+        auto* mx = MovementExtras::Get();
+        if (!mx) return;
+
+        Widgets::BeginCard("MOVEMENT EXTRAS", 10);
+        Widgets::Toggle("Slow walk", &mx->slowwalk);
+        Widgets::Keybind("Slow walk key", &mx->slowwalkKey);
+        Widgets::SliderInt("Slow walk speed", &mx->slowwalkSpeed, 1, 100);
+        Widgets::Toggle("Jump bug", &mx->jumpbug);
+        Widgets::Toggle("Fast ladder", &mx->fastladder);
+        Widgets::Toggle("Edge jump", &mx->edgejump);
+        Widgets::Keybind("Edge jump key", &mx->edgejumpKey);
+        Widgets::Toggle("Edge stop", &mx->edgestop);
+        Widgets::Keybind("Edge stop key", &mx->edgestopKey);
+        Widgets::Toggle("Duck peek", &mx->duckpeek);
+        Widgets::EndCard();
+    }
+
+    static void DrawDoliCoreCards() {
+        Doli::Settings& s = Doli::settings();
+
+        Widgets::BeginCard("MOVEMENT (DOLI)", 7);
+        Widgets::Toggle("Master switch", &s.master);
+        Widgets::Toggle("Bunny hop", &s.bhop);
+        DrawDoliBindRows("Bhop key", "Bhop mode", s.bhopBind);
+        Widgets::Toggle("Auto strafe", &s.autostrafe);
+        DrawDoliBindRows("Strafe key", "Strafe mode", s.strafeBind);
+        Widgets::EndCard();
+
+        Widgets::BeginCard("QUICK STOP", 3);
+        Widgets::Toggle("Quick stop", &s.quickstop);
+        DrawDoliBindRows("Key", "Mode", s.quickstopBind);
+        Widgets::EndCard();
+
+        Widgets::BeginCard("MOONWALK", 3);
+        Widgets::Toggle("Moonwalk", &s.moonwalk);
+        DrawDoliBindRows("Key", "Mode", s.moonwalkBind);
+        Widgets::EndCard();
+
+        Widgets::BeginCard("FAST LADDER", 3);
+        Widgets::Toggle("Fast ladder", &s.fastladder);
+        DrawDoliBindRows("Key", "Mode", s.fastladderBind);
+        Widgets::EndCard();
+
+        Widgets::BeginCard("JUMP BUG (DOLI)", 3);
+        Widgets::Toggle("Jump bug", &s.jumpbug);
+        DrawDoliBindRows("Key", "Mode", s.jumpbugBind);
+        Widgets::EndCard();
+
+        Widgets::BeginCard("EDGE JUMP (DOLI)", 4);
+        Widgets::Toggle("Edge jump", &s.edgejump);
+        Widgets::Toggle("Safety", &s.edgejump_safety);
+        DrawDoliBindRows("Key", "Mode", s.edgejumpBind);
+        Widgets::EndCard();
+    }
+
+    static void DrawDoliPixelSurfCard() {
+        Doli::Settings& s = Doli::settings();
+
+        Widgets::BeginCard("PIXEL SURF", 11);
+        Widgets::Toggle("Enabled", &s.pixelsurf);
+        Widgets::Combo("Method", &s.pixelsurf_method, kPixelSurfMethods, IM_ARRAYSIZE(kPixelSurfMethods));
+        Widgets::Toggle("Silent", &s.pixelsurf_silent);
+        Widgets::Toggle("Fast fall", &s.pixelsurf_fast_fall);
+        Widgets::Toggle("Free yaw", &s.pixelsurf_free_yaw);
+        Widgets::Toggle("Assist", &s.pixelsurf_assist);
+        Widgets::SliderInt("FOV", &s.pixelsurf_fov, 0, 180);
+        Widgets::Toggle("Accelerate", &s.pixelsurf_accel);
+        DrawDoliBindRows("Key", "Mode", s.pixelsurfBind);
+        Widgets::Toggle("Chat feedback", &s.chatPixelsurf);
+        Widgets::EndCard();
+    }
+
+    static void DrawDoliEdgeBugCard() {
+        Doli::Settings& s = Doli::settings();
+
+        Widgets::BeginCard("EDGE BUG", 14);
+        Widgets::Toggle("Enabled", &s.edgebug);
+        Widgets::Combo("Method", &s.edgebug_method, kEdgeBugMethods, IM_ARRAYSIZE(kEdgeBugMethods));
+        Widgets::SliderInt("Ticks", &s.edgebug_ticks, 1, 64);
+        Widgets::Toggle("Only velocity", &s.edgebug_only_velocity);
+        Widgets::Toggle("Lock camera", &s.edgebug_lock_camera);
+        Widgets::Toggle("Draw path", &s.edgebug_draw_path);
+        DrawDoliColorRow("Path color", s.edgebug_path_color);
+        Widgets::SliderInt("Assist chance", &s.edgebug_assist_chance, 0, 100);
+        Widgets::Toggle("Chat feedback", &s.chatEdgebug);
+        Widgets::Toggle("Hit sound", &s.ebSound);
+        Widgets::Combo("Sound", &s.ebSoundType, Doli::Feedback::kSoundNames, Doli::Feedback::kSoundCount);
+        Widgets::SliderInt("Volume", &s.ebSoundVolume, 0, 100);
+        DrawDoliBindRows("Key", "Mode", s.edgebugBind);
+        Widgets::EndCard();
+    }
+
+    static void DrawDoliJumpStylesCard() {
+        Doli::Settings& s = Doli::settings();
+
+        Widgets::BeginCard("JUMP STYLES", 14);
+        Widgets::Toggle("Mini jump", &s.minijump);
+        DrawDoliBindRows("Mini key", "Mini mode", s.minijumpBind);
+        Widgets::Toggle("Long jump", &s.longjump);
+        DrawDoliBindRows("Long key", "Long mode", s.longjumpBind);
+        Widgets::Toggle("Long jump adaptive", &s.longjump_adaptive);
+        Widgets::Toggle("Stop on let go", &s.longjump_stop_let_go);
+        Widgets::Toggle("Stop on land", &s.longjump_stop_landed);
+        Widgets::Toggle("Stop on time", &s.longjump_stop_time);
+        Widgets::SliderFloat("Adaptive time", &s.longjump_adaptive_time, 0.05f, 2.0f, "%.2f");
+        Widgets::Toggle("Crouch hop", &s.crouchhop);
+        DrawDoliBindRows("Crouch key", "Crouch mode", s.crouchhopBind);
+        Widgets::EndCard();
+    }
+
+    static void DrawDoliBlockbotCard() {
+        Doli::Settings& s = Doli::settings();
+
+        Widgets::BeginCard("BLOCK BOT", 8);
+        Widgets::Toggle("Enabled", &s.blockbot);
+        Widgets::Combo("Mode", &s.blockbot_mode, kBlockbotModes, IM_ARRAYSIZE(kBlockbotModes));
+        Widgets::Toggle("Auto jump", &s.blockbot_autojump);
+        Widgets::Toggle("Draw", &s.blockbot_draw);
+        DrawDoliColorRow("Color", s.blockbot_color);
+        DrawDoliColorRow("Head color", s.blockbot_head_color);
+        DrawDoliBindRows("Key", "Mode", s.blockbotBind);
+        Widgets::EndCard();
+    }
+
+    static void DrawDoliOverlayCards() {
+        auto& ind = Doli::Indicators::indicatorsSettings();
+        Widgets::BeginCard("INDICATORS", 7);
+        Widgets::Toggle("Enabled", &ind.enabled);
+        Widgets::SliderFloat("Spacing", &ind.spacing, 10.0f, 60.0f, "%.0f");
+        Widgets::SliderFloat("Fade", &ind.fade, 0.05f, 1.5f, "%.2f");
+        Widgets::SliderFloat("Alpha", &ind.alpha, 0.0f, 1.0f, "%.2f");
+        Widgets::SliderFloat("Duration", &ind.duration, 0.2f, 5.0f, "%.2f");
+        Widgets::SliderInt("Font size", &ind.fontSize, 10, 48);
+        {
+            float c[4] = { ind.colorR / 255.0f, ind.colorG / 255.0f, ind.colorB / 255.0f, 1.0f };
+            if (Widgets::ColorPicker("Tag color", c)) {
+                ind.colorR = (int)(c[0] * 255.0f + 0.5f);
+                ind.colorG = (int)(c[1] * 255.0f + 0.5f);
+                ind.colorB = (int)(c[2] * 255.0f + 0.5f);
+            }
+        }
+        Widgets::EndCard();
+
+        auto& vh = Doli::velocityHudSettings();
+        Widgets::BeginCard("VELOCITY HUD", 5);
+        Widgets::Toggle("Enabled", &vh.enabled);
+        Widgets::Toggle("Show vertical", &vh.showVz);
+        Widgets::Toggle("Opaque", &vh.opaque);
+        Widgets::SliderInt("Size", &vh.size, 10, 48);
+        Widgets::SliderFloat("Alpha", &vh.alpha, 0.0f, 1.0f, "%.2f");
+        Widgets::EndCard();
+
+        Widgets::BeginCard("PIXEL FINDER", 2);
+        Widgets::Toggle("Enabled", &Doli::pixelFinderEnabled());
+        {
+            auto& pc = Doli::pixelFinderColor();
+            int col[4] = { pc.r, pc.g, pc.b, pc.a };
+            if (DrawDoliColorRow("Color", col)) {
+                pc.r = col[0]; pc.g = col[1]; pc.b = col[2]; pc.a = col[3];
+            }
+        }
+        Widgets::EndCard();
+
+        auto& fb = Doli::Feedback::feedbackSettings();
+        Widgets::BeginCard("HIT FEEDBACK", 8);
+        Widgets::Toggle("Sounds", &fb.soundEnabled);
+        Widgets::Toggle("Hit sound", &fb.hitSound);
+        Widgets::Toggle("Edge sound", &fb.edgeSound);
+        Widgets::Toggle("Chat lines", &fb.chatEnabled);
+        Widgets::Combo("Hit sound type", &fb.hitSoundType, Doli::Feedback::kSoundNames, Doli::Feedback::kSoundCount);
+        Widgets::Combo("Edge sound type", &fb.edgeSoundType, Doli::Feedback::kSoundNames, Doli::Feedback::kSoundCount);
+        Widgets::SliderFloat("Hit volume", &fb.hitVolume, 0.0f, 100.0f, "%.0f");
+        Widgets::SliderFloat("Edge volume", &fb.edgeVolume, 0.0f, 100.0f, "%.0f");
+        Widgets::EndCard();
+    }
+
+    static void DrawMovementTab() {
+        const float totalW = ImGui::GetContentRegionAvail().x;
+        const float gap = 10.0f;
+        const float colW = (totalW - gap) * 0.5f;
+
+        ImGui::BeginChild("##move_col_left", ImVec2(colW, 0), false,
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
+        DrawQuickPeekCard();
+        DrawMovementExtrasCards();
+        DrawDoliCoreCards();
+        ImGui::EndChild();
+
+        ImGui::SameLine(0, gap);
+
+        ImGui::BeginChild("##move_col_right", ImVec2(colW, 0), false,
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
+        DrawDoliPixelSurfCard();
+        DrawDoliEdgeBugCard();
+        DrawDoliJumpStylesCard();
+        DrawDoliBlockbotCard();
+        DrawDoliOverlayCards();
+        ImGui::EndChild();
+    }
+
+    static void DrawMiscTab() {
+        DrawSubTabBar(kMiscSubTabs, IM_ARRAYSIZE(kMiscSubTabs), &g_miscSubTab);
+        if (g_miscSubTab == 0) DrawMiscContent();
+        else                  DrawMovementTab();
     }
 
     static void PushCompactFieldStyle();

@@ -17,6 +17,10 @@
 #include "../core/features/visuals/grenade/Grenade.h"
 #include "../core/features/visuals/grenade/GrenadeHelper.h"
 #include "../core/features/movement/Movement.h"
+#include "../core/features/movement/doli/doli_features.h"
+#include "../core/features/movement/doli/doli_velocity_hud.h"
+#include "../core/features/movement/doli/doli_indicators.h"
+#include "../core/features/movement/doli/doli_pixelfinder.h"
 #include "../core/features/combat/legit/Legit.h"
 #include "../core/features/visuals/crosshair/PenCrosshair.h"
 #include "../core/systems/systems.hpp"
@@ -400,6 +404,12 @@ namespace Renderer {
         Grenade::Render();
         GrenadeHelper::Render();
         Movement::Render();
+        Doli::edgebugPathRender();
+        Doli::blockbotRender();
+        Doli::pixelfinderRender();
+        Doli::velocityHudRender();
+        Doli::Indicators::render();
+        Doli::restoreCameraIfKept();
         PenCrosshair::RenderOverlay();
 
         float targetAlpha = (g_menuOpen && !g_unloadRequested) ? 1.0f : 0.0f;

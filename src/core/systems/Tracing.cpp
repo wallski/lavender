@@ -165,6 +165,17 @@ namespace Tracing {
         return MakeFilter(skipEntity, mask, layer, 7);
     }
 
+    Filter MakePlayerMovementFilter(uintptr_t skipEntity, uintptr_t mask, uint8_t layer) {
+        return MakeFilter(skipEntity, mask, layer, 7);
+    }
+
+    Result TracePlayerBBox(const math::vector3& start, const math::vector3& end,
+        const math::vector3& mins, const math::vector3& maxs, const Filter& filter,
+        uintptr_t movementServices) {
+        (void)movementServices;
+        return TraceHull(start, end, mins, maxs, filter);
+    }
+
     Result Trace(const math::vector3& start, const math::vector3& end, const Filter& filter) {
         Result result{};
         if (!g_traceRay) return result;

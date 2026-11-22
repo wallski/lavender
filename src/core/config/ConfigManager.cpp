@@ -19,6 +19,12 @@
 #include "../features/visuals/grenade/Grenade.h"
 #include "../features/visuals/grenade/GrenadeHelper.h"
 #include "../features/movement/Movement.h"
+#include "../features/movement/MovementExtras.h"
+#include "../features/movement/doli/doli_features.h"
+#include "../features/movement/doli/doli_indicators.h"
+#include "../features/movement/doli/doli_velocity_hud.h"
+#include "../features/movement/doli/doli_pixelfinder.h"
+#include "../features/movement/doli/doli_feedback.h"
 #include "../features/skins/Skins.h"
 #include "../features/skins/SkinCatalog.h"
 #include "../features/skins/Gloves.h"
@@ -115,13 +121,131 @@ namespace ConfigManager {
         float thickness = 1.5f;
     };
 
+    struct BindData {
+        int key = 0;
+        int mode = 0;
+    };
+
     struct MovementData {
-        bool bhop = false;
         bool quickPeek = false;
         int quickPeekMode = 0;
         int quickPeekKey = 'C';
         float quickPeekColor[4] = { 0.659f, 0.333f, 0.969f, 0.90f };
+
+        bool slowwalk = false;
+        int slowwalkKey = 'P';
+        int slowwalkSpeed = 33;
+        bool jumpbug = false;
+        bool fastladder = false;
+        bool edgejump = false;
+        int edgejumpKey = 'E';
+        bool edgestop = false;
+        int edgestopKey = 'N';
+        bool duckpeek = false;
+
+        bool doliMaster = false;
+        bool doliBhop = false;
+        bool doliAutostrafe = false;
+
+        bool doliEdgejump = false;
+        bool doliEdgejumpSafety = false;
+        bool doliJumpbug = false;
+
+        bool doliPixelsurf = false;
+        int  doliPixelsurfMethod = 0;
+        bool doliPixelsurfSilent = false;
+        bool doliPixelsurfFastFall = false;
+        bool doliPixelsurfFreeYaw = false;
+        bool doliPixelsurfAssist = false;
+        int  doliPixelsurfFov = 90;
+        bool doliPixelsurfAccel = false;
+
+        bool doliEdgebug = false;
+        int  doliEdgebugMethod = 0;
+        int  doliEdgebugTicks = 64;
+        bool doliEdgebugOnlyVelocity = false;
+        bool doliEdgebugLockCamera = false;
+        bool doliEdgebugDrawPath = false;
+        int  doliEdgebugPathColor[4] = { 255, 255, 255, 255 };
+        bool doliChatEdgebug = false;
+        bool doliChatPixelsurf = false;
+        bool doliEbSound = false;
+        int  doliEbSoundType = 0;
+        int  doliEbSoundVolume = 25;
+        int  doliEdgebugAssistChance = 70;
+
+        bool doliFastladder = false;
+        bool doliQuickstop = false;
+        bool doliMoonwalk = false;
+
+        bool  doliMinijump = false;
+        bool  doliLongjump = false;
+        bool  doliLongjumpAdaptive = false;
+        bool  doliLongjumpStopLetGo = true;
+        bool  doliLongjumpStopLanded = true;
+        bool  doliLongjumpStopTime = true;
+        float doliLongjumpAdaptiveTime = 0.3f;
+        bool  doliCrouchhop = false;
+
+        bool doliBlockbot = false;
+        int  doliBlockbotMode = 0;
+        bool doliBlockbotAutojump = false;
+        bool doliBlockbotDraw = false;
+        int  doliBlockbotColor[4] = { 0, 255, 255, 255 };
+        int  doliBlockbotHeadColor[4] = { 255, 255, 0, 255 };
+
+        BindData binds[13];
+
+        bool  indEnabled = true;
+        float indSpacing = 26.0f;
+        float indFade = 0.35f;
+        float indAlpha = 1.0f;
+        float indDuration = 1.5f;
+        int   indFontSize = 22;
+        int   indColor[3] = { 0, 255, 120 };
+
+        bool  vhEnabled = false;
+        bool  vhShowVz = true;
+        bool  vhOpaque = false;
+        int   vhSize = 22;
+        float vhAlpha = 0.55f;
+
+        bool pfEnabled = false;
+        int  pfColor[4] = { 120, 220, 255, 255 };
+
+        bool  fbSoundEnabled = true;
+        bool  fbHitSound = true;
+        bool  fbEdgeSound = true;
+        bool  fbChatEnabled = true;
+        int   fbHitSoundType = 0;
+        int   fbEdgeSoundType = 0;
+        float fbHitVolume = 25.0f;
+        float fbEdgeVolume = 25.0f;
     };
+
+    static const char* kDoliBindKeys[13] = {
+        "bhop", "strafe", "edgejump", "jumpbug", "pixelsurf", "edgebug",
+        "quickstop", "moonwalk", "fastladder", "minijump", "longjump", "crouchhop", "blockbot"
+    };
+
+    static Doli::Bind* DoliBindAt(Doli::Settings& s, int index) {
+        switch (index) {
+        case 0:  return &s.bhopBind;
+        case 1:  return &s.strafeBind;
+        case 2:  return &s.edgejumpBind;
+        case 3:  return &s.jumpbugBind;
+        case 4:  return &s.pixelsurfBind;
+        case 5:  return &s.edgebugBind;
+        case 6:  return &s.quickstopBind;
+        case 7:  return &s.moonwalkBind;
+        case 8:  return &s.fastladderBind;
+        case 9:  return &s.minijumpBind;
+        case 10: return &s.longjumpBind;
+        case 11: return &s.crouchhopBind;
+        case 12: return &s.blockbotBind;
+        default: return nullptr;
+        }
+    }
 
     struct LegitData {
         bool enabled = true;
@@ -731,15 +855,129 @@ namespace ConfigManager {
         return true;
     }
 
+    static int DoliBindIndex(const std::string& name) {
+        for (int i = 0; i < 13; i++) {
+            if (name == kDoliBindKeys[i]) return i;
+        }
+        return -1;
+    }
+
     static bool ParseMovementKey(const std::string& key, const std::string& val, MovementData& d) {
-        if (key == "movement.bhop") d.bhop = ParseBool(val);
-        else if (key == "movement.quick_peek") d.quickPeek = ParseBool(val);
+        if (key == "movement.quick_peek") d.quickPeek = ParseBool(val);
         else if (key == "movement.quick_peek_mode") d.quickPeekMode = ParseInt(val, d.quickPeekMode);
         else if (key == "movement.quick_peek_key") d.quickPeekKey = ParseInt(val, d.quickPeekKey);
         else if (key == "movement.quick_peek_color_r") d.quickPeekColor[0] = ParseFloat(val, d.quickPeekColor[0]);
         else if (key == "movement.quick_peek_color_g") d.quickPeekColor[1] = ParseFloat(val, d.quickPeekColor[1]);
         else if (key == "movement.quick_peek_color_b") d.quickPeekColor[2] = ParseFloat(val, d.quickPeekColor[2]);
         else if (key == "movement.quick_peek_color_a") d.quickPeekColor[3] = ParseFloat(val, d.quickPeekColor[3]);
+
+        else if (key == "movement.slowwalk") d.slowwalk = ParseBool(val);
+        else if (key == "movement.slowwalk_key") d.slowwalkKey = ParseInt(val, d.slowwalkKey);
+        else if (key == "movement.slowwalk_speed") d.slowwalkSpeed = ParseInt(val, d.slowwalkSpeed);
+        else if (key == "movement.jumpbug") d.jumpbug = ParseBool(val);
+        else if (key == "movement.fastladder") d.fastladder = ParseBool(val);
+        else if (key == "movement.edgejump") d.edgejump = ParseBool(val);
+        else if (key == "movement.edgejump_key") d.edgejumpKey = ParseInt(val, d.edgejumpKey);
+        else if (key == "movement.edgestop") d.edgestop = ParseBool(val);
+        else if (key == "movement.edgestop_key") d.edgestopKey = ParseInt(val, d.edgestopKey);
+        else if (key == "movement.duckpeek") d.duckpeek = ParseBool(val);
+
+        else if (key == "movement.doli_master") d.doliMaster = ParseBool(val);
+        else if (key == "movement.doli_bhop") d.doliBhop = ParseBool(val);
+        else if (key == "movement.doli_autostrafe") d.doliAutostrafe = ParseBool(val);
+        else if (key == "movement.doli_edgejump") d.doliEdgejump = ParseBool(val);
+        else if (key == "movement.doli_edgejump_safety") d.doliEdgejumpSafety = ParseBool(val);
+        else if (key == "movement.doli_jumpbug") d.doliJumpbug = ParseBool(val);
+        else if (key == "movement.doli_pixelsurf") d.doliPixelsurf = ParseBool(val);
+        else if (key == "movement.doli_pixelsurf_method") d.doliPixelsurfMethod = ParseInt(val, d.doliPixelsurfMethod);
+        else if (key == "movement.doli_pixelsurf_silent") d.doliPixelsurfSilent = ParseBool(val);
+        else if (key == "movement.doli_pixelsurf_fast_fall") d.doliPixelsurfFastFall = ParseBool(val);
+        else if (key == "movement.doli_pixelsurf_free_yaw") d.doliPixelsurfFreeYaw = ParseBool(val);
+        else if (key == "movement.doli_pixelsurf_assist") d.doliPixelsurfAssist = ParseBool(val);
+        else if (key == "movement.doli_pixelsurf_fov") d.doliPixelsurfFov = ParseInt(val, d.doliPixelsurfFov);
+        else if (key == "movement.doli_pixelsurf_accel") d.doliPixelsurfAccel = ParseBool(val);
+        else if (key == "movement.doli_edgebug") d.doliEdgebug = ParseBool(val);
+        else if (key == "movement.doli_edgebug_method") d.doliEdgebugMethod = ParseInt(val, d.doliEdgebugMethod);
+        else if (key == "movement.doli_edgebug_ticks") d.doliEdgebugTicks = ParseInt(val, d.doliEdgebugTicks);
+        else if (key == "movement.doli_edgebug_only_velocity") d.doliEdgebugOnlyVelocity = ParseBool(val);
+        else if (key == "movement.doli_edgebug_lock_camera") d.doliEdgebugLockCamera = ParseBool(val);
+        else if (key == "movement.doli_edgebug_draw_path") d.doliEdgebugDrawPath = ParseBool(val);
+        else if (key == "movement.doli_edgebug_path_color_r") d.doliEdgebugPathColor[0] = ParseInt(val, d.doliEdgebugPathColor[0]);
+        else if (key == "movement.doli_edgebug_path_color_g") d.doliEdgebugPathColor[1] = ParseInt(val, d.doliEdgebugPathColor[1]);
+        else if (key == "movement.doli_edgebug_path_color_b") d.doliEdgebugPathColor[2] = ParseInt(val, d.doliEdgebugPathColor[2]);
+        else if (key == "movement.doli_edgebug_path_color_a") d.doliEdgebugPathColor[3] = ParseInt(val, d.doliEdgebugPathColor[3]);
+        else if (key == "movement.doli_edgebug_assist_chance") d.doliEdgebugAssistChance = ParseInt(val, d.doliEdgebugAssistChance);
+        else if (key == "movement.doli_chat_edgebug") d.doliChatEdgebug = ParseBool(val);
+        else if (key == "movement.doli_chat_pixelsurf") d.doliChatPixelsurf = ParseBool(val);
+        else if (key == "movement.doli_eb_sound") d.doliEbSound = ParseBool(val);
+        else if (key == "movement.doli_eb_sound_type") d.doliEbSoundType = ParseInt(val, d.doliEbSoundType);
+        else if (key == "movement.doli_eb_sound_volume") d.doliEbSoundVolume = ParseInt(val, d.doliEbSoundVolume);
+        else if (key == "movement.doli_fastladder") d.doliFastladder = ParseBool(val);
+        else if (key == "movement.doli_quickstop") d.doliQuickstop = ParseBool(val);
+        else if (key == "movement.doli_moonwalk") d.doliMoonwalk = ParseBool(val);
+        else if (key == "movement.doli_minijump") d.doliMinijump = ParseBool(val);
+        else if (key == "movement.doli_longjump") d.doliLongjump = ParseBool(val);
+        else if (key == "movement.doli_longjump_adaptive") d.doliLongjumpAdaptive = ParseBool(val);
+        else if (key == "movement.doli_longjump_stop_let_go") d.doliLongjumpStopLetGo = ParseBool(val);
+        else if (key == "movement.doli_longjump_stop_landed") d.doliLongjumpStopLanded = ParseBool(val);
+        else if (key == "movement.doli_longjump_stop_time") d.doliLongjumpStopTime = ParseBool(val);
+        else if (key == "movement.doli_longjump_adaptive_time") d.doliLongjumpAdaptiveTime = ParseFloat(val, d.doliLongjumpAdaptiveTime);
+        else if (key == "movement.doli_crouchhop") d.doliCrouchhop = ParseBool(val);
+        else if (key == "movement.doli_blockbot") d.doliBlockbot = ParseBool(val);
+        else if (key == "movement.doli_blockbot_mode") d.doliBlockbotMode = ParseInt(val, d.doliBlockbotMode);
+        else if (key == "movement.doli_blockbot_autojump") d.doliBlockbotAutojump = ParseBool(val);
+        else if (key == "movement.doli_blockbot_draw") d.doliBlockbotDraw = ParseBool(val);
+        else if (key == "movement.doli_blockbot_color_r") d.doliBlockbotColor[0] = ParseInt(val, d.doliBlockbotColor[0]);
+        else if (key == "movement.doli_blockbot_color_g") d.doliBlockbotColor[1] = ParseInt(val, d.doliBlockbotColor[1]);
+        else if (key == "movement.doli_blockbot_color_b") d.doliBlockbotColor[2] = ParseInt(val, d.doliBlockbotColor[2]);
+        else if (key == "movement.doli_blockbot_color_a") d.doliBlockbotColor[3] = ParseInt(val, d.doliBlockbotColor[3]);
+        else if (key == "movement.doli_blockbot_head_color_r") d.doliBlockbotHeadColor[0] = ParseInt(val, d.doliBlockbotHeadColor[0]);
+        else if (key == "movement.doli_blockbot_head_color_g") d.doliBlockbotHeadColor[1] = ParseInt(val, d.doliBlockbotHeadColor[1]);
+        else if (key == "movement.doli_blockbot_head_color_b") d.doliBlockbotHeadColor[2] = ParseInt(val, d.doliBlockbotHeadColor[2]);
+        else if (key == "movement.doli_blockbot_head_color_a") d.doliBlockbotHeadColor[3] = ParseInt(val, d.doliBlockbotHeadColor[3]);
+
+        else if (key == "movement.ind_enabled") d.indEnabled = ParseBool(val);
+        else if (key == "movement.ind_spacing") d.indSpacing = ParseFloat(val, d.indSpacing);
+        else if (key == "movement.ind_fade") d.indFade = ParseFloat(val, d.indFade);
+        else if (key == "movement.ind_alpha") d.indAlpha = ParseFloat(val, d.indAlpha);
+        else if (key == "movement.ind_duration") d.indDuration = ParseFloat(val, d.indDuration);
+        else if (key == "movement.ind_font_size") d.indFontSize = ParseInt(val, d.indFontSize);
+        else if (key == "movement.ind_color_r") d.indColor[0] = ParseInt(val, d.indColor[0]);
+        else if (key == "movement.ind_color_g") d.indColor[1] = ParseInt(val, d.indColor[1]);
+        else if (key == "movement.ind_color_b") d.indColor[2] = ParseInt(val, d.indColor[2]);
+
+        else if (key == "movement.vh_enabled") d.vhEnabled = ParseBool(val);
+        else if (key == "movement.vh_show_vz") d.vhShowVz = ParseBool(val);
+        else if (key == "movement.vh_opaque") d.vhOpaque = ParseBool(val);
+        else if (key == "movement.vh_size") d.vhSize = ParseInt(val, d.vhSize);
+        else if (key == "movement.vh_alpha") d.vhAlpha = ParseFloat(val, d.vhAlpha);
+
+        else if (key == "movement.pf_enabled") d.pfEnabled = ParseBool(val);
+        else if (key == "movement.pf_color_r") d.pfColor[0] = ParseInt(val, d.pfColor[0]);
+        else if (key == "movement.pf_color_g") d.pfColor[1] = ParseInt(val, d.pfColor[1]);
+        else if (key == "movement.pf_color_b") d.pfColor[2] = ParseInt(val, d.pfColor[2]);
+        else if (key == "movement.pf_color_a") d.pfColor[3] = ParseInt(val, d.pfColor[3]);
+
+        else if (key == "movement.fb_sound_enabled") d.fbSoundEnabled = ParseBool(val);
+        else if (key == "movement.fb_hit_sound") d.fbHitSound = ParseBool(val);
+        else if (key == "movement.fb_edge_sound") d.fbEdgeSound = ParseBool(val);
+        else if (key == "movement.fb_chat_enabled") d.fbChatEnabled = ParseBool(val);
+        else if (key == "movement.fb_hit_sound_type") d.fbHitSoundType = ParseInt(val, d.fbHitSoundType);
+        else if (key == "movement.fb_edge_sound_type") d.fbEdgeSoundType = ParseInt(val, d.fbEdgeSoundType);
+        else if (key == "movement.fb_hit_volume") d.fbHitVolume = ParseFloat(val, d.fbHitVolume);
+        else if (key == "movement.fb_edge_volume") d.fbEdgeVolume = ParseFloat(val, d.fbEdgeVolume);
+
+        else if (key.rfind("movement.bind.", 0) == 0) {
+            const std::string rest = key.substr(14);
+            const size_t dot = rest.rfind('.');
+            if (dot == std::string::npos) return false;
+            const int bi = DoliBindIndex(rest.substr(0, dot));
+            if (bi < 0) return false;
+            const std::string field = rest.substr(dot + 1);
+            if (field == "key") d.binds[bi].key = ParseInt(val, d.binds[bi].key);
+            else if (field == "mode") d.binds[bi].mode = ParseInt(val, d.binds[bi].mode);
+            else return false;
+        }
         else return false;
 
         return true;
@@ -1281,7 +1519,6 @@ namespace ConfigManager {
         f << "crosshair.blocked_b=" << penCrosshairBlocked[2] << "\n";
         f << "crosshair.blocked_a=" << penCrosshairBlocked[3] << "\n";
 
-        f << "movement.bhop=" << (Movement::IsBhop() ? 1 : 0) << "\n";
         f << "movement.quick_peek=" << (Movement::IsQuickPeek() ? 1 : 0) << "\n";
         f << "movement.quick_peek_mode=" << Movement::GetQuickPeekMode() << "\n";
         f << "movement.quick_peek_key=" << Movement::GetQuickPeekKey() << "\n";
@@ -1290,6 +1527,118 @@ namespace ConfigManager {
         f << "movement.quick_peek_color_g=" << qpc[1] << "\n";
         f << "movement.quick_peek_color_b=" << qpc[2] << "\n";
         f << "movement.quick_peek_color_a=" << qpc[3] << "\n";
+
+        if (auto* mx = MovementExtras::Get()) {
+            f << "movement.slowwalk=" << (mx->slowwalk ? 1 : 0) << "\n";
+            f << "movement.slowwalk_key=" << mx->slowwalkKey << "\n";
+            f << "movement.slowwalk_speed=" << mx->slowwalkSpeed << "\n";
+            f << "movement.jumpbug=" << (mx->jumpbug ? 1 : 0) << "\n";
+            f << "movement.fastladder=" << (mx->fastladder ? 1 : 0) << "\n";
+            f << "movement.edgejump=" << (mx->edgejump ? 1 : 0) << "\n";
+            f << "movement.edgejump_key=" << mx->edgejumpKey << "\n";
+            f << "movement.edgestop=" << (mx->edgestop ? 1 : 0) << "\n";
+            f << "movement.edgestop_key=" << mx->edgestopKey << "\n";
+            f << "movement.duckpeek=" << (mx->duckpeek ? 1 : 0) << "\n";
+        }
+
+        {
+            Doli::Settings& s = Doli::settings();
+            f << "movement.doli_master=" << (s.master ? 1 : 0) << "\n";
+            f << "movement.doli_bhop=" << (s.bhop ? 1 : 0) << "\n";
+            f << "movement.doli_autostrafe=" << (s.autostrafe ? 1 : 0) << "\n";
+            f << "movement.doli_edgejump=" << (s.edgejump ? 1 : 0) << "\n";
+            f << "movement.doli_edgejump_safety=" << (s.edgejump_safety ? 1 : 0) << "\n";
+            f << "movement.doli_jumpbug=" << (s.jumpbug ? 1 : 0) << "\n";
+            f << "movement.doli_pixelsurf=" << (s.pixelsurf ? 1 : 0) << "\n";
+            f << "movement.doli_pixelsurf_method=" << s.pixelsurf_method << "\n";
+            f << "movement.doli_pixelsurf_silent=" << (s.pixelsurf_silent ? 1 : 0) << "\n";
+            f << "movement.doli_pixelsurf_fast_fall=" << (s.pixelsurf_fast_fall ? 1 : 0) << "\n";
+            f << "movement.doli_pixelsurf_free_yaw=" << (s.pixelsurf_free_yaw ? 1 : 0) << "\n";
+            f << "movement.doli_pixelsurf_assist=" << (s.pixelsurf_assist ? 1 : 0) << "\n";
+            f << "movement.doli_pixelsurf_fov=" << s.pixelsurf_fov << "\n";
+            f << "movement.doli_pixelsurf_accel=" << (s.pixelsurf_accel ? 1 : 0) << "\n";
+            f << "movement.doli_edgebug=" << (s.edgebug ? 1 : 0) << "\n";
+            f << "movement.doli_edgebug_method=" << s.edgebug_method << "\n";
+            f << "movement.doli_edgebug_ticks=" << s.edgebug_ticks << "\n";
+            f << "movement.doli_edgebug_only_velocity=" << (s.edgebug_only_velocity ? 1 : 0) << "\n";
+            f << "movement.doli_edgebug_lock_camera=" << (s.edgebug_lock_camera ? 1 : 0) << "\n";
+            f << "movement.doli_edgebug_draw_path=" << (s.edgebug_draw_path ? 1 : 0) << "\n";
+            f << "movement.doli_edgebug_path_color_r=" << s.edgebug_path_color[0] << "\n";
+            f << "movement.doli_edgebug_path_color_g=" << s.edgebug_path_color[1] << "\n";
+            f << "movement.doli_edgebug_path_color_b=" << s.edgebug_path_color[2] << "\n";
+            f << "movement.doli_edgebug_path_color_a=" << s.edgebug_path_color[3] << "\n";
+            f << "movement.doli_edgebug_assist_chance=" << s.edgebug_assist_chance << "\n";
+            f << "movement.doli_chat_edgebug=" << (s.chatEdgebug ? 1 : 0) << "\n";
+            f << "movement.doli_chat_pixelsurf=" << (s.chatPixelsurf ? 1 : 0) << "\n";
+            f << "movement.doli_eb_sound=" << (s.ebSound ? 1 : 0) << "\n";
+            f << "movement.doli_eb_sound_type=" << s.ebSoundType << "\n";
+            f << "movement.doli_eb_sound_volume=" << s.ebSoundVolume << "\n";
+            f << "movement.doli_fastladder=" << (s.fastladder ? 1 : 0) << "\n";
+            f << "movement.doli_quickstop=" << (s.quickstop ? 1 : 0) << "\n";
+            f << "movement.doli_moonwalk=" << (s.moonwalk ? 1 : 0) << "\n";
+            f << "movement.doli_minijump=" << (s.minijump ? 1 : 0) << "\n";
+            f << "movement.doli_longjump=" << (s.longjump ? 1 : 0) << "\n";
+            f << "movement.doli_longjump_adaptive=" << (s.longjump_adaptive ? 1 : 0) << "\n";
+            f << "movement.doli_longjump_stop_let_go=" << (s.longjump_stop_let_go ? 1 : 0) << "\n";
+            f << "movement.doli_longjump_stop_landed=" << (s.longjump_stop_landed ? 1 : 0) << "\n";
+            f << "movement.doli_longjump_stop_time=" << (s.longjump_stop_time ? 1 : 0) << "\n";
+            f << "movement.doli_longjump_adaptive_time=" << s.longjump_adaptive_time << "\n";
+            f << "movement.doli_crouchhop=" << (s.crouchhop ? 1 : 0) << "\n";
+            f << "movement.doli_blockbot=" << (s.blockbot ? 1 : 0) << "\n";
+            f << "movement.doli_blockbot_mode=" << s.blockbot_mode << "\n";
+            f << "movement.doli_blockbot_autojump=" << (s.blockbot_autojump ? 1 : 0) << "\n";
+            f << "movement.doli_blockbot_draw=" << (s.blockbot_draw ? 1 : 0) << "\n";
+            f << "movement.doli_blockbot_color_r=" << s.blockbot_color[0] << "\n";
+            f << "movement.doli_blockbot_color_g=" << s.blockbot_color[1] << "\n";
+            f << "movement.doli_blockbot_color_b=" << s.blockbot_color[2] << "\n";
+            f << "movement.doli_blockbot_color_a=" << s.blockbot_color[3] << "\n";
+            f << "movement.doli_blockbot_head_color_r=" << s.blockbot_head_color[0] << "\n";
+            f << "movement.doli_blockbot_head_color_g=" << s.blockbot_head_color[1] << "\n";
+            f << "movement.doli_blockbot_head_color_b=" << s.blockbot_head_color[2] << "\n";
+            f << "movement.doli_blockbot_head_color_a=" << s.blockbot_head_color[3] << "\n";
+
+            for (int i = 0; i < 13; i++) {
+                Doli::Bind* b = DoliBindAt(s, i);
+                if (!b) continue;
+                f << "movement.bind." << kDoliBindKeys[i] << ".key=" << b->key << "\n";
+                f << "movement.bind." << kDoliBindKeys[i] << ".mode=" << b->mode << "\n";
+            }
+
+            auto& ind = Doli::Indicators::indicatorsSettings();
+            f << "movement.ind_enabled=" << (ind.enabled ? 1 : 0) << "\n";
+            f << "movement.ind_spacing=" << ind.spacing << "\n";
+            f << "movement.ind_fade=" << ind.fade << "\n";
+            f << "movement.ind_alpha=" << ind.alpha << "\n";
+            f << "movement.ind_duration=" << ind.duration << "\n";
+            f << "movement.ind_font_size=" << ind.fontSize << "\n";
+            f << "movement.ind_color_r=" << ind.colorR << "\n";
+            f << "movement.ind_color_g=" << ind.colorG << "\n";
+            f << "movement.ind_color_b=" << ind.colorB << "\n";
+
+            auto& vh = Doli::velocityHudSettings();
+            f << "movement.vh_enabled=" << (vh.enabled ? 1 : 0) << "\n";
+            f << "movement.vh_show_vz=" << (vh.showVz ? 1 : 0) << "\n";
+            f << "movement.vh_opaque=" << (vh.opaque ? 1 : 0) << "\n";
+            f << "movement.vh_size=" << vh.size << "\n";
+            f << "movement.vh_alpha=" << vh.alpha << "\n";
+
+            auto& pc = Doli::pixelFinderColor();
+            f << "movement.pf_enabled=" << (Doli::pixelFinderEnabled() ? 1 : 0) << "\n";
+            f << "movement.pf_color_r=" << pc.r << "\n";
+            f << "movement.pf_color_g=" << pc.g << "\n";
+            f << "movement.pf_color_b=" << pc.b << "\n";
+            f << "movement.pf_color_a=" << pc.a << "\n";
+
+            auto& fb = Doli::Feedback::feedbackSettings();
+            f << "movement.fb_sound_enabled=" << (fb.soundEnabled ? 1 : 0) << "\n";
+            f << "movement.fb_hit_sound=" << (fb.hitSound ? 1 : 0) << "\n";
+            f << "movement.fb_edge_sound=" << (fb.edgeSound ? 1 : 0) << "\n";
+            f << "movement.fb_chat_enabled=" << (fb.chatEnabled ? 1 : 0) << "\n";
+            f << "movement.fb_hit_sound_type=" << fb.hitSoundType << "\n";
+            f << "movement.fb_edge_sound_type=" << fb.edgeSoundType << "\n";
+            f << "movement.fb_hit_volume=" << fb.hitVolume << "\n";
+            f << "movement.fb_edge_volume=" << fb.edgeVolume << "\n";
+        }
 
         for (int i = 0; i < SkinCatalog::WeaponCount(); i++) {
             const int defIndex = SkinCatalog::WeaponAt(i).defIndex;
@@ -1600,11 +1949,113 @@ namespace ConfigManager {
         PenCrosshair::SetPenetrableColor(misc.penCrosshairPenetrable);
         PenCrosshair::SetBlockedColor(misc.penCrosshairBlocked);
 
-        Movement::SetBhop(movement.bhop);
         Movement::SetQuickPeekMode(movement.quickPeekMode);
         Movement::SetQuickPeekKey(movement.quickPeekKey);
         Movement::SetQuickPeekColor(movement.quickPeekColor);
         Movement::SetQuickPeek(movement.quickPeek);
+
+        if (auto* mx = MovementExtras::Get()) {
+            mx->slowwalk = movement.slowwalk;
+            mx->slowwalkKey = movement.slowwalkKey;
+            mx->slowwalkSpeed = movement.slowwalkSpeed;
+            mx->jumpbug = movement.jumpbug;
+            mx->fastladder = movement.fastladder;
+            mx->edgejump = movement.edgejump;
+            mx->edgejumpKey = movement.edgejumpKey;
+            mx->edgestop = movement.edgestop;
+            mx->edgestopKey = movement.edgestopKey;
+            mx->duckpeek = movement.duckpeek;
+        }
+
+        {
+            Doli::Settings& s = Doli::settings();
+            s.master = movement.doliMaster;
+            s.bhop = movement.doliBhop;
+            s.autostrafe = movement.doliAutostrafe;
+            s.edgejump = movement.doliEdgejump;
+            s.edgejump_safety = movement.doliEdgejumpSafety;
+            s.jumpbug = movement.doliJumpbug;
+            s.pixelsurf = movement.doliPixelsurf;
+            s.pixelsurf_method = movement.doliPixelsurfMethod;
+            s.pixelsurf_silent = movement.doliPixelsurfSilent;
+            s.pixelsurf_fast_fall = movement.doliPixelsurfFastFall;
+            s.pixelsurf_free_yaw = movement.doliPixelsurfFreeYaw;
+            s.pixelsurf_assist = movement.doliPixelsurfAssist;
+            s.pixelsurf_fov = movement.doliPixelsurfFov;
+            s.pixelsurf_accel = movement.doliPixelsurfAccel;
+            s.edgebug = movement.doliEdgebug;
+            s.edgebug_method = movement.doliEdgebugMethod;
+            s.edgebug_ticks = movement.doliEdgebugTicks;
+            s.edgebug_only_velocity = movement.doliEdgebugOnlyVelocity;
+            s.edgebug_lock_camera = movement.doliEdgebugLockCamera;
+            s.edgebug_draw_path = movement.doliEdgebugDrawPath;
+            for (int i = 0; i < 4; i++) s.edgebug_path_color[i] = movement.doliEdgebugPathColor[i];
+            s.edgebug_assist_chance = movement.doliEdgebugAssistChance;
+            s.chatEdgebug = movement.doliChatEdgebug;
+            s.chatPixelsurf = movement.doliChatPixelsurf;
+            s.ebSound = movement.doliEbSound;
+            s.ebSoundType = movement.doliEbSoundType;
+            s.ebSoundVolume = movement.doliEbSoundVolume;
+            s.fastladder = movement.doliFastladder;
+            s.quickstop = movement.doliQuickstop;
+            s.moonwalk = movement.doliMoonwalk;
+            s.minijump = movement.doliMinijump;
+            s.longjump = movement.doliLongjump;
+            s.longjump_adaptive = movement.doliLongjumpAdaptive;
+            s.longjump_stop_let_go = movement.doliLongjumpStopLetGo;
+            s.longjump_stop_landed = movement.doliLongjumpStopLanded;
+            s.longjump_stop_time = movement.doliLongjumpStopTime;
+            s.longjump_adaptive_time = movement.doliLongjumpAdaptiveTime;
+            s.crouchhop = movement.doliCrouchhop;
+            s.blockbot = movement.doliBlockbot;
+            s.blockbot_mode = movement.doliBlockbotMode;
+            s.blockbot_autojump = movement.doliBlockbotAutojump;
+            s.blockbot_draw = movement.doliBlockbotDraw;
+            for (int i = 0; i < 4; i++) s.blockbot_color[i] = movement.doliBlockbotColor[i];
+            for (int i = 0; i < 4; i++) s.blockbot_head_color[i] = movement.doliBlockbotHeadColor[i];
+
+            for (int i = 0; i < 13; i++) {
+                Doli::Bind* b = DoliBindAt(s, i);
+                if (!b) continue;
+                b->key = movement.binds[i].key;
+                b->mode = movement.binds[i].mode;
+            }
+
+            auto& ind = Doli::Indicators::indicatorsSettings();
+            ind.enabled = movement.indEnabled;
+            ind.spacing = movement.indSpacing;
+            ind.fade = movement.indFade;
+            ind.alpha = movement.indAlpha;
+            ind.duration = movement.indDuration;
+            ind.fontSize = movement.indFontSize;
+            ind.colorR = movement.indColor[0];
+            ind.colorG = movement.indColor[1];
+            ind.colorB = movement.indColor[2];
+
+            auto& vh = Doli::velocityHudSettings();
+            vh.enabled = movement.vhEnabled;
+            vh.showVz = movement.vhShowVz;
+            vh.opaque = movement.vhOpaque;
+            vh.size = movement.vhSize;
+            vh.alpha = movement.vhAlpha;
+
+            Doli::pixelFinderEnabled() = movement.pfEnabled;
+            auto& pc = Doli::pixelFinderColor();
+            pc.r = movement.pfColor[0];
+            pc.g = movement.pfColor[1];
+            pc.b = movement.pfColor[2];
+            pc.a = movement.pfColor[3];
+
+            auto& fb = Doli::Feedback::feedbackSettings();
+            fb.soundEnabled = movement.fbSoundEnabled;
+            fb.hitSound = movement.fbHitSound;
+            fb.edgeSound = movement.fbEdgeSound;
+            fb.chatEnabled = movement.fbChatEnabled;
+            fb.hitSoundType = movement.fbHitSoundType;
+            fb.edgeSoundType = movement.fbEdgeSoundType;
+            fb.hitVolume = movement.fbHitVolume;
+            fb.edgeVolume = movement.fbEdgeVolume;
+        }
 
         for (int i = 0; i < SkinCatalog::WeaponCount(); i++) {
             Skins::ResetEntry(i);
@@ -1721,9 +2172,15 @@ namespace ConfigManager {
         Legit::SetEnabled(false);
         PenCrosshair::SetEnabled(false);
 
-        Movement::SetBhop(false);
         Movement::SetQuickPeek(false);
         Movement::SetQuickPeekMode(0);
+        MovementExtras::SetSlowwalk(false);
+        MovementExtras::SetJumpbug(false);
+        MovementExtras::SetFastladder(false);
+        MovementExtras::SetEdgejump(false);
+        MovementExtras::SetEdgestop(false);
+        MovementExtras::SetDuckpeek(false);
+        Doli::settings().master = false;
 
         Skins::SetEnabled(false);
         Agents::SetEnabled(false);

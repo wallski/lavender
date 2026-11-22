@@ -33,6 +33,8 @@
 #include "core/features/visuals/grenade/Grenade.h"
 #include "core/features/visuals/grenade/GrenadeHelper.h"
 #include "core/features/movement/Movement.h"
+#include "core/features/movement/MovementExtras.h"
+#include "core/features/movement/doli/doli_pipeline.h"
 #include "core/features/skins/Skins.h"
 #include "core/features/skins/Gloves.h"
 #include "core/features/skins/Agents.h"
@@ -207,6 +209,8 @@ void MainThread(HMODULE hModule) {
 
     Legit::Initialize();
     Movement::Initialize();
+    MovementExtras::Initialize();
+    Doli::Initialize();
     PenCrosshair::Initialize();
     Skins::Initialize();
     Gloves::Initialize();
@@ -249,6 +253,8 @@ void MainThread(HMODULE hModule) {
 
     Legit::Shutdown();
     Movement::Shutdown();
+    MovementExtras::Shutdown();
+    Doli::Shutdown();
     PenCrosshair::Shutdown();
     Grenade::Shutdown();
     GrenadeHelper::Shutdown();
