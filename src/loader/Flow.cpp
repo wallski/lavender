@@ -32,6 +32,8 @@ namespace {
     std::thread g_worker;
     std::atomic<bool> g_cancel{ false };
     std::atomic<bool> g_busy{ false };
+    std::atomic<bool> g_injectedEvent{ false };
+    uint32_t g_injectedPid = 0;
 
     std::mutex g_textLock;
     std::string g_status = "Ready";
@@ -199,6 +201,12 @@ namespace {
             }
         }
 
+        if (g_injectedPid != 0 && g_injectedPid == cs2Pid) {
+            SetText("Injected", "Lavender is already running in the game");
+            g_busy = false;
+            return;
+        }
+
         while (!g_cancel && FindGameWindow(cs2Pid) == nullptr) {
             SetText("Waiting for CS2", "Waiting for the game window");
             if (!SleepCancellable(500)) break;
@@ -249,6 +257,8 @@ namespace {
         }
 
         SetText("Injected", "Lavender is running in the game");
+        g_injectedPid = cs2Pid;
+        g_injectedEvent = true;
         g_busy = false;
     }
 
@@ -300,6 +310,10 @@ void SetConsoleEnabled(bool value) {
     g_console = value;
     Settings::SetBool("console", value);
     Settings::Save();
+}
+
+bool TakeInjectedEvent() {
+    return g_injectedEvent.exchange(false);
 }
 
 }

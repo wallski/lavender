@@ -16,4 +16,6 @@ namespace Flow {
     bool ConsoleEnabled();
     void SetConsoleEnabled(bool value);
 
+    bool TakeInjectedEvent();
+
 }

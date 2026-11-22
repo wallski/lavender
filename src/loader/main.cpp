@@ -22,6 +22,11 @@ static constexpr int kWindowWidth = 600;
 static constexpr int kWindowHeight = 340;
 static constexpr int kWindowRadius = 12;
 
+static constexpr UINT kRestoreMessage = WM_APP + 1;
+static constexpr const wchar_t* kInstanceMutex = L"Local\\LavenderLoaderInstance";
+
+static bool g_hidden = false;
+
 namespace LoaderApp {
 
     HWND Window() { return g_hwnd; }
@@ -33,6 +38,25 @@ namespace LoaderApp {
     void RequestClose() {
         if (g_hwnd) PostMessageA(g_hwnd, WM_CLOSE, 0, 0);
     }
+
+    void HideToBackground() {
+        if (!g_hwnd || g_hidden) return;
+
+        g_hidden = true;
+        g_minimized = true;
+        ShowWindow(g_hwnd, SW_HIDE);
+    }
+
+    void RestoreWindow() {
+        if (!g_hwnd) return;
+
+        g_hidden = false;
+        g_minimized = false;
+        ShowWindow(g_hwnd, SW_SHOW);
+        SetForegroundWindow(g_hwnd);
+    }
+
+    bool IsHidden() { return g_hidden; }
 
     bool IsAlwaysOnTop() { return g_alwaysOnTop; }
 
@@ -126,6 +150,10 @@ static LRESULT WINAPI LoaderWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM l
             return 0;
         break;
 
+    case kRestoreMessage:
+        LoaderApp::RestoreWindow();
+        return 0;
+
     case WM_DESTROY:
         PostQuitMessage(0);
         return 0;
@@ -136,6 +164,14 @@ static LRESULT WINAPI LoaderWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM l
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
     ImGui_ImplWin32_EnableDpiAwareness();
+
+    HANDLE instanceMutex = CreateMutexW(nullptr, FALSE, kInstanceMutex);
+    if (instanceMutex && GetLastError() == ERROR_ALREADY_EXISTS) {
+        HWND existing = FindWindowA("LavenderLoaderWnd", "Lavender");
+        if (existing) PostMessageA(existing, kRestoreMessage, 0, 0);
+        CloseHandle(instanceMutex);
+        return 0;
+    }
 
     WNDCLASSEXA wc{};
     wc.cbSize = sizeof(wc);
@@ -223,6 +259,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
         const HRESULT present = g_swapChain->Present(1, 0);
         if (present == DXGI_ERROR_DEVICE_REMOVED || present == DXGI_ERROR_DEVICE_RESET)
             running = false;
+
+        if (Flow::TakeInjectedEvent() && !LoaderApp::IsHidden())
+            LoaderApp::HideToBackground();
     }
 
     Flow::Shutdown();

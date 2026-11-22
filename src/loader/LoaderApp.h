@@ -9,6 +9,12 @@ namespace LoaderApp {
 
     void RequestClose();
 
+    void HideToBackground();
+
+    void RestoreWindow();
+
+    bool IsHidden();
+
     bool IsAlwaysOnTop();
 
     void SetAlwaysOnTop(bool on);

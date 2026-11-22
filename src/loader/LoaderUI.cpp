@@ -12,7 +12,6 @@ namespace LoaderUI {
 
     static bool  g_dragging = false;
     static POINT g_grabOffset = { 0, 0 };
-    static float g_consoleAnim = 0.0f;
 
     static constexpr float kTitleH = 44.0f;
     static constexpr float kMarginX = 24.0f;
@@ -191,21 +190,25 @@ namespace LoaderUI {
         const float tx = x + w - trackW;
         const float ty = y + rowH * 0.5f - trackH * 0.5f;
 
-        g_consoleAnim += ((*v ? 1.0f : 0.0f) - g_consoleAnim) * ImMin(1.0f, ImGui::GetIO().DeltaTime * 18.0f);
+        const ImGuiID animId = ImGui::GetItemID();
+        float* animPtr = ImGui::GetStateStorage()->GetFloatRef(animId, *v ? 1.0f : 0.0f);
+        float anim = *animPtr;
+        anim += ((*v ? 1.0f : 0.0f) - anim) * ImMin(1.0f, ImGui::GetIO().DeltaTime * 18.0f);
+        *animPtr = anim;
 
         const ImVec4 onCol = Style::Accent;
         const ImVec4 offCol = ImVec4(1.0f, 1.0f, 1.0f, 0.16f);
         ImVec4 track(
-            offCol.x + (onCol.x - offCol.x) * g_consoleAnim,
-            offCol.y + (onCol.y - offCol.y) * g_consoleAnim,
-            offCol.z + (onCol.z - offCol.z) * g_consoleAnim,
-            offCol.w + (onCol.w - offCol.w) * g_consoleAnim);
+            offCol.x + (onCol.x - offCol.x) * anim,
+            offCol.y + (onCol.y - offCol.y) * anim,
+            offCol.z + (onCol.z - offCol.z) * anim,
+            offCol.w + (onCol.w - offCol.w) * anim);
 
         d->AddRectFilled(ImVec2(tx, ty), ImVec2(tx + trackW, ty + trackH),
             ImGui::GetColorU32(track), trackH * 0.5f);
 
         const float knobR = 9.0f;
-        const float knobX = tx + knobR + 2.0f + (trackW - (knobR + 2.0f) * 2.0f) * g_consoleAnim;
+        const float knobX = tx + knobR + 2.0f + (trackW - (knobR + 2.0f) * 2.0f) * anim;
         d->AddCircleFilled(ImVec2(knobX, ty + trackH * 0.5f), knobR,
             ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 1.0f)), 24);
 
@@ -381,7 +384,6 @@ namespace LoaderUI {
 
     void Initialize() {
         g_dragging = false;
-        g_consoleAnim = 0.0f;
     }
 
     void Shutdown() {
