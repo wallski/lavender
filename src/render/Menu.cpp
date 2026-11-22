@@ -1686,7 +1686,7 @@ namespace Menu {
 
         Widgets::BeginCard("BLOCK BOT", 8);
         Widgets::Toggle("Enabled", &s.blockbot);
-        Widgets::Combo("Mode", &s.blockbot_mode, kBlockbotModes, IM_ARRAYSIZE(kBlockbotModes));
+        Widgets::Combo("Bot mode", &s.blockbot_mode, kBlockbotModes, IM_ARRAYSIZE(kBlockbotModes));
         Widgets::Toggle("Auto jump", &s.blockbot_autojump);
         Widgets::Toggle("Draw", &s.blockbot_draw);
         DrawDoliColorRow("Color", s.blockbot_color);

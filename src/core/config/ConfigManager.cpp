@@ -209,6 +209,8 @@ namespace ConfigManager {
         bool  vhOpaque = false;
         int   vhSize = 22;
         float vhAlpha = 0.55f;
+        float vhX = -1.0f;
+        float vhY = -1.0f;
 
         bool pfEnabled = false;
         int  pfColor[4] = { 120, 220, 255, 255 };
@@ -951,6 +953,8 @@ namespace ConfigManager {
         else if (key == "movement.vh_opaque") d.vhOpaque = ParseBool(val);
         else if (key == "movement.vh_size") d.vhSize = ParseInt(val, d.vhSize);
         else if (key == "movement.vh_alpha") d.vhAlpha = ParseFloat(val, d.vhAlpha);
+        else if (key == "movement.vh_x") d.vhX = ParseFloat(val, d.vhX);
+        else if (key == "movement.vh_y") d.vhY = ParseFloat(val, d.vhY);
 
         else if (key == "movement.pf_enabled") d.pfEnabled = ParseBool(val);
         else if (key == "movement.pf_color_r") d.pfColor[0] = ParseInt(val, d.pfColor[0]);
@@ -1621,6 +1625,8 @@ namespace ConfigManager {
             f << "movement.vh_opaque=" << (vh.opaque ? 1 : 0) << "\n";
             f << "movement.vh_size=" << vh.size << "\n";
             f << "movement.vh_alpha=" << vh.alpha << "\n";
+            f << "movement.vh_x=" << vh.x << "\n";
+            f << "movement.vh_y=" << vh.y << "\n";
 
             auto& pc = Doli::pixelFinderColor();
             f << "movement.pf_enabled=" << (Doli::pixelFinderEnabled() ? 1 : 0) << "\n";
@@ -2038,6 +2044,8 @@ namespace ConfigManager {
             vh.opaque = movement.vhOpaque;
             vh.size = movement.vhSize;
             vh.alpha = movement.vhAlpha;
+            vh.x = movement.vhX;
+            vh.y = movement.vhY;
 
             Doli::pixelFinderEnabled() = movement.pfEnabled;
             auto& pc = Doli::pixelFinderColor();

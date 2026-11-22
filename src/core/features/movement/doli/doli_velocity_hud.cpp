@@ -1,5 +1,7 @@
 #include "pch.h"
 #include "doli_velocity_hud.h"
+#include "render/Renderer.h"
+#include "imgui_internal.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -12,6 +14,52 @@ namespace {
     static VelocityHudSettings g_s;
     static Sample g_last{};
     static bool g_have = false;
+    static bool g_dragging = false;
+    static ImVec2 g_dragOffset(0.0f, 0.0f);
+
+    static bool PointerOverMenu(const ImVec2& pos) {
+        ImGuiWindow* menu = ImGui::FindWindowByName("##lavender_root");
+        if (!menu || !menu->WasActive) return false;
+        return pos.x >= menu->Pos.x && pos.x <= menu->Pos.x + menu->Size.x
+            && pos.y >= menu->Pos.y && pos.y <= menu->Pos.y + menu->Size.y;
+    }
+
+    static void ClampVelocityPos(float& x, float& y, float w, float h) {
+        const ImVec2 d = ImGui::GetIO().DisplaySize;
+        if (x < 0.0f) x = 0.0f;
+        if (y < 0.0f) y = 0.0f;
+        if (x > d.x - w) x = d.x - w;
+        if (y > d.y - h) y = d.y - h;
+        if (x < 0.0f) x = 0.0f;
+        if (y < 0.0f) y = 0.0f;
+    }
+
+    static void UpdateVelocityDrag(float x, float y, float width, float height) {
+        const ImGuiIO& io = ImGui::GetIO();
+        const ImVec2 mouse = io.MousePos;
+
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) g_dragging = false;
+
+        const bool hovered = mouse.x >= x && mouse.x <= x + width
+            && mouse.y >= y && mouse.y <= y + height;
+
+        const bool popupOpen = ImGui::IsPopupOpen(nullptr,
+            ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+
+        if (!g_dragging && hovered && !popupOpen && !PointerOverMenu(mouse)
+            && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            g_dragging = true;
+            g_dragOffset = ImVec2(mouse.x - x, mouse.y - y);
+        }
+
+        if (!g_dragging) return;
+
+        float nx = mouse.x - g_dragOffset.x;
+        float ny = mouse.y - g_dragOffset.y;
+        ClampVelocityPos(nx, ny, width, height);
+        g_s.x = nx;
+        g_s.y = ny;
+    }
 }
 
     VelocityHudSettings& velocityHudSettings() { return g_s; }
@@ -51,8 +99,19 @@ namespace {
         const float boxW = wLabel + 6.f + wSpeed + (g_s.showVz ? 10.f + wVz : 0.f) + pad * 2.f;
         const float boxH = fs + pad * 2.f;
 
-        const float px = g_s.x < 0.f ? std::floor(screen.x * 0.5f - boxW * 0.5f) : g_s.x;
-        const float py = g_s.y < 0.f ? std::floor(screen.y * 0.58f) : g_s.y;
+        float px = g_s.x < 0.f ? std::floor(screen.x * 0.5f - boxW * 0.5f) : g_s.x;
+        float py = g_s.y < 0.f ? std::floor(screen.y * 0.58f) : g_s.y;
+
+        if (Renderer::IsMenuOpen()) UpdateVelocityDrag(px, py, boxW, boxH);
+
+        if (g_s.x >= 0.f && g_s.y >= 0.f) {
+            px = g_s.x;
+            py = g_s.y;
+            ClampVelocityPos(px, py, boxW, boxH);
+            g_s.x = px;
+            g_s.y = py;
+        }
+
         const ImVec2 p0(px, py), p1(px + boxW, py + boxH);
 
         if (!g_s.opaque)
