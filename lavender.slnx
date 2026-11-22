@@ -4,4 +4,5 @@
     <Platform Name="x86" />
   </Configurations>
   <Project Path="lavender.vcxproj" Id="77c3fc8d-00dc-4a90-90c0-4105afb1eca3" />
+  <Project Path="loader.vcxproj" Id="5f2a9c14-7b6e-4d21-9f0a-3c8e5b17d204" />
 </Solution>
