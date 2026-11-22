@@ -239,6 +239,7 @@
     <ClCompile Include="src\core\features\visuals\effects\Effects.cpp" />
     <ClCompile Include="src\core\features\visuals\radar\Radar.cpp" />
     <ClCompile Include="src\core\features\visuals\spotify\Spotify.cpp" />
+    <ClCompile Include="src\core\steam\SteamUser.cpp" />
     <ClCompile Include="src\core\features\visuals\thirdperson\ThirdPerson.cpp" />
     <ClCompile Include="src\core\features\visuals\crosshair\PenCrosshair.cpp" />
     <ClCompile Include="src\core\hooks\CreateMoveHook.cpp" />
@@ -379,6 +380,7 @@
     <ClInclude Include="src\core\features\visuals\effects\Effects.h" />
     <ClInclude Include="src\core\features\visuals\radar\Radar.h" />
     <ClInclude Include="src\core\features\visuals\spotify\Spotify.h" />
+    <ClInclude Include="src\core\steam\SteamUser.h" />
     <ClInclude Include="src\core\features\visuals\thirdperson\ThirdPerson.h" />
     <ClInclude Include="src\core\features\visuals\crosshair\PenCrosshair.h" />
     <ClInclude Include="src\core\hooks\CreateMoveHook.h" />

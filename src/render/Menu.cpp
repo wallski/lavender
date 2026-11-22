@@ -40,6 +40,7 @@
 #include "../core/features/skins/SkinPreview.h"
 #include "../core/features/combat/Lagcomp.h"
 #include "../core/config/ConfigManager.h"
+#include "../core/steam/SteamUser.h"
 #include "Renderer.h"
 #include "Blur.h"
 
@@ -3165,6 +3166,8 @@ static void DrawPanelFrame() {
     void Draw(float alpha) {
         ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
 
+        SteamUser::Update();
+
         ImGuiIO& io = ImGui::GetIO();
         ImGui::SetNextWindowPos(
             ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
@@ -3222,7 +3225,7 @@ static void DrawPanelFrame() {
             ImVec2(winEnd.x - Style::Rounding, winPos.y + 0.5f),
             ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.22f)), 1.0f);
 
-        ImGui::BeginChild("##sidebar", ImVec2(Style::SidebarWidth, 0), false);
+        ImGui::BeginChild("##sidebar", ImVec2(Style::SidebarWidth - Style::Padding * 2.0f, 0), false);
         {
             const float sidePad = 16.0f;
             ImDrawList* sd = ImGui::GetWindowDrawList();
@@ -3259,6 +3262,7 @@ static void DrawPanelFrame() {
                 g_navInit = true;
             }
 
+            const float kNavDur = 0.13f;
             const float navDt = ImGui::GetIO().DeltaTime;
 
             for (int s = 0; s < IM_ARRAYSIZE(kSections); ++s) {
@@ -3270,12 +3274,15 @@ static void DrawPanelFrame() {
 
                 const float target = (single || open) ? 1.0f : 0.0f;
                 float& anim = g_sectionAnim[s];
-                anim += (target - anim) * ImMin(1.0f, navDt * 14.0f);
-                if (fabsf(anim - target) < 0.001f) anim = target;
+                const float step = navDt / kNavDur;
+                if (target > anim)      anim = ImMin(target, anim + step);
+                else if (target < anim) anim = ImMax(target, anim - step);
+
+                const float ease = anim;
 
                 ImGui::Dummy(ImVec2(0, 8));
 
-                if (Widgets::SidebarMain(section.name, activeSection, !single, anim)) {
+                if (Widgets::SidebarMain(section.name, activeSection, !single, ease)) {
                     if (single) {
                         g_page = section.first;
                         g_openSection = -1;
@@ -3291,12 +3298,12 @@ static void DrawPanelFrame() {
 
                 if (!single) {
                     for (int p = section.first; p <= section.last; ++p) {
-                        Widgets::SidebarItem(kPageTitles[p], "", &g_page, p, anim);
+                        Widgets::SidebarItem(kPageTitles[p], "", &g_page, p, ease);
                     }
                 }
             }
 
-            const float footerH = 64.0f;
+            const float footerH = 70.0f;
             const float footerY = ImGui::GetWindowHeight() - footerH;
             const float footerGap = footerY - ImGui::GetCursorPosY();
             if (footerGap > 0.0f) {
@@ -3310,29 +3317,55 @@ static void DrawPanelFrame() {
                 ImGui::GetColorU32(Style::Separator), 1.0f);
 
             if (Style::Regular()) {
-                char cfgLabel[96];
-                snprintf(cfgLabel, sizeof(cfgLabel), "config  %s",
-                    ConfigManager::GetCurrentName().c_str());
+                const float avatarSize = 40.0f;
+                const float avatarX = footerPos.x + sidePad + 2.0f;
+                const float avatarY = footerPos.y + (footerH - avatarSize) * 0.5f - 2.0f;
+                const ImVec2 avatarCenter(avatarX + avatarSize * 0.5f, avatarY + avatarSize * 0.5f);
 
-                char keyName[32];
-                Widgets::KeyName(GetUnloadKey(), keyName, sizeof(keyName));
+                void* avatar = SteamUser::AvatarTexture();
+                if (avatar) {
+                    sd->AddImageRounded((ImTextureID)(intptr_t)avatar,
+                        ImVec2(avatarX, avatarY),
+                        ImVec2(avatarX + avatarSize, avatarY + avatarSize),
+                        ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f),
+                        IM_COL32_WHITE, avatarSize * 0.5f);
+                }
+                else {
+                    sd->AddCircleFilled(avatarCenter, avatarSize * 0.5f,
+                        ImGui::GetColorU32(Style::ControlHover), 48);
 
-                char keyLabel[48];
-                snprintf(keyLabel, sizeof(keyLabel), "unload  %s", keyName);
+                    const char* persona = SteamUser::PersonaName();
+                    char letter[2] = { (persona && persona[0]) ? persona[0] : '?', 0 };
+                    if (letter[0] >= 'a' && letter[0] <= 'z') {
+                        letter[0] = (char)(letter[0] - ('a' - 'A'));
+                    }
+                    const ImVec2 letterSize = ImGui::CalcTextSize(letter);
+                    sd->AddText(ImVec2(avatarCenter.x - letterSize.x * 0.5f,
+                        avatarCenter.y - letterSize.y * 0.5f),
+                        ImGui::GetColorU32(Style::Text), letter);
+                }
 
-                sd->AddText(Style::Regular(), 12.0f,
-                    ImVec2(footerPos.x + sidePad + 4.0f, footerPos.y + 14.0f),
-                    ImGui::GetColorU32(Style::TextMuted), cfgLabel);
-                sd->AddText(Style::Regular(), 12.0f,
-                    ImVec2(footerPos.x + sidePad + 4.0f, footerPos.y + 34.0f),
-                    ImGui::GetColorU32(Style::TextDim), keyLabel);
+                sd->AddCircle(avatarCenter, avatarSize * 0.5f,
+                    ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.14f)), 48, 1.2f);
+
+                const float textX = avatarX + avatarSize + 12.0f;
+                const float textWidth = (footerPos.x + sideW - sidePad) - textX;
+
+                sd->AddText(Style::Regular(), 11.0f,
+                    ImVec2(textX, footerPos.y + 18.0f),
+                    ImGui::GetColorU32(Style::TextDim), "Welcome Back");
+
+                const char* name = SteamUser::PersonaName();
+                if (!name || name[0] == '\0') name = "player";
+                ClippedText(sd, ImVec2(textX, footerPos.y + 36.0f), textWidth,
+                    ImGui::GetColorU32(Style::Text), name);
             }
 
             ImGui::Dummy(ImVec2(0, footerH - 6.0f));
         }
         ImGui::EndChild();
 
-        ImGui::SameLine();
+        ImGui::SameLine(Style::SidebarWidth + Style::Padding);
 
         ImGui::BeginChild("##content", ImVec2(0, 0), false,
             ImGuiWindowFlags_NoScrollWithMouse);

@@ -22,6 +22,7 @@
 #include "core/features/visuals/effects/Effects.h"
 #include "core/features/visuals/radar/Radar.h"
 #include "core/features/visuals/spotify/Spotify.h"
+#include "core/steam/SteamUser.h"
 #include "core/features/visuals/removals/Removals.h"
 #include "core/features/visuals/bombtimer/BombTimer.h"
 #include "core/features/visuals/thirdperson/ThirdPerson.h"
@@ -177,6 +178,7 @@ void MainThread(HMODULE hModule) {
     ConfigManager::Initialize();
 
     Spotify::Initialize();
+    SteamUser::Initialize();
     Radar::Initialize();
 
     if (!Materials::Initialize()) Log("[Lavender] Materials failed\n");
@@ -263,6 +265,7 @@ void MainThread(HMODULE hModule) {
     GameEvents::Shutdown();
     Radar::Shutdown();
     Spotify::Shutdown();
+    SteamUser::Shutdown();
     CreateMoveHook::Shutdown();
     InputHelper::Shutdown();
     BombTimer::Shutdown();
