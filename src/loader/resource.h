@@ -1,0 +1,5 @@
+#pragma once
+
+#define IDR_LAVENDER_PAYLOAD 101
+#define IDR_FONT_INTER_REGULAR 201
+#define IDR_FONT_INTER_MEDIUM 202

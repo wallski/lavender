@@ -3,15 +3,12 @@
 #include "loader/LoaderApp.h"
 #include "loader/Backdrop.h"
 #include "loader/Auth.h"
+#include "loader/Flow.h"
 #include "render/Style.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 
 namespace LoaderUI {
-
-    static const char* g_state = "Ready";
-    static const char* g_hint = "Ready to inject";
-    static bool g_debugConsole = false;
 
     static bool  g_dragging = false;
     static POINT g_grabOffset = { 0, 0 };
@@ -75,12 +72,11 @@ namespace LoaderUI {
 
         const ImVec2 dot0(firstX, cy);
         const ImVec2 dot1(firstX + spacing, cy);
-        const ImVec2 dot2(firstX + spacing * 2.0f, cy);
 
         const bool groupHovered = ImGui::IsMouseHoveringRect(
-            ImVec2(dot0.x - r, cy - r), ImVec2(dot2.x + r, cy + r));
+            ImVec2(dot0.x - r, cy - r), ImVec2(dot1.x + r, cy + r));
 
-        const float dragStartX = dot2.x + r + 14.0f;
+        const float dragStartX = dot1.x + r + 14.0f;
         ImGui::SetCursorScreenPos(ImVec2(dragStartX, winPos.y));
         ImGui::InvisibleButton("##titlebar",
             ImVec2(ImMax(winSize.x - (dragStartX - winPos.x), 24.0f), kTitleH));
@@ -119,12 +115,6 @@ namespace LoaderUI {
             LoaderApp::RequestClose();
         if (TrafficDot("##min", dot1, ImVec4(0.99f, 0.74f, 0.18f, 1.0f), 1, groupHovered))
             LoaderApp::RequestMinimize();
-
-        const ImVec4 zoom = LoaderApp::IsAlwaysOnTop()
-            ? ImVec4(0.16f, 0.80f, 0.28f, 1.0f)
-            : ImVec4(0.15f, 0.72f, 0.24f, 1.0f);
-        if (TrafficDot("##zoom", dot2, zoom, 2, groupHovered))
-            LoaderApp::SetAlwaysOnTop(!LoaderApp::IsAlwaysOnTop());
     }
 
     static void Hairline(float x0, float x1, float y) {
@@ -354,11 +344,11 @@ namespace LoaderUI {
         y += 17.0f;
 
         TextLeft(d, title, 20.0f, ImVec2(left, y),
-            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.96f)), g_state);
+            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.96f)), Flow::Status().c_str());
         y += 27.0f;
 
         TextLeft(d, regular, 13.0f, ImVec2(left, y),
-            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.50f)), g_hint);
+            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.50f)), Flow::Hint().c_str());
         y += 24.0f;
 
         Hairline(left, right, y);
@@ -367,17 +357,20 @@ namespace LoaderUI {
         ValueRow(left, y, rowW, "Target", "Steam / CS2");
         y += 34.0f;
 
-        ToggleRow("##console", left, y, rowW, "Console", &g_debugConsole);
+        bool console = Flow::ConsoleEnabled();
+        if (ToggleRow("##console", left, y, rowW, "Console", &console))
+            Flow::SetConsoleEnabled(console);
 
+        const bool busy = Flow::Busy();
         const float buttonH = 44.0f;
-        if (AccentButton("Inject", left, winEnd.y - kMarginX - 24.0f - buttonH, rowW, buttonH, true)) {
-            g_state = "Not wired yet";
-            g_hint = "Loader core lands next";
+        if (AccentButton(busy ? "Working..." : "Inject",
+                left, winEnd.y - kMarginX - 24.0f - buttonH, rowW, buttonH, !busy)) {
+            Flow::Start();
         }
 
         const float baseY = winEnd.y - kMarginX - 18.0f;
         const std::string key = Auth::LicenseKey();
-        const std::string who = "Logged in as: \"" + key + "\"";
+        const std::string who = "key: \"" + key + "\"";
         TextLeft(d, regular, 11.5f, ImVec2(left, baseY),
             ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.40f)), who.c_str());
 
@@ -387,9 +380,6 @@ namespace LoaderUI {
     }
 
     void Initialize() {
-        g_state = "Ready";
-        g_hint = "Ready to inject";
-        g_debugConsole = false;
         g_dragging = false;
         g_consoleAnim = 0.0f;
     }

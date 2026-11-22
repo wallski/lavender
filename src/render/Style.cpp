@@ -1,6 +1,10 @@
 #include "pch.h"
 #include "Style.h"
 
+#ifdef LAVENDER_LOADER
+#include "loader/resource.h"
+#endif
+
 namespace Style {
 
     ImVec4 Bg = ImVec4(0.110f, 0.110f, 0.118f, 0.72f);
@@ -34,6 +38,7 @@ namespace Style {
         AccentDim = ImVec4(r * 0.78f, g * 0.78f, b * 0.78f, 1.0f);
     }
 
+    #ifndef LAVENDER_LOADER
     static std::string FindFontPath(const char* filename) {
         HMODULE hm = NULL;
         GetModuleHandleExA(
@@ -55,6 +60,27 @@ namespace Style {
         }
         return "";
     }
+#endif
+
+#ifdef LAVENDER_LOADER
+    static std::vector<uint8_t> g_regularData;
+    static std::vector<uint8_t> g_mediumData;
+
+    static bool LoadResourceBytes(int id, std::vector<uint8_t>& out) {
+        if (!out.empty()) return true;
+
+        const HRSRC res = FindResourceA(nullptr, MAKEINTRESOURCEA(id), (LPCSTR)RT_RCDATA);
+        if (!res) return false;
+
+        const DWORD size = SizeofResource(nullptr, res);
+        const HGLOBAL loaded = LoadResource(nullptr, res);
+        const void* data = loaded ? LockResource(loaded) : nullptr;
+        if (!data || size == 0) return false;
+
+        out.assign((const uint8_t*)data, (const uint8_t*)data + size);
+        return !out.empty();
+    }
+#endif
 
     void LoadFonts() {
         ImGuiIO& io = ImGui::GetIO();
@@ -64,7 +90,23 @@ namespace Style {
         cfg.OversampleH = 2;
         cfg.OversampleV = 2;
         cfg.PixelSnapH = true;
+        cfg.FontDataOwnedByAtlas = false;
 
+#ifdef LAVENDER_LOADER
+        const bool haveRegular = LoadResourceBytes(IDR_FONT_INTER_REGULAR, g_regularData);
+        const bool haveMedium = LoadResourceBytes(IDR_FONT_INTER_MEDIUM, g_mediumData);
+
+        if (haveRegular) {
+            g_fontRegular = io.Fonts->AddFontFromMemoryTTF(
+                g_regularData.data(), (int)g_regularData.size(), 15.0f, &cfg);
+        }
+        if (haveMedium) {
+            g_fontMedium = io.Fonts->AddFontFromMemoryTTF(
+                g_mediumData.data(), (int)g_mediumData.size(), 15.0f, &cfg);
+            g_fontTitle = io.Fonts->AddFontFromMemoryTTF(
+                g_mediumData.data(), (int)g_mediumData.size(), 19.0f, &cfg);
+        }
+#else
         std::string regularPath = FindFontPath("Inter-Regular.ttf");
         std::string mediumPath = FindFontPath("Inter-Medium.ttf");
 
@@ -75,6 +117,7 @@ namespace Style {
             g_fontMedium = io.Fonts->AddFontFromFileTTF(mediumPath.c_str(), 15.0f, &cfg);
             g_fontTitle = io.Fonts->AddFontFromFileTTF(mediumPath.c_str(), 19.0f, &cfg);
         }
+#endif
 
         if (!g_fontRegular) {
             const char* segoe = "C:\\Windows\\Fonts\\segoeui.ttf";

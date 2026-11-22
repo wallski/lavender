@@ -64,6 +64,9 @@ namespace systems {
     }
 
     void entities::force_update() {
+        const std::uintptr_t entity_list = SafeReadPtr(OffsetConfig::globals.dwEntityList);
+        if (entity_list < 0x10000) return;
+
         {
             std::unique_lock lock(this->m_cache_mtx);
             this->m_cached.clear();

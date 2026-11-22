@@ -5,4 +5,5 @@
   </Configurations>
   <Project Path="lavender.vcxproj" Id="77c3fc8d-00dc-4a90-90c0-4105afb1eca3" />
   <Project Path="loader.vcxproj" Id="5f2a9c14-7b6e-4d21-9f0a-3c8e5b17d204" />
+  <Project Path="tools\packer\packer.vcxproj" Id="b7e4c1a2-9d3f-4c58-8a11-2f6d5e0c7b91" />
 </Solution>

@@ -44,9 +44,11 @@
 #include "render/Renderer.h"
 #include <thread>
 #include <cstdarg>
+#include "LoaderParams.h"
 
 static CRITICAL_SECTION g_logLock;
 static bool g_logLockReady = false;
+static bool g_consoleEnabled = false;
 
 static void LogInit() {
     InitializeCriticalSection(&g_logLock);
@@ -54,6 +56,8 @@ static void LogInit() {
 }
 
 void Log(const char* fmt, ...) {
+    if (!g_consoleEnabled) return;
+
     char buf[4096];
     va_list args;
     va_start(args, fmt);
@@ -161,10 +165,13 @@ static void RestoreSortHook() {
 
 void MainThread(HMODULE hModule) {
     LogInit();
-    if (!AllocConsole()) { LogClose(); return; }
-    FILE* f;
-    freopen_s(&f, "CONOUT$", "w", stdout);
-    SetForegroundWindow(GetConsoleWindow());
+    FILE* f = nullptr;
+
+    if (g_consoleEnabled) {
+        if (!AllocConsole()) { LogClose(); return; }
+        freopen_s(&f, "CONOUT$", "w", stdout);
+        SetForegroundWindow(GetConsoleWindow());
+    }
 
     Log("[Lavender] Initializing...\n");
 
@@ -288,14 +295,23 @@ void MainThread(HMODULE hModule) {
     ConfigManager::Shutdown();
     SkinPreview::Shutdown();
     PresentHook::Shutdown();
-    fclose(f);
+    if (f) fclose(f);
     LogClose();
-    FreeConsole();
+    if (g_consoleEnabled) FreeConsole();
     FreeLibraryAndExitThread(hModule, 0);
 }
 
 BOOL WINAPI DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserved) {
     if (ul_reason_for_call == DLL_PROCESS_ATTACH) {
+        const auto* params = (const Lavender::LoaderParams*)lpReserved;
+        if (params == nullptr ||
+            params->magic != Lavender::kLoaderMagic ||
+            params->version != Lavender::kLoaderVersion) {
+            return FALSE;
+        }
+
+        g_consoleEnabled = (params->flags & Lavender::LoaderFlagDebugConsole) != 0;
+
         DisableThreadLibraryCalls(hModule);
         std::thread(MainThread, hModule).detach();
     }

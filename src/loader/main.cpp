@@ -8,8 +8,7 @@
 #include "loader/LoaderUI.h"
 #include "loader/LoaderApp.h"
 #include "loader/Auth.h"
-#include <cstdlib>
-#include <cstdio>
+#include "loader/Flow.h"
 
 static ID3D11Device*           g_device = nullptr;
 static ID3D11DeviceContext*    g_context = nullptr;
@@ -22,68 +21,6 @@ static bool                    g_alwaysOnTop = false;
 static constexpr int kWindowWidth = 600;
 static constexpr int kWindowHeight = 340;
 static constexpr int kWindowRadius = 12;
-
-static void WriteBmp(const char* path, const uint8_t* bgra, int w, int h, int pitch) {
-    const int rowSize = ((w * 3) + 3) & ~3;
-    const uint32_t dataSize = (uint32_t)(rowSize * h);
-
-    BITMAPFILEHEADER fh{};
-    fh.bfType = 0x4D42;
-    fh.bfOffBits = sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER);
-    fh.bfSize = fh.bfOffBits + dataSize;
-
-    BITMAPINFOHEADER ih{};
-    ih.biSize = sizeof(BITMAPINFOHEADER);
-    ih.biWidth = w;
-    ih.biHeight = h;
-    ih.biPlanes = 1;
-    ih.biBitCount = 24;
-    ih.biCompression = BI_RGB;
-    ih.biSizeImage = dataSize;
-
-    FILE* f = nullptr;
-    fopen_s(&f, path, "wb");
-    if (!f) return;
-    fwrite(&fh, sizeof(fh), 1, f);
-    fwrite(&ih, sizeof(ih), 1, f);
-
-    std::vector<uint8_t> row((size_t)rowSize, 0);
-    for (int y = h - 1; y >= 0; --y) {
-        const uint8_t* src = bgra + (size_t)y * pitch;
-        for (int x = 0; x < w; ++x) {
-            row[(size_t)x * 3 + 0] = src[(size_t)x * 4 + 0];
-            row[(size_t)x * 3 + 1] = src[(size_t)x * 4 + 1];
-            row[(size_t)x * 3 + 2] = src[(size_t)x * 4 + 2];
-        }
-        fwrite(row.data(), (size_t)rowSize, 1, f);
-    }
-    fclose(f);
-}
-
-static void DumpBackbuffer(const char* path) {
-    ID3D11Texture2D* back = nullptr;
-    if (FAILED(g_swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&back)) || !back) return;
-
-    D3D11_TEXTURE2D_DESC desc{};
-    back->GetDesc(&desc);
-    desc.Usage = D3D11_USAGE_STAGING;
-    desc.BindFlags = 0;
-    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-    desc.MiscFlags = 0;
-
-    ID3D11Texture2D* staging = nullptr;
-    if (SUCCEEDED(g_device->CreateTexture2D(&desc, nullptr, &staging))) {
-        g_context->CopyResource(staging, back);
-        D3D11_MAPPED_SUBRESOURCE mapped{};
-        if (SUCCEEDED(g_context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped))) {
-            WriteBmp(path, (const uint8_t*)mapped.pData,
-                (int)desc.Width, (int)desc.Height, (int)mapped.RowPitch);
-            g_context->Unmap(staging, 0);
-        }
-        staging->Release();
-    }
-    back->Release();
-}
 
 namespace LoaderApp {
 
@@ -223,7 +160,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
         return 1;
     }
 
-    SetWindowDisplayAffinity(g_hwnd, 0x00000011);
     Glass::ApplyShape(g_hwnd, kWindowRadius);
 
     if (!CreateDeviceD3D(g_hwnd, (UINT)kWindowWidth, (UINT)kWindowHeight)) {
@@ -252,14 +188,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
 
     LoaderUI::Initialize();
     Auth::Initialize();
-
-    char* dumpPath = nullptr;
-    size_t dumpLen = 0;
-    _dupenv_s(&dumpPath, &dumpLen, "LAVENDER_LOADER_DUMP");
+    Flow::Initialize();
 
     bool running = true;
-    int frameIndex = 0;
-    bool dumped = false;
     while (running) {
         MSG msg;
         while (PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE)) {
@@ -289,19 +220,12 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
         g_context->ClearRenderTargetView(g_renderTarget, clear);
         ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
 
-        if (dumpPath && !dumped && frameIndex == 180) {
-            DumpBackbuffer(dumpPath);
-            dumped = true;
-        }
-        frameIndex++;
-
         const HRESULT present = g_swapChain->Present(1, 0);
         if (present == DXGI_ERROR_DEVICE_REMOVED || present == DXGI_ERROR_DEVICE_RESET)
             running = false;
     }
 
-    if (dumpPath) free(dumpPath);
-
+    Flow::Shutdown();
     Auth::Shutdown();
     LoaderUI::Shutdown();
     ImGui_ImplDX11_Shutdown();

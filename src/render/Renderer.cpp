@@ -344,7 +344,12 @@ namespace Renderer {
             Perf::Scope scopeSystems(Perf::Slot::Systems);
 
             if (systems::g_entities.is_empty()) {
-                systems::g_entities.force_update();
+                static ULONGLONG s_lastEntityRefresh = 0;
+                const ULONGLONG now = GetTickCount64();
+                if (now - s_lastEntityRefresh >= 250) {
+                    s_lastEntityRefresh = now;
+                    systems::g_entities.force_update();
+                }
             }
             systems::g_local.update();
 

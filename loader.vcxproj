@@ -86,7 +86,7 @@
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>WIN32;_DEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_WINDOWS;LAVENDER_LOADER;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -108,7 +108,7 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;LAVENDER_LOADER;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -128,7 +128,7 @@
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>_DEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_DEBUG;_WINDOWS;LAVENDER_LOADER;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -150,7 +150,7 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>NDEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NDEBUG;_WINDOWS;LAVENDER_LOADER;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -173,6 +173,9 @@
     <ClCompile Include="src\loader\Settings.cpp" />
     <ClCompile Include="src\loader\PwfAuth.cpp" />
     <ClCompile Include="src\loader\Auth.cpp" />
+    <ClCompile Include="src\loader\Payload.cpp" />
+    <ClCompile Include="src\loader\Injector.cpp" />
+    <ClCompile Include="src\loader\Flow.cpp" />
     <ClCompile Include="src\loader\LoaderUI.cpp" />
     <ClCompile Include="src\render\Style.cpp" />
     <ClCompile Include="src\render\Widgets.cpp" />
@@ -189,6 +192,10 @@
     <ClInclude Include="src\loader\Settings.h" />
     <ClInclude Include="src\loader\PwfAuth.h" />
     <ClInclude Include="src\loader\Auth.h" />
+    <ClInclude Include="src\loader\Payload.h" />
+    <ClInclude Include="src\loader\Injector.h" />
+    <ClInclude Include="src\loader\Flow.h" />
+    <ClInclude Include="src\LoaderParams.h" />
     <ClInclude Include="src\loader\LoaderApp.h" />
     <ClInclude Include="src\loader\LoaderUI.h" />
     <ClInclude Include="src\render\Style.h" />
@@ -198,7 +205,29 @@
     <ClInclude Include="ThirdParty\imgui\imgui_internal.h" />
     <ClInclude Include="ThirdParty\imgui\backends\imgui_impl_dx11.h" />
     <ClInclude Include="ThirdParty\imgui\backends\imgui_impl_win32.h" />
+    <ClInclude Include="src\loader\resource.h" />
   </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="src\loader\loader.rc">
+      <AdditionalIncludeDirectories>$(ProjectDir)src\loader</AdditionalIncludeDirectories>
+    </ResourceCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="tools\packer\packer.vcxproj">
+      <Project>{b7e4c1a2-9d3f-4c58-8a11-2f6d5e0c7b91}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemGroup>
+  <Target Name="PackLavenderPayload" BeforeTargets="ResourceCompile">
+    <PropertyGroup>
+      <PackInput>$(SolutionDir)build\$(Platform)\$(Configuration)\lavender.dll</PackInput>
+      <PackOutput>$(ProjectDir)src\loader\payload.bin</PackOutput>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(PackInput)')" Text="lavender.dll was not found at $(PackInput). Build lavender.vcxproj before the loader." />
+    <Message Importance="high" Text="Packing payload from $(PackInput)" />
+    <Exec Command="&quot;$(OutDir)packer.exe&quot; &quot;$(PackInput)&quot; &quot;$(PackOutput)&quot;" />
+  </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

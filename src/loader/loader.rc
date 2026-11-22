@@ -1,0 +1,5 @@
+#include "resource.h"
+
+IDR_LAVENDER_PAYLOAD RCDATA "payload.bin"
+IDR_FONT_INTER_REGULAR RCDATA "..\\..\\ThirdParty\\fonts\\Inter-Regular.ttf"
+IDR_FONT_INTER_MEDIUM RCDATA "..\\..\\ThirdParty\\fonts\\Inter-Medium.ttf"
