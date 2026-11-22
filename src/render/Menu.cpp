@@ -71,17 +71,7 @@ namespace Menu {
         "Skins",
         "Menu", "Config"
     };
-    static const char* kPageSubtitles[] = {
-        "legit aim assist", "auto fire",
-        "material rendering", "outline glow", "player overlay", "health & names",
-        "lag compensation", "weapon chams", "utility & HUD",
-        "map effects", "helper lines",
-        "movement & tricks",
-        "finishes & gloves",
-        "appearance", "profiles"
-    };
     static_assert(IM_ARRAYSIZE(kPageTitles) == PAGE_COUNT, "page titles must match");
-    static_assert(IM_ARRAYSIZE(kPageSubtitles) == PAGE_COUNT, "page subtitles must match");
 
     struct NavSection {
         const char* name;
@@ -3151,7 +3141,7 @@ static void DrawPanelFrame() {
         }
     }
 
-    static void DrawContentHeader(const char* title, const char* subtitle) {
+    static void DrawContentHeader(const char* title) {
         ImGui::PushID("##content_header");
 
         const ImVec2 pos = ImGui::GetCursorScreenPos();
@@ -3172,14 +3162,6 @@ static void DrawPanelFrame() {
         d->AddText(ImVec2(pos.x + 2.0f, pos.y + headerH * 0.5f - titleSize.y * 0.5f),
             ImGui::GetColorU32(Style::Text), title);
         ImGui::PopFont();
-
-        if (Style::Regular()) {
-            const ImVec2 subSize = ImGui::CalcTextSize(subtitle);
-            d->AddText(Style::Regular(), 12.0f,
-                ImVec2(pos.x + titleSize.x + 14.0f,
-                    pos.y + headerH * 0.5f - subSize.y * 0.5f + 1.0f),
-                ImGui::GetColorU32(Style::TextDim), subtitle);
-        }
 
         d->AddLine(ImVec2(pos.x, pos.y + headerH),
             ImVec2(pos.x + avail, pos.y + headerH),
@@ -3296,12 +3278,6 @@ static void DrawPanelFrame() {
             sd->AddText(Style::Title(), 19.0f,
                 ImVec2(logoX + 15.0f, logoY - 9.5f),
                 ImGui::GetColorU32(Style::Text), "LAVENDER");
-
-            if (Style::Regular()) {
-                sd->AddText(Style::Regular(), 11.0f,
-                    ImVec2(logoX + 15.0f, logoY + 6.0f),
-                    ImGui::GetColorU32(Style::TextDim), "legit cheat");
-            }
 
             if (!g_navInit) {
                 g_openSection = SectionOfPage(g_page);
@@ -3420,7 +3396,7 @@ static void DrawPanelFrame() {
         {
             Widgets::SmoothScroll();
             ImGui::Dummy(ImVec2(0, 4));
-            DrawContentHeader(kPageTitles[g_page], kPageSubtitles[g_page]);
+            DrawContentHeader(kPageTitles[g_page]);
             DrawPageContent(g_page);
         }
         ImGui::EndChild();

@@ -22,8 +22,8 @@ namespace Style {
     ImVec4 TextMuted = ImVec4(0.596f, 0.596f, 0.616f, 1.0f);
     ImVec4 TextDim = ImVec4(0.388f, 0.388f, 0.400f, 1.0f);
     ImVec4 SwitchOff = ImVec4(1.0f, 1.0f, 1.0f, 0.18f);
-    ImVec4 Accent = ImVec4(0.039f, 0.518f, 1.0f, 1.0f);
-    ImVec4 AccentDim = ImVec4(0.030f, 0.404f, 0.780f, 1.0f);
+    ImVec4 Accent = ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
+    ImVec4 AccentDim = ImVec4(0.78f, 0.78f, 0.78f, 1.0f);
 
     static ImFont* g_fontRegular = nullptr;
     static ImFont* g_fontMedium = nullptr;

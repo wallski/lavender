@@ -374,7 +374,7 @@ namespace ConfigManager {
 
         int menuKey = VK_INSERT;
         int unloadKey = VK_END;
-        float accent[3] = { 0.039f, 0.518f, 1.0f };
+        float accent[3] = { 1.0f, 1.0f, 1.0f };
     };
 
     struct HelperData {
