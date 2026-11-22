@@ -28,6 +28,7 @@
 #include "core/features/visuals/crosshair/PenCrosshair.h"
 #include "core/features/combat/CombatShared.h"
 #include "core/features/combat/Spread.h"
+#include "core/features/combat/Accuracy.h"
 #include "core/features/combat/Lagcomp.h"
 #include "core/features/visuals/grenade/Grenade.h"
 #include "core/features/visuals/grenade/GrenadeHelper.h"
@@ -36,9 +37,7 @@
 #include "core/features/skins/Gloves.h"
 #include "core/features/skins/Agents.h"
 #include "core/features/skins/SkinPreview.h"
-#include "core/features/combat/legit/triggerbot/Triggerbot.h"
-#include "core/features/combat/legit/aim/Aim.h"
-#include "core/features/combat/legit/rcs/Rcs.h"
+#include "core/features/combat/legit/Legit.h"
 #include "render/Renderer.h"
 #include <thread>
 #include <cstdarg>
@@ -194,6 +193,9 @@ void MainThread(HMODULE hModule) {
     if (!Spread::Initialize()) {
         Log("[Lavender] Spread failed\n");
     }
+    if (!Accuracy::Initialize()) {
+        Log("[Lavender] Accuracy failed\n");
+    }
     Lagcomp::Initialize();
 
     Removals::Initialize();
@@ -203,8 +205,7 @@ void MainThread(HMODULE hModule) {
     CreateMoveHook::Initialize();
     ThirdPerson::Initialize();
 
-    Triggerbot::Initialize();
-    Rcs::Initialize();
+    Legit::Initialize();
     Movement::Initialize();
     PenCrosshair::Initialize();
     Skins::Initialize();
@@ -246,8 +247,7 @@ void MainThread(HMODULE hModule) {
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }
 
-    Triggerbot::Shutdown();
-    Rcs::Shutdown();
+    Legit::Shutdown();
     Movement::Shutdown();
     PenCrosshair::Shutdown();
     Grenade::Shutdown();
@@ -268,6 +268,7 @@ void MainThread(HMODULE hModule) {
     Particles::Shutdown();
     Lagcomp::Shutdown();
     Spread::Shutdown();
+    Accuracy::Shutdown();
     Tracing::Shutdown();
     CombatShared::Shutdown();
     systems::schemas::Shutdown();

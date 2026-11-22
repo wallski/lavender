@@ -18,9 +18,7 @@
 #include "../core/features/visuals/bombtimer/BombTimer.h"
 #include "../core/features/visuals/thirdperson/ThirdPerson.h"
 #include "../core/features/visuals/backtrack/Backtrack.h"
-#include "../core/features/combat/legit/triggerbot/Triggerbot.h"
-#include "../core/features/combat/legit/aim/Aim.h"
-#include "../core/features/combat/legit/rcs/Rcs.h"
+#include "../core/features/combat/legit/Legit.h"
 #include "../core/features/visuals/crosshair/PenCrosshair.h"
 #include "../core/features/visuals/grenade/Grenade.h"
 #include "../core/features/visuals/grenade/GrenadeHelper.h"
@@ -42,6 +40,7 @@ namespace Menu {
 
     static int g_activeTab = 0;
     static int g_legitSubTab = 0;
+    static int g_legitGroup = 0;
     static int g_visualsSubTab = 0;
     static int g_worldSubTab = 0;
     static int g_menuKey = VK_INSERT;
@@ -112,7 +111,8 @@ namespace Menu {
     int GetUnloadKey() { return g_unloadKey; }
     void SetUnloadKey(int key) { g_unloadKey = key; }
 
-    static void DrawHitboxDropdown(const char* id, uint32_t* hitboxes, const std::function<void(uint32_t)>& setter) {
+    static void DrawHitboxDropdown(const char* id, uint32_t* hitboxes, const std::function<void(uint32_t)>& setter,
+        const char* const* names = kHitboxNames, int count = 7) {
         constexpr float rowH = 30.0f;
         ImGui::PushID(id);
 
@@ -134,10 +134,10 @@ namespace Menu {
             ImGui::GetColorU32(Style::Text), "Hitboxes");
 
         char preview[128] = "";
-        for (int i = 0; i < 7; i++) {
+        for (int i = 0; i < count; i++) {
             if (*hitboxes & (1u << i)) {
                 if (preview[0]) strcat_s(preview, ", ");
-                strcat_s(preview, kHitboxNames[i]);
+                strcat_s(preview, names[i]);
             }
         }
         if (!preview[0]) strcpy_s(preview, "None");
@@ -149,9 +149,9 @@ namespace Menu {
         if (clicked) ImGui::OpenPopup("##hb_popup");
 
         if (ImGui::BeginPopup("##hb_popup")) {
-            for (int i = 0; i < 7; i++) {
+            for (int i = 0; i < count; i++) {
                 bool on = (*hitboxes & (1u << i)) != 0;
-                if (ImGui::Checkbox(kHitboxNames[i], &on)) {
+                if (ImGui::Checkbox(names[i], &on)) {
                     if (on) *hitboxes |= (1u << i);
                     else    *hitboxes &= ~(1u << i);
                     if (*hitboxes == 0) *hitboxes = 1u << i;
@@ -183,165 +183,171 @@ namespace Menu {
         ImGui::PopID();
     }
 
+    static const char* kBindModeNames[] = { "Hold", "Toggle", "Always" };
+    static const char* kLegitHitboxNames[] = { "Head", "Neck", "Chest", "Stomach", "Pelvis" };
+
+    static Legit::GroupSettings* CurrentLegitGroup() {
+        return Legit::GetGroup(g_legitGroup);
+    }
+
+    static void DrawLegitGroupBar() {
+        ImGui::PushID("legit_groups");
+        ImGui::Dummy(ImVec2(0, 2));
+        for (int i = 0; i < Legit::Count; i++) {
+            Widgets::TopTab(Legit::GroupName(i), &g_legitGroup, i);
+        }
+        ImGui::NewLine();
+        ImGui::PopID();
+    }
+
+    static void DrawLegitMasterCard() {
+        bool enabled = Legit::IsEnabled();
+
+        Widgets::BeginCard("MASTER", 1);
+        if (Widgets::Toggle("Legit bot", &enabled)) Legit::SetEnabled(enabled);
+        Widgets::EndCard();
+    }
+
     static void DrawAimCard() {
-        bool enabled = Aim::IsEnabled();
-        int key = Aim::GetKey();
-        bool teamCheck = Aim::IsTeamCheck();
-        float fov = Aim::GetFov();
-        int smooth = Aim::GetSmooth();
-        bool humanize = Aim::IsHumanize();
-        float humanizeAmount = Aim::GetHumanizeAmount();
+        Legit::GroupSettings* cfg = CurrentLegitGroup();
+        if (!cfg) return;
 
-        int rows = 6;
-        if (humanize) rows += 1;
+        bool aimbot = cfg->aimbot;
+        int key = cfg->aimbotKey;
+        int mode = cfg->aimbotMode;
+        float fov = cfg->fov;
+        int smooth = cfg->smooth;
+        bool teamCheck = cfg->teamCheck;
+        bool visibleOnly = cfg->visibleOnly;
 
-        Widgets::BeginCard("AIMBOT", rows);
+        Widgets::BeginCard("AIMBOT", 7);
+        if (Widgets::Toggle("Enabled", &aimbot)) cfg->aimbot = aimbot;
+        if (Widgets::Keybind("Aim key", &key)) cfg->aimbotKey = key;
+        if (Widgets::Combo("Activation", &mode, kBindModeNames, IM_ARRAYSIZE(kBindModeNames))) cfg->aimbotMode = mode;
+        if (Widgets::SliderFloat("FOV", &fov, 0.5f, 180.0f, "%.1f")) cfg->fov = fov;
+        if (Widgets::SliderInt("Smooth", &smooth, 1, 30)) cfg->smooth = smooth;
+        if (Widgets::Toggle("Team check", &teamCheck)) cfg->teamCheck = teamCheck;
+        if (Widgets::Toggle("Visible only", &visibleOnly)) cfg->visibleOnly = visibleOnly;
+        Widgets::EndCard();
+    }
 
-        if (Widgets::Toggle("Enabled", &enabled)) {
-            Aim::SetEnabled(enabled);
-        }
-        if (Widgets::Keybind("Aim key", &key)) {
-            Aim::SetKey(key);
-        }
-        if (Widgets::Toggle("Team check", &teamCheck)) {
-            Aim::SetTeamCheck(teamCheck);
-        }
-        if (Widgets::SliderFloat("FOV", &fov, 0.5f, 180.0f, "%.1f")) {
-            Aim::SetFov(fov);
-        }
-        if (Widgets::SliderInt("Smooth", &smooth, 1, 30)) {
-            Aim::SetSmooth(smooth);
-        }
-        if (Widgets::Toggle("Humanize", &humanize)) {
-            Aim::SetHumanize(humanize);
-        }
+    static void DrawAimHumanizeCard() {
+        Legit::GroupSettings* cfg = CurrentLegitGroup();
+        if (!cfg) return;
+
+        bool humanize = cfg->humanize;
+        float amount = cfg->humanizeAmount;
+        int rows = humanize ? 2 : 1;
+
+        Widgets::BeginCard("HUMANIZE", rows);
+        if (Widgets::Toggle("Enabled", &humanize)) cfg->humanize = humanize;
         if (humanize) {
-            if (Widgets::SliderFloat("Humanize amount", &humanizeAmount, 0.0f, 1.0f, "%.2f")) {
-                Aim::SetHumanizeAmount(humanizeAmount);
-            }
+            if (Widgets::SliderFloat("Amount", &amount, 0.0f, 1.0f, "%.2f")) cfg->humanizeAmount = amount;
         }
-
         Widgets::EndCard();
     }
 
-    static void DrawRcsCard() {
-        bool enabled = Rcs::IsEnabled();
-        float pitch = Rcs::GetPitch();
-        float yaw = Rcs::GetYaw();
-        int startBullet = Rcs::GetStartBullet();
-        float dampening = Rcs::GetDampening();
+    static void DrawSilentAimCard() {
+        Legit::GroupSettings* cfg = CurrentLegitGroup();
+        if (!cfg) return;
 
-        Widgets::BeginCard("RECOIL CONTROL", 5);
+        bool silent = cfg->silentAim;
+        float fov = cfg->silentFov;
+        bool autoShoot = cfg->autoShoot;
 
-        if (Widgets::Toggle("Enabled", &enabled)) {
-            Rcs::SetEnabled(enabled);
-        }
-        if (Widgets::SliderFloat("Pitch", &pitch, 0.0f, 100.0f, "%.0f%%")) {
-            Rcs::SetPitch(pitch);
-        }
-        if (Widgets::SliderFloat("Yaw", &yaw, 0.0f, 100.0f, "%.0f%%")) {
-            Rcs::SetYaw(yaw);
-        }
-        if (Widgets::SliderInt("Start bullet", &startBullet, 1, 10)) {
-            Rcs::SetStartBullet(startBullet);
-        }
-        if (Widgets::SliderFloat("Dampening", &dampening, 0.0f, 100.0f, "%.0f%%")) {
-            Rcs::SetDampening(dampening);
-        }
-
-        Widgets::EndCard();
-    }
-
-    static void DrawAimTargetingCard() {
-        int priority = Aim::GetPriority();
-
-        Widgets::BeginCard("TARGETING", 1);
-        if (Widgets::Combo("Priority", &priority, kAimPriorityNames, IM_ARRAYSIZE(kAimPriorityNames))) {
-            Aim::SetPriority(priority);
-        }
+        Widgets::BeginCard("SILENT AIM", 3);
+        if (Widgets::Toggle("Enabled", &silent)) cfg->silentAim = silent;
+        if (Widgets::SliderFloat("FOV", &fov, 0.5f, 180.0f, "%.1f")) cfg->silentFov = fov;
+        if (Widgets::Toggle("Auto shoot", &autoShoot)) cfg->autoShoot = autoShoot;
         Widgets::EndCard();
     }
 
     static void DrawAimHitboxCard() {
-        uint32_t hitboxes = Aim::GetHitboxes();
-        bool multiPoint = Aim::IsMultiPoint();
-        float multiPointScale = Aim::GetMultiPointScale();
+        Legit::GroupSettings* cfg = CurrentLegitGroup();
+        if (!cfg) return;
 
-        int rows = 2;
-        if (multiPoint) rows += 1;
+        uint32_t mask = (uint32_t)cfg->hitboxMask;
+        bool multipoint = cfg->multipoint;
+        float scale = cfg->multipointScale;
+        int priority = cfg->priority;
 
+        int rows = multipoint ? 4 : 3;
         Widgets::BeginCard("HITBOXES", rows);
-        DrawHitboxDropdown("##aim_hb", &hitboxes, [](uint32_t mask) { Aim::SetHitboxes(mask); });
-        if (Widgets::Toggle("Multipoint", &multiPoint)) {
-            Aim::SetMultiPoint(multiPoint);
+        DrawHitboxDropdown("##legit_aim_hb", &mask, [cfg](uint32_t m) { cfg->hitboxMask = (int)m; },
+            kLegitHitboxNames, Legit::kHitboxCount);
+        if (Widgets::Toggle("Multipoint", &multipoint)) cfg->multipoint = multipoint;
+        if (multipoint) {
+            if (Widgets::SliderFloat("Multipoint scale", &scale, 0.0f, 100.0f, "%.0f%%")) cfg->multipointScale = scale;
         }
-        if (multiPoint) {
-            if (Widgets::SliderFloat("Multipoint scale", &multiPointScale, 0.0f, 100.0f, "%.0f%%")) {
-                Aim::SetMultiPointScale(multiPointScale);
-            }
-        }
+        if (Widgets::Combo("Priority", &priority, kAimPriorityNames, IM_ARRAYSIZE(kAimPriorityNames))) cfg->priority = priority;
         Widgets::EndCard();
     }
 
     static void DrawTriggerCard() {
-        bool enabled = Triggerbot::IsEnabled();
-        int key = Triggerbot::GetKey();
-        bool teamCheck = Triggerbot::GetTeamCheck();
+        Legit::GroupSettings* cfg = CurrentLegitGroup();
+        if (!cfg) return;
 
-        Widgets::BeginCard("TRIGGERBOT", 4);
+        bool enabled = cfg->triggerbot;
+        int key = cfg->triggerKey;
+        int mode = cfg->triggerMode;
+        bool teamCheck = cfg->teamCheck;
+        bool headOnly = cfg->triggerHeadOnly;
 
-        if (Widgets::Toggle("Enabled", &enabled)) {
-            Triggerbot::SetEnabled(enabled);
-        }
-        if (Widgets::Keybind("Trigger key", &key)) {
-            Triggerbot::SetKey(key);
-        }
-        if (Widgets::Toggle("Team check", &teamCheck)) {
-            Triggerbot::SetTeamCheck(teamCheck);
-        }
-
-        bool seedTrigger = Triggerbot::IsSeedTrigger();
-        if (Widgets::Toggle("Seed trigger", &seedTrigger)) {
-            Triggerbot::SetSeedTrigger(seedTrigger);
-        }
-
-        Widgets::EndCard();
-    }
-
-    static void DrawTriggerHitboxCard() {
-        uint32_t hitboxes = Triggerbot::GetHitboxes();
-
-        Widgets::BeginCard("HITBOXES", 1);
-        DrawHitboxDropdown("##trigger_hb", &hitboxes, [](uint32_t mask) { Triggerbot::SetHitboxes(mask); });
+        Widgets::BeginCard("TRIGGERBOT", 5);
+        if (Widgets::Toggle("Enabled", &enabled)) cfg->triggerbot = enabled;
+        if (Widgets::Keybind("Trigger key", &key)) cfg->triggerKey = key;
+        if (Widgets::Combo("Activation", &mode, kBindModeNames, IM_ARRAYSIZE(kBindModeNames))) cfg->triggerMode = mode;
+        if (Widgets::Toggle("Team check", &teamCheck)) cfg->teamCheck = teamCheck;
+        if (Widgets::Toggle("Head only", &headOnly)) cfg->triggerHeadOnly = headOnly;
         Widgets::EndCard();
     }
 
     static void DrawTriggerTimingCard() {
-        int delay = Triggerbot::GetDelayMs();
+        Legit::GroupSettings* cfg = CurrentLegitGroup();
+        if (!cfg) return;
+
+        int delay = cfg->triggerDelay;
+        int hitchance = cfg->triggerHitchance;
 
         Widgets::BeginCard("TIMING", 2);
-        if (Widgets::SliderInt("On-target ms", &delay, 0, 1000)) {
-            Triggerbot::SetDelayMs(delay);
-        }
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + Style::RowInnerPad);
-        ImGui::SetNextItemWidth(120);
-        if (ImGui::InputInt("##delay_input", &delay, 10, 100)) {
-            Triggerbot::SetDelayMs(delay);
-        }
+        if (Widgets::SliderInt("Delay ms", &delay, 0, 1000)) cfg->triggerDelay = delay;
+        if (Widgets::SliderInt("Hitchance", &hitchance, 0, 100)) cfg->triggerHitchance = hitchance;
+        Widgets::EndCard();
+    }
+
+    static void DrawTriggerHitboxCard() {
+        Legit::GroupSettings* cfg = CurrentLegitGroup();
+        if (!cfg) return;
+
+        uint32_t mask = (uint32_t)cfg->hitboxMask;
+
+        Widgets::BeginCard("HITBOXES", 1);
+        DrawHitboxDropdown("##legit_trig_hb", &mask, [cfg](uint32_t m) { cfg->hitboxMask = (int)m; },
+            kLegitHitboxNames, Legit::kHitboxCount);
         Widgets::EndCard();
     }
 
     static void DrawTriggerAutowallCard() {
-        bool autowall = Triggerbot::IsAutowall();
-        int minDamage = Triggerbot::GetMinDamage();
+        Legit::GroupSettings* cfg = CurrentLegitGroup();
+        if (!cfg) return;
+
+        bool autowall = cfg->autowall;
+        int minDamage = cfg->minDamage;
 
         Widgets::BeginCard("AUTOWALL", 2);
-        if (Widgets::Toggle("Enabled", &autowall)) {
-            Triggerbot::SetAutowall(autowall);
-        }
-        if (Widgets::SliderInt("Min damage", &minDamage, 1, 150)) {
-            Triggerbot::SetMinDamage(minDamage);
-        }
+        if (Widgets::Toggle("Enabled", &autowall)) cfg->autowall = autowall;
+        if (Widgets::SliderInt("Min damage", &minDamage, 1, 150)) cfg->minDamage = minDamage;
+        Widgets::EndCard();
+    }
+
+    static void DrawTriggerSeedCard() {
+        Legit::GroupSettings* cfg = CurrentLegitGroup();
+        if (!cfg) return;
+
+        bool seed = cfg->seedMode;
+
+        Widgets::BeginCard("SEED", 1);
+        if (Widgets::Toggle("Seed trigger", &seed)) cfg->seedMode = seed;
         Widgets::EndCard();
     }
 
@@ -350,19 +356,19 @@ namespace Menu {
         const float gap = 10.0f;
         const float colW = (totalW - gap) * 0.5f;
 
-        ImGui::BeginChild("##aim_col_left", ImVec2(colW, 0), false,
+        ImGui::BeginChild("##legit_aim_left", ImVec2(colW, 0), false,
             ImGuiWindowFlags_NoScrollWithMouse);
         Widgets::SmoothScroll();
         DrawAimCard();
-        DrawRcsCard();
+        DrawAimHumanizeCard();
+        DrawSilentAimCard();
         ImGui::EndChild();
 
         ImGui::SameLine(0, gap);
 
-        ImGui::BeginChild("##aim_col_right", ImVec2(colW, 0), false,
+        ImGui::BeginChild("##legit_aim_right", ImVec2(colW, 0), false,
             ImGuiWindowFlags_NoScrollWithMouse);
         Widgets::SmoothScroll();
-        DrawAimTargetingCard();
         DrawAimHitboxCard();
         ImGui::EndChild();
     }
@@ -372,29 +378,32 @@ namespace Menu {
         const float gap = 10.0f;
         const float colW = (totalW - gap) * 0.5f;
 
-        ImGui::BeginChild("##trigger_col_left", ImVec2(colW, 0), false,
+        ImGui::BeginChild("##legit_trigger_left", ImVec2(colW, 0), false,
             ImGuiWindowFlags_NoScrollWithMouse);
         Widgets::SmoothScroll();
         DrawTriggerCard();
+        DrawTriggerTimingCard();
         ImGui::EndChild();
 
         ImGui::SameLine(0, gap);
 
-        ImGui::BeginChild("##trigger_col_right", ImVec2(colW, 0), false,
+        ImGui::BeginChild("##legit_trigger_right", ImVec2(colW, 0), false,
             ImGuiWindowFlags_NoScrollWithMouse);
         Widgets::SmoothScroll();
         DrawTriggerHitboxCard();
-        DrawTriggerTimingCard();
         DrawTriggerAutowallCard();
+        DrawTriggerSeedCard();
         ImGui::EndChild();
     }
 
     static void DrawLegitTab() {
+        DrawLegitGroupBar();
+        DrawLegitMasterCard();
         DrawSubTabBar(kLegitSubTabs, IM_ARRAYSIZE(kLegitSubTabs), &g_legitSubTab);
 
         switch (g_legitSubTab) {
-        case 0: DrawAimSubTab();      break;
-        case 1: DrawTriggerSubTab();  break;
+        case 0: DrawAimSubTab();     break;
+        case 1: DrawTriggerSubTab(); break;
         }
     }
 
@@ -1368,7 +1377,7 @@ namespace Menu {
         bool enabled = Esp::IsFovCircleEnabled();
         float color[4];
         memcpy(color, Esp::GetFovCircleColor(), sizeof(color));
-        float fov = Aim::GetFov();
+        float fov = Legit::GetActiveFov();
 
         Widgets::BeginCard("FOV CIRCLE", 3);
         if (Widgets::Toggle("Enabled", &enabled)) {

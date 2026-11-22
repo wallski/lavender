@@ -14,9 +14,7 @@
 #include "../features/visuals/thirdperson/ThirdPerson.h"
 #include "../features/visuals/backtrack/Backtrack.h"
 #include "../features/combat/Lagcomp.h"
-#include "../features/combat/legit/triggerbot/Triggerbot.h"
-#include "../features/combat/legit/aim/Aim.h"
-#include "../features/combat/legit/rcs/Rcs.h"
+#include "../features/combat/legit/Legit.h"
 #include "../features/visuals/crosshair/PenCrosshair.h"
 #include "../features/visuals/grenade/Grenade.h"
 #include "../features/visuals/grenade/GrenadeHelper.h"
@@ -125,6 +123,22 @@ namespace ConfigManager {
         float quickPeekColor[4] = { 0.659f, 0.333f, 0.969f, 0.90f };
     };
 
+    struct LegitData {
+        bool enabled = true;
+        Legit::GroupSettings groups[Legit::Count];
+    };
+
+    static const char* kLegitGroupKeys[Legit::Count] = {
+        "pistol", "smg", "rifle", "shotgun", "sniper", "lmg"
+    };
+
+    static int LegitGroupForKey(const std::string& name) {
+        for (int i = 0; i < Legit::Count; i++) {
+            if (name == kLegitGroupKeys[i]) return i;
+        }
+        return -1;
+    }
+
     struct SkinEntryData {
         int   defIndex = 0;
         int   team = 0;
@@ -230,33 +244,6 @@ namespace ConfigManager {
         bool thirdPersonEnabled = false;
         int thirdPersonKey = VK_MBUTTON;
         float thirdPersonDistance = 85.0f;
-
-        bool triggerEnabled = false;
-        int triggerKey = VK_XBUTTON2;
-        bool triggerTeamCheck = true;
-        uint32_t triggerHitboxes = 1;
-        int triggerDelay = 60;
-        bool triggerSeedTrigger = false;
-        bool triggerAutowall = false;
-        int  triggerMinDamage = 20;
-
-        bool aimEnabled = false;
-        int aimKey = VK_XBUTTON1;
-        bool aimTeamCheck = true;
-        uint32_t aimHitboxes = 1;
-        float aimFov = 5.0f;
-        int aimSmooth = 3;
-        bool aimMultiPoint = true;
-        float aimMultiPointScale = 35.0f;
-        bool aimHumanize = true;
-        float aimHumanizeAmount = 0.10f;
-        int aimPriority = 0;
-
-        bool rcsEnabled = false;
-        float rcsPitch = 100.0f;
-        float rcsYaw = 100.0f;
-        int rcsStartBullet = 1;
-        float rcsDampening = 0.0f;
 
         bool penCrosshairEnabled = false;
         float penCrosshairOpacity = 1.0f;
@@ -701,33 +688,6 @@ namespace ConfigManager {
         else if (key == "thirdperson.key") d.thirdPersonKey = ParseInt(val, d.thirdPersonKey);
         else if (key == "thirdperson.distance") d.thirdPersonDistance = ParseFloat(val, d.thirdPersonDistance);
 
-        else if (key == "trigger.enabled") d.triggerEnabled = ParseBool(val);
-        else if (key == "trigger.key") d.triggerKey = ParseInt(val, d.triggerKey);
-        else if (key == "trigger.team_check") d.triggerTeamCheck = ParseBool(val);
-        else if (key == "trigger.hitboxes") d.triggerHitboxes = (uint32_t)ParseInt(val, (int)d.triggerHitboxes);
-        else if (key == "trigger.delay") d.triggerDelay = ParseInt(val, d.triggerDelay);
-        else if (key == "trigger.seed_trigger") d.triggerSeedTrigger = ParseBool(val);
-        else if (key == "trigger.autowall") d.triggerAutowall = ParseBool(val);
-        else if (key == "trigger.min_damage") d.triggerMinDamage = ParseInt(val, d.triggerMinDamage);
-
-        else if (key == "aim.enabled") d.aimEnabled = ParseBool(val);
-        else if (key == "aim.key") d.aimKey = ParseInt(val, d.aimKey);
-        else if (key == "aim.team_check") d.aimTeamCheck = ParseBool(val);
-        else if (key == "aim.hitboxes") d.aimHitboxes = (uint32_t)ParseInt(val, (int)d.aimHitboxes);
-        else if (key == "aim.fov") d.aimFov = ParseFloat(val, d.aimFov);
-        else if (key == "aim.smooth") d.aimSmooth = ParseInt(val, d.aimSmooth);
-        else if (key == "aim.multipoint") d.aimMultiPoint = ParseBool(val);
-        else if (key == "aim.multipoint_scale") d.aimMultiPointScale = ParseFloat(val, d.aimMultiPointScale);
-        else if (key == "aim.humanize") d.aimHumanize = ParseBool(val);
-        else if (key == "aim.humanize_amount") d.aimHumanizeAmount = ParseFloat(val, d.aimHumanizeAmount);
-        else if (key == "aim.priority") d.aimPriority = ParseInt(val, d.aimPriority);
-
-        else if (key == "rcs.enabled") d.rcsEnabled = ParseBool(val);
-        else if (key == "rcs.pitch") d.rcsPitch = ParseFloat(val, d.rcsPitch);
-        else if (key == "rcs.yaw") d.rcsYaw = ParseFloat(val, d.rcsYaw);
-        else if (key == "rcs.start_bullet") d.rcsStartBullet = ParseInt(val, d.rcsStartBullet);
-        else if (key == "rcs.dampening") d.rcsDampening = ParseFloat(val, d.rcsDampening);
-
         else if (key == "menu.key") d.menuKey = ParseInt(val, d.menuKey);
         else if (key == "menu.unload_key") d.unloadKey = ParseInt(val, d.unloadKey);
         else if (key == "menu.accent_r") d.accent[0] = ParseFloat(val, d.accent[0]);
@@ -780,6 +740,52 @@ namespace ConfigManager {
         else if (key == "movement.quick_peek_color_g") d.quickPeekColor[1] = ParseFloat(val, d.quickPeekColor[1]);
         else if (key == "movement.quick_peek_color_b") d.quickPeekColor[2] = ParseFloat(val, d.quickPeekColor[2]);
         else if (key == "movement.quick_peek_color_a") d.quickPeekColor[3] = ParseFloat(val, d.quickPeekColor[3]);
+        else return false;
+
+        return true;
+    }
+
+    static bool ParseLegitKey(const std::string& key, const std::string& val, LegitData& d) {
+        if (key.rfind("legit.", 0) != 0) return false;
+        if (key == "legit.enabled") {
+            d.enabled = ParseBool(val);
+            return true;
+        }
+
+        const std::string rest = key.substr(6);
+        const size_t dot = rest.find('.');
+        if (dot == std::string::npos) return false;
+
+        const int group = LegitGroupForKey(rest.substr(0, dot));
+        if (group < 0) return false;
+        Legit::GroupSettings& g = d.groups[group];
+        const std::string field = rest.substr(dot + 1);
+
+        if (field == "aimbot") g.aimbot = ParseBool(val);
+        else if (field == "aimbot_key") g.aimbotKey = ParseInt(val, g.aimbotKey);
+        else if (field == "aimbot_mode") g.aimbotMode = ParseInt(val, g.aimbotMode);
+        else if (field == "fov") g.fov = ParseFloat(val, g.fov);
+        else if (field == "smooth") g.smooth = ParseInt(val, g.smooth);
+        else if (field == "hitbox_mask") g.hitboxMask = ParseInt(val, g.hitboxMask);
+        else if (field == "team_check") g.teamCheck = ParseBool(val);
+        else if (field == "humanize") g.humanize = ParseBool(val);
+        else if (field == "humanize_amount") g.humanizeAmount = ParseFloat(val, g.humanizeAmount);
+        else if (field == "multipoint") g.multipoint = ParseBool(val);
+        else if (field == "multipoint_scale") g.multipointScale = ParseFloat(val, g.multipointScale);
+        else if (field == "priority") g.priority = ParseInt(val, g.priority);
+        else if (field == "visible_only") g.visibleOnly = ParseBool(val);
+        else if (field == "triggerbot") g.triggerbot = ParseBool(val);
+        else if (field == "trigger_key") g.triggerKey = ParseInt(val, g.triggerKey);
+        else if (field == "trigger_mode") g.triggerMode = ParseInt(val, g.triggerMode);
+        else if (field == "trigger_delay") g.triggerDelay = ParseInt(val, g.triggerDelay);
+        else if (field == "trigger_hitchance") g.triggerHitchance = ParseInt(val, g.triggerHitchance);
+        else if (field == "trigger_head_only") g.triggerHeadOnly = ParseBool(val);
+        else if (field == "seed_mode") g.seedMode = ParseBool(val);
+        else if (field == "autowall") g.autowall = ParseBool(val);
+        else if (field == "min_damage") g.minDamage = ParseInt(val, g.minDamage);
+        else if (field == "silent_aim") g.silentAim = ParseBool(val);
+        else if (field == "silent_fov") g.silentFov = ParseFloat(val, g.silentFov);
+        else if (field == "auto_shoot") g.autoShoot = ParseBool(val);
         else return false;
 
         return true;
@@ -1228,32 +1234,37 @@ namespace ConfigManager {
         f << "thirdperson.key=" << ThirdPerson::GetKey() << "\n";
         f << "thirdperson.distance=" << ThirdPerson::GetDistance() << "\n";
 
-        f << "trigger.enabled=" << (Triggerbot::IsEnabled() ? 1 : 0) << "\n";
-        f << "trigger.key=" << Triggerbot::GetKey() << "\n";
-        f << "trigger.team_check=" << (Triggerbot::GetTeamCheck() ? 1 : 0) << "\n";
-        f << "trigger.hitboxes=" << (unsigned int)Triggerbot::GetHitboxes() << "\n";
-        f << "trigger.delay=" << Triggerbot::GetDelayMs() << "\n";
-        f << "trigger.seed_trigger=" << (Triggerbot::IsSeedTrigger() ? 1 : 0) << "\n";
-        f << "trigger.autowall=" << (Triggerbot::IsAutowall() ? 1 : 0) << "\n";
-        f << "trigger.min_damage=" << Triggerbot::GetMinDamage() << "\n";
-
-        f << "aim.enabled=" << (Aim::IsEnabled() ? 1 : 0) << "\n";
-        f << "aim.key=" << Aim::GetKey() << "\n";
-        f << "aim.team_check=" << (Aim::IsTeamCheck() ? 1 : 0) << "\n";
-        f << "aim.hitboxes=" << (unsigned int)Aim::GetHitboxes() << "\n";
-        f << "aim.fov=" << Aim::GetFov() << "\n";
-        f << "aim.smooth=" << Aim::GetSmooth() << "\n";
-        f << "aim.multipoint=" << (Aim::IsMultiPoint() ? 1 : 0) << "\n";
-        f << "aim.multipoint_scale=" << Aim::GetMultiPointScale() << "\n";
-        f << "aim.humanize=" << (Aim::IsHumanize() ? 1 : 0) << "\n";
-        f << "aim.humanize_amount=" << Aim::GetHumanizeAmount() << "\n";
-        f << "aim.priority=" << Aim::GetPriority() << "\n";
-
-        f << "rcs.enabled=" << (Rcs::IsEnabled() ? 1 : 0) << "\n";
-        f << "rcs.pitch=" << Rcs::GetPitch() << "\n";
-        f << "rcs.yaw=" << Rcs::GetYaw() << "\n";
-        f << "rcs.start_bullet=" << Rcs::GetStartBullet() << "\n";
-        f << "rcs.dampening=" << Rcs::GetDampening() << "\n";
+        f << "legit.enabled=" << (Legit::IsEnabled() ? 1 : 0) << "\n";
+        for (int gi = 0; gi < Legit::Count; gi++) {
+            const Legit::GroupSettings* g = Legit::GetGroup(gi);
+            if (!g) continue;
+            const char* gp = kLegitGroupKeys[gi];
+            f << "legit." << gp << ".aimbot=" << (g->aimbot ? 1 : 0) << "\n";
+            f << "legit." << gp << ".aimbot_key=" << g->aimbotKey << "\n";
+            f << "legit." << gp << ".aimbot_mode=" << g->aimbotMode << "\n";
+            f << "legit." << gp << ".fov=" << g->fov << "\n";
+            f << "legit." << gp << ".smooth=" << g->smooth << "\n";
+            f << "legit." << gp << ".hitbox_mask=" << g->hitboxMask << "\n";
+            f << "legit." << gp << ".team_check=" << (g->teamCheck ? 1 : 0) << "\n";
+            f << "legit." << gp << ".humanize=" << (g->humanize ? 1 : 0) << "\n";
+            f << "legit." << gp << ".humanize_amount=" << g->humanizeAmount << "\n";
+            f << "legit." << gp << ".multipoint=" << (g->multipoint ? 1 : 0) << "\n";
+            f << "legit." << gp << ".multipoint_scale=" << g->multipointScale << "\n";
+            f << "legit." << gp << ".priority=" << g->priority << "\n";
+            f << "legit." << gp << ".visible_only=" << (g->visibleOnly ? 1 : 0) << "\n";
+            f << "legit." << gp << ".triggerbot=" << (g->triggerbot ? 1 : 0) << "\n";
+            f << "legit." << gp << ".trigger_key=" << g->triggerKey << "\n";
+            f << "legit." << gp << ".trigger_mode=" << g->triggerMode << "\n";
+            f << "legit." << gp << ".trigger_delay=" << g->triggerDelay << "\n";
+            f << "legit." << gp << ".trigger_hitchance=" << g->triggerHitchance << "\n";
+            f << "legit." << gp << ".trigger_head_only=" << (g->triggerHeadOnly ? 1 : 0) << "\n";
+            f << "legit." << gp << ".seed_mode=" << (g->seedMode ? 1 : 0) << "\n";
+            f << "legit." << gp << ".autowall=" << (g->autowall ? 1 : 0) << "\n";
+            f << "legit." << gp << ".min_damage=" << g->minDamage << "\n";
+            f << "legit." << gp << ".silent_aim=" << (g->silentAim ? 1 : 0) << "\n";
+            f << "legit." << gp << ".silent_fov=" << g->silentFov << "\n";
+            f << "legit." << gp << ".auto_shoot=" << (g->autoShoot ? 1 : 0) << "\n";
+        }
 
         f << "crosshair.penetration_enabled=" << (PenCrosshair::IsEnabled() ? 1 : 0) << "\n";
         f << "crosshair.opacity=" << PenCrosshair::GetOpacity() << "\n";
@@ -1374,6 +1385,7 @@ namespace ConfigManager {
         MiscData misc;
         int lagcompMaxTicks = Lagcomp::GetMaxTicks();
         MovementData movement;
+        LegitData legit;
         HelperData helperData;
         SkinsData skins;
         GlovesData gloves;
@@ -1410,6 +1422,9 @@ namespace ConfigManager {
             }
             else if (key.rfind("movement.", 0) == 0) {
                 ParseMovementKey(key, val, movement);
+            }
+            else if (key.rfind("legit.", 0) == 0) {
+                ParseLegitKey(key, val, legit);
             }
             else if (key.rfind("helper.", 0) == 0) {
                 ParseHelperKey(key, val, helperData);
@@ -1574,32 +1589,11 @@ namespace ConfigManager {
         ThirdPerson::SetKey(misc.thirdPersonKey);
         ThirdPerson::SetDistance(misc.thirdPersonDistance);
 
-        Triggerbot::SetEnabled(misc.triggerEnabled);
-        Triggerbot::SetKey(misc.triggerKey);
-        Triggerbot::SetTeamCheck(misc.triggerTeamCheck);
-        Triggerbot::SetHitboxes(misc.triggerHitboxes);
-        Triggerbot::SetDelayMs(misc.triggerDelay);
-        Triggerbot::SetSeedTrigger(misc.triggerSeedTrigger);
-        Triggerbot::SetAutowall(misc.triggerAutowall);
-        Triggerbot::SetMinDamage(misc.triggerMinDamage);
-
-        Aim::SetEnabled(misc.aimEnabled);
-        Aim::SetKey(misc.aimKey);
-        Aim::SetTeamCheck(misc.aimTeamCheck);
-        Aim::SetHitboxes(misc.aimHitboxes);
-        Aim::SetFov(misc.aimFov);
-        Aim::SetSmooth(misc.aimSmooth);
-        Aim::SetMultiPoint(misc.aimMultiPoint);
-        Aim::SetMultiPointScale(misc.aimMultiPointScale);
-        Aim::SetHumanize(misc.aimHumanize);
-        Aim::SetHumanizeAmount(misc.aimHumanizeAmount);
-        Aim::SetPriority(misc.aimPriority);
-
-        Rcs::SetEnabled(misc.rcsEnabled);
-        Rcs::SetPitch(misc.rcsPitch);
-        Rcs::SetYaw(misc.rcsYaw);
-        Rcs::SetStartBullet(misc.rcsStartBullet);
-        Rcs::SetDampening(misc.rcsDampening);
+        Legit::SetEnabled(legit.enabled);
+        for (int gi = 0; gi < Legit::Count; gi++) {
+            Legit::GroupSettings* dst = Legit::GetGroup(gi);
+            if (dst) *dst = legit.groups[gi];
+        }
 
         PenCrosshair::SetEnabled(misc.penCrosshairEnabled);
         PenCrosshair::SetOpacity(misc.penCrosshairOpacity);
@@ -1724,10 +1718,7 @@ namespace ConfigManager {
 
         Grenade::SetEnabled(false);
         ThirdPerson::SetEnabled(false);
-        Triggerbot::SetEnabled(false);
-        Triggerbot::SetSeedTrigger(false);
-        Aim::SetEnabled(false);
-        Rcs::SetEnabled(false);
+        Legit::SetEnabled(false);
         PenCrosshair::SetEnabled(false);
 
         Movement::SetBhop(false);

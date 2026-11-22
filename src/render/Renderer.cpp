@@ -17,8 +17,7 @@
 #include "../core/features/visuals/grenade/Grenade.h"
 #include "../core/features/visuals/grenade/GrenadeHelper.h"
 #include "../core/features/movement/Movement.h"
-#include "../core/features/combat/legit/triggerbot/Triggerbot.h"
-#include "../core/features/combat/legit/aim/Aim.h"
+#include "../core/features/combat/legit/Legit.h"
 #include "../core/features/visuals/crosshair/PenCrosshair.h"
 #include "../core/systems/systems.hpp"
 #include "../config/OffsetConfig.h"
@@ -379,8 +378,7 @@ namespace Renderer {
             }
         }
 
-        Triggerbot::Tick();
-        Aim::Tick();
+        Legit::Tick();
 
         if (!g_renderTarget) return;
 

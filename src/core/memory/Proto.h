@@ -62,6 +62,81 @@ namespace proto {
         void set_z(float v) { m_has_bits.set(0x4u); m_z = v; }
     };
 
+    struct msg_vector {
+        has_bits m_has_bits;
+        std::uint32_t m_cached_size;
+        float m_x;
+        float m_y;
+        float m_z;
+        float m_w;
+
+        float x() const { return m_x; }
+        float y() const { return m_y; }
+        float z() const { return m_z; }
+        void set_x(float v) { m_has_bits.set(0x1u); m_x = v; }
+        void set_y(float v) { m_has_bits.set(0x2u); m_y = v; }
+        void set_z(float v) { m_has_bits.set(0x4u); m_z = v; }
+    };
+
+    struct interpolation_info {
+        has_bits m_has_bits;
+        std::uint32_t m_cached_size;
+        float m_frac;
+        std::int32_t m_src_tick;
+        std::int32_t m_dst_tick;
+
+        bool has_frac() const { return m_has_bits.test(0x1u); }
+        float frac() const { return m_frac; }
+        void set_frac(float v) { m_has_bits.set(0x1u); m_frac = v; }
+        bool has_src_tick() const { return m_has_bits.test(0x2u); }
+        std::int32_t src_tick() const { return m_src_tick; }
+        void set_src_tick(std::int32_t v) { m_has_bits.set(0x2u); m_src_tick = v; }
+        bool has_dst_tick() const { return m_has_bits.test(0x4u); }
+        std::int32_t dst_tick() const { return m_dst_tick; }
+        void set_dst_tick(std::int32_t v) { m_has_bits.set(0x4u); m_dst_tick = v; }
+    };
+
+    struct interpolation_info_cl {
+        has_bits m_has_bits;
+        std::uint32_t m_cached_size;
+        float m_frac;
+
+        bool has_frac() const { return m_has_bits.test(0x1u); }
+        float frac() const { return m_frac; }
+        void set_frac(float v) { m_has_bits.set(0x1u); m_frac = v; }
+    };
+
+    struct input_history_entry {
+        has_bits m_has_bits;
+        std::uint32_t m_cached_size;
+        msg_qangle* m_view_angles;
+        interpolation_info_cl* m_cl_interp;
+        interpolation_info* m_sv_interp0;
+        interpolation_info* m_sv_interp1;
+        interpolation_info* m_player_interp;
+        msg_vector* m_shoot_position;
+        msg_vector* m_target_head_pos_check;
+        msg_vector* m_target_abs_pos_check;
+        msg_qangle* m_target_abs_ang_check;
+        std::int32_t m_render_tick_count;
+        float m_render_tick_fraction;
+        std::int32_t m_player_tick_count;
+        float m_player_tick_fraction;
+        std::int32_t m_frame_number;
+        std::int32_t m_target_ent_index;
+
+        bool has_view_angles() const { return m_has_bits.test(0x1u); }
+        msg_qangle* mutable_view_angles() { m_has_bits.set(0x1u); return impl_ptr<msg_qangle>(m_view_angles); }
+        bool has_cl_interp() const { return m_has_bits.test(0x2u); }
+        interpolation_info_cl* mutable_cl_interp() { m_has_bits.set(0x2u); return impl_ptr<interpolation_info_cl>(m_cl_interp); }
+        bool has_sv_interp0() const { return m_has_bits.test(0x4u); }
+        interpolation_info* mutable_sv_interp0() { m_has_bits.set(0x4u); return impl_ptr<interpolation_info>(m_sv_interp0); }
+        bool has_sv_interp1() const { return m_has_bits.test(0x8u); }
+        interpolation_info* mutable_sv_interp1() { m_has_bits.set(0x8u); return impl_ptr<interpolation_info>(m_sv_interp1); }
+        void set_player_tick_count(std::int32_t v) { m_has_bits.set(0x800u); m_player_tick_count = v; }
+        void set_player_tick_fraction(float v) { m_has_bits.set(0x1000u); m_player_tick_fraction = v; }
+    };
+
     struct subtick_move_step {
         has_bits m_has_bits;
         std::uint32_t m_cached_size;

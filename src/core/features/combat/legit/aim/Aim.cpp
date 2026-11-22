@@ -5,6 +5,7 @@
 #include "../../../../../config/OffsetConfig.h"
 #include "../../../../../render/Renderer.h"
 #include "../../../../../core/systems/Tracing.h"
+#include "../../../../../core/diagnostics/Log.h"
 #include <cmath>
 #include <atomic>
 
@@ -119,8 +120,25 @@ namespace Aim {
         auto filter = Tracing::MakeFilter(localPawn, 0x1c3003, 4);
         auto result = Tracing::Trace(from, to, filter);
 
-        if (result.fraction >= 0.97f) return true;
-        if (result.hitEntity == targetPawn) return true;
+        if (result.fraction >= 0.97f) {
+            static ULONGLONG s_lastVis = 0;
+            const ULONGLONG now = GetTickCount64();
+            if (now - s_lastVis > 1000) {
+                s_lastVis = now;
+                Log("[aimvis] why=frac frac=%.3f hit=%d\n",
+                    result.fraction, result.hitEntity == targetPawn ? 1 : 0);
+            }
+            return true;
+        }
+        if (result.hitEntity == targetPawn) {
+            static ULONGLONG s_lastVis = 0;
+            const ULONGLONG now = GetTickCount64();
+            if (now - s_lastVis > 1000) {
+                s_lastVis = now;
+                Log("[aimvis] why=target frac=%.3f\n", result.fraction);
+            }
+            return true;
+        }
         return false;
     }
 
@@ -340,8 +358,20 @@ namespace Aim {
                     const float fov = CombatShared::AngleDistance(currentAngles, aimAngles);
                     if (fov > maxFov) continue;
 
-                    if (Triggerbot::AutowallDamage(localEye, center, localPawn, localTeam, weapon)
-                        < minDamage) continue;
+                    const float damageScale = (part.mask == HB_HEAD)
+                        ? (weapon.headshotMultiplier > 0.0f ? weapon.headshotMultiplier : 4.0f)
+                        : 1.0f;
+                    const float wallDamage = Triggerbot::AutowallDamage(
+                        localEye, center, localPawn, localTeam, weapon) * damageScale;
+                    if (wallDamage < minDamage) continue;
+
+                    static ULONGLONG s_lastWall = 0;
+                    const ULONGLONG nowWall = GetTickCount64();
+                    if (nowWall - s_lastWall > 1000) {
+                        s_lastWall = nowWall;
+                        Log("[aimwall] part=%u dmg=%.1f scale=%.2f min=%.0f\n",
+                            part.mask, wallDamage, damageScale, minDamage);
+                    }
 
                     point = center;
                     pointFov = fov;

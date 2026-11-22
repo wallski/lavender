@@ -151,7 +151,9 @@ namespace Triggerbot {
         const math::vector3 traceStart(start.x, start.y, start.z);
         const math::vector3 delta(direction.x * length, direction.y * length, direction.z * length);
 
-        Tracing::Filter filter = Tracing::MakeFilter(localPawn, 0x1c3003, 4);
+        Tracing::Filter filter = Tracing::MakeFilter(localPawn, 0x1c300b, 3, 15);
+        filter.v1[0] |= (int64_t)0x4000000000LL;
+        filter.v6 |= 2;
 
         alignas(16) Tracing::TraceData trace{};
         Tracing::InitTraceData(&trace);
@@ -159,33 +161,31 @@ namespace Triggerbot {
         trace.hitArrayPointer = trace.hitElements;
 
         Tracing::SetupTrace(&trace, traceStart, delta, filter, 4, true);
+        Tracing::TraceBullet(&trace, (float)weapon.damage, weapon.penetration,
+            weapon.rangeModifier, 5, localTeam, 0);
 
         int numHits = trace.numHits;
         if (numHits <= 0) return 0.0f;
-        if (numHits > 8) numHits = 8;
-
-        Tracing::BulletPenData bullet{};
-        bullet.damage = (float)weapon.damage;
-        bullet.penetration = weapon.penetration;
-        bullet.rangeModifier = weapon.rangeModifier;
-        bullet.penetrationCount = 5;
-        bullet.stopped = false;
 
         const uintptr_t hitArray = (uintptr_t)trace.hitArrayPointer;
-        for (int i = 0; i < numHits; i++) {
-            auto* entry = reinterpret_cast<Tracing::BulletEntry*>(
-                hitArray + (uintptr_t)i * sizeof(Tracing::BulletEntry));
-            if (!entry) break;
-            if (entry->endFraction >= 0.999f) break;
+        const auto* last = reinterpret_cast<const Tracing::BulletEntry*>(
+            hitArray + (uintptr_t)(numHits - 1) * sizeof(Tracing::BulletEntry));
+        if (!last) return 0.0f;
 
-            bullet.tailLength = trace.direction.length();
-            if (Tracing::HandleBulletPenetration(&trace, &bullet, entry, localTeam, nullptr)) {
-                return 0.0f;
-            }
-            if (bullet.penetrationCount <= 0 || bullet.stopped) return 0.0f;
+        static ULONGLONG s_lastLog = 0;
+        const ULONGLONG now = GetTickCount64();
+        if (now - s_lastLog > 1000) {
+            s_lastLog = now;
+            Log("[aw] hits=%d lastDmg=%.1f lastEnd=%.3f lastFlags=%X len=%.0f\n",
+                numHits, last->damage, last->endFraction,
+                (unsigned)last->flags, length);
         }
 
-        return bullet.damage;
+        /* TraceBullet already ran the full penetration pass. A blocked bullet
+           leaves the final entry at damage 0; otherwise its damage is the
+           remaining damage after the last surface. */
+        if (last->damage <= 0.0f) return 0.0f;
+        return last->damage;
     }
 
     struct SeedDiag {
@@ -334,7 +334,10 @@ namespace Triggerbot {
         if (!ReadyToFire()) return;
         if (g_seedTrigger == 0) return;
 
-        if (!SeedShotHits(cmd)) return;
+        // The seed predictor traces a clear line to the target, so it always
+        // rejects wall shots. With autowall on, Tick() already required the
+        // penetration damage to clear Min damage — trust that instead.
+        if (g_autowall == 0 && !SeedShotHits(cmd)) return;
 
         cmd->buttons.value |= 1ull;
     }
@@ -439,7 +442,7 @@ namespace Triggerbot {
     }
 
     static bool IsClearToBone(uintptr_t localPawn, uintptr_t targetPawn, const Vec3& bonePos,
-        const WeaponData::Entry* weapon, int localTeam)
+        const WeaponData::Entry* weapon, int localTeam, float damageScale)
     {
         Vec3 eye;
         if (!CombatShared::GetEyePosition(localPawn, eye)) return false;
@@ -454,12 +457,13 @@ namespace Triggerbot {
         if (result.hitEntity == targetPawn) return true;
         if (!weapon) return false;
 
-        return AutowallDamage(eye, bonePos, localPawn, localTeam, *weapon) >= (float)g_minDamage;
+        return AutowallDamage(eye, bonePos, localPawn, localTeam, *weapon) * damageScale
+            >= (float)g_minDamage;
     }
 
     static bool CheckBone(uintptr_t localPawn, uintptr_t targetPawn,
         const Vec3& bonePos, float cx, float cy, float radius,
-        const WeaponData::Entry* weapon, int localTeam)
+        const WeaponData::Entry* weapon, int localTeam, float damageScale)
     {
         Vec3 screen;
         if (!CombatShared::WorldToScreen(bonePos, screen)) return false;
@@ -468,7 +472,7 @@ namespace Triggerbot {
         const float dy = screen.y - cy;
         if ((dx * dx + dy * dy) >= radius * radius) return false;
 
-        return IsClearToBone(localPawn, targetPawn, bonePos, weapon, localTeam);
+        return IsClearToBone(localPawn, targetPawn, bonePos, weapon, localTeam, damageScale);
     }
 
     static bool CheckEnemy(uintptr_t localPawn, const CombatShared::Enemy& e,
@@ -480,25 +484,28 @@ namespace Triggerbot {
         constexpr float rPelvis = 12.0f;
         constexpr float rLimb = 10.0f;
 
-        if ((hb & HB_HEAD) && CheckBone(localPawn, e.pawn, e.headPos, cx, cy, rHead, weapon, localTeam)) return true;
-        if ((hb & HB_NECK) && CheckBone(localPawn, e.pawn, e.neckPos, cx, cy, rHead, weapon, localTeam)) return true;
+        const float headScale = (weapon && weapon->headshotMultiplier > 0.0f)
+            ? weapon->headshotMultiplier : 4.0f;
+
+        if ((hb & HB_HEAD) && CheckBone(localPawn, e.pawn, e.headPos, cx, cy, rHead, weapon, localTeam, headScale)) return true;
+        if ((hb & HB_NECK) && CheckBone(localPawn, e.pawn, e.neckPos, cx, cy, rHead, weapon, localTeam, 1.0f)) return true;
 
         if (hb & HB_CHEST) {
-            if (CheckBone(localPawn, e.pawn, e.chestPos, cx, cy, rChest, weapon, localTeam)) return true;
-            if (CheckBone(localPawn, e.pawn, e.stomachPos, cx, cy, rChest, weapon, localTeam)) return true;
+            if (CheckBone(localPawn, e.pawn, e.chestPos, cx, cy, rChest, weapon, localTeam, 1.0f)) return true;
+            if (CheckBone(localPawn, e.pawn, e.stomachPos, cx, cy, rChest, weapon, localTeam, 1.0f)) return true;
         }
 
-        if ((hb & HB_STOMACH) && CheckBone(localPawn, e.pawn, e.stomachPos, cx, cy, rStomach, weapon, localTeam)) return true;
-        if ((hb & HB_PELVIS) && CheckBone(localPawn, e.pawn, e.pelvisPos, cx, cy, rPelvis, weapon, localTeam)) return true;
+        if ((hb & HB_STOMACH) && CheckBone(localPawn, e.pawn, e.stomachPos, cx, cy, rStomach, weapon, localTeam, 1.0f)) return true;
+        if ((hb & HB_PELVIS) && CheckBone(localPawn, e.pawn, e.pelvisPos, cx, cy, rPelvis, weapon, localTeam, 1.0f)) return true;
 
         if (hb & HB_ARMS) {
-            if (CheckBone(localPawn, e.pawn, e.leftArmPos, cx, cy, rLimb, weapon, localTeam)) return true;
-            if (CheckBone(localPawn, e.pawn, e.rightArmPos, cx, cy, rLimb, weapon, localTeam)) return true;
+            if (CheckBone(localPawn, e.pawn, e.leftArmPos, cx, cy, rLimb, weapon, localTeam, 1.0f)) return true;
+            if (CheckBone(localPawn, e.pawn, e.rightArmPos, cx, cy, rLimb, weapon, localTeam, 1.0f)) return true;
         }
 
         if (hb & HB_LEGS) {
-            if (CheckBone(localPawn, e.pawn, e.leftLegPos, cx, cy, rLimb, weapon, localTeam)) return true;
-            if (CheckBone(localPawn, e.pawn, e.rightLegPos, cx, cy, rLimb, weapon, localTeam)) return true;
+            if (CheckBone(localPawn, e.pawn, e.leftLegPos, cx, cy, rLimb, weapon, localTeam, 1.0f)) return true;
+            if (CheckBone(localPawn, e.pawn, e.rightLegPos, cx, cy, rLimb, weapon, localTeam, 1.0f)) return true;
         }
 
         return false;

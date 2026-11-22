@@ -79,7 +79,9 @@ namespace PenCrosshair {
             direction.y * weapon.range,
             direction.z * weapon.range);
 
-        Tracing::Filter filter = Tracing::MakeFilter(localPawn, 0x1c3003, 4);
+        Tracing::Filter filter = Tracing::MakeFilter(localPawn, 0x1c300b, 3, 15);
+        filter.v1[0] |= (int64_t)0x4000000000LL;
+        filter.v6 |= 2;
 
         alignas(16) Tracing::TraceData trace{};
         Tracing::InitTraceData(&trace);
@@ -87,45 +89,37 @@ namespace PenCrosshair {
         trace.hitArrayPointer = trace.hitElements;
 
         Tracing::SetupTrace(&trace, traceStart, traceDelta, filter, 4, true);
+        Tracing::TraceBullet(&trace, (float)weapon.damage, weapon.penetration,
+            weapon.rangeModifier, 5, localTeam, 0);
 
-        int numHits = trace.numHits;
+        const int numHits = trace.numHits;
         if (numHits <= 0) return false;
-        if (numHits > 8) numHits = 8;
-
-        Tracing::BulletPenData bullet{};
-        bullet.damage = (float)weapon.damage;
-        bullet.penetration = weapon.penetration;
-        bullet.rangeModifier = weapon.rangeModifier;
-        bullet.penetrationCount = 5;
-        bullet.stopped = false;
 
         const uintptr_t hitArray = (uintptr_t)trace.hitArrayPointer;
+        const auto* last = reinterpret_cast<const Tracing::BulletEntry*>(
+            hitArray + (uintptr_t)(numHits - 1) * sizeof(Tracing::BulletEntry));
+        if (!last) return false;
 
-        bool penetrated = false;
+        /* TraceBullet already ran the full penetration pass. A blocked bullet
+           leaves the final entry at damage 0; otherwise its damage is the
+           remaining damage after the last surface. */
+        const bool blocked = last->damage <= 0.0f;
+        const float damage = last->damage;
+        const bool result = !blocked && damage > 0.0f;
 
-        for (int i = 0; i < numHits; ++i) {
-            auto* entry = reinterpret_cast<Tracing::BulletEntry*>(
-                hitArray + (uintptr_t)i * sizeof(Tracing::BulletEntry));
-            if (!entry) break;
-
-            bullet.tailLength = trace.direction.length();
-
-            if (Tracing::HandleBulletPenetration(&trace, &bullet, entry, localTeam, nullptr)) {
-                return false;
-            }
-            if (bullet.penetrationCount <= 0 || bullet.stopped) {
-                return false;
-            }
-
-            penetrated = true;
-
-            if (entry->flags & 1) {
-                if (entry->endFraction >= 1.0f) break;
-                continue;
-            }
+        static ULONGLONG s_lastLog = 0;
+        const ULONGLONG now = GetTickCount64();
+        if (now - s_lastLog > 1000) {
+            s_lastLog = now;
+            const auto* firstEntry = reinterpret_cast<const Tracing::BulletEntry*>(hitArray);
+            Log("[pen] hits=%d handled=%d blocked=%d dmg=%.1f base=%d pen=%.2f hs=%.2f count=%d result=%d e0dmg=%.1f e0flags=%X\n",
+                numHits, blocked ? numHits - 1 : numHits, blocked ? 1 : 0, damage,
+                weapon.damage, weapon.penetration, weapon.headshotMultiplier,
+                last->maxSecondary, result ? 1 : 0,
+                firstEntry ? firstEntry->damage : -1.0f,
+                firstEntry ? (unsigned)firstEntry->flags : 0u);
         }
-
-        return penetrated && bullet.damage > 0.0f;
+        return result;
     }
 
     static bool EvaluateCrosshair(const Vec3& start, const Vec3& end, uintptr_t localPawn,

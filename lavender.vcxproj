@@ -197,6 +197,9 @@
     <ClCompile Include="src\core\cvar\CVar.cpp" />
     <ClCompile Include="src\core\features\combat\CombatShared.cpp" />
     <ClCompile Include="src\core\features\combat\WeaponData.cpp" />
+    <ClCompile Include="src\core\features\combat\WeaponState.cpp" />
+    <ClCompile Include="src\core\features\combat\Penetration.cpp" />
+    <ClCompile Include="src\core\features\combat\Accuracy.cpp" />
     <ClCompile Include="src\core\features\combat\Spread.cpp" />
     <ClCompile Include="src\core\features\fun\Minigames.cpp" />
     <ClCompile Include="src\core\features\movement\Movement.cpp" />
@@ -209,9 +212,7 @@
     <ClCompile Include="src\core\features\skins\SkinPreview.cpp" />
     <ClCompile Include="src\core\features\skins\SkinPreviewTable.cpp" />
     <ClCompile Include="src\core\features\skins\Skins.cpp" />
-    <ClCompile Include="src\core\features\combat\legit\aim\Aim.cpp" />
-    <ClCompile Include="src\core\features\combat\legit\rcs\Rcs.cpp" />
-    <ClCompile Include="src\core\features\combat\legit\triggerbot\Triggerbot.cpp" />
+    <ClCompile Include="src\core\features\combat\legit\Legit.cpp" />
     <ClCompile Include="src\core\features\visuals\chams\Chams.cpp" />
     <ClCompile Include="src\core\features\visuals\chams\Materials.cpp" />
     <ClCompile Include="src\core\features\visuals\glow\Glow.cpp" />
@@ -318,8 +319,12 @@
     <ClInclude Include="src\core\cvar\CVar.h" />
     <ClInclude Include="src\core\features\combat\CombatShared.h" />
     <ClInclude Include="src\core\features\combat\WeaponData.h" />
+    <ClInclude Include="src\core\features\combat\WeaponState.h" />
+    <ClInclude Include="src\core\features\combat\Penetration.h" />
+    <ClInclude Include="src\core\features\combat\Accuracy.h" />
     <ClInclude Include="src\core\features\combat\Spread.h" />
     <ClInclude Include="src\core\diagnostics\Log.h" />
+    <ClInclude Include="src\core\diagnostics\Crash.h" />
     <ClInclude Include="src\core\diagnostics\Perf.h" />
     <ClInclude Include="src\core\features\fun\Minigames.h" />
     <ClInclude Include="src\core\features\movement\Movement.h" />
@@ -333,9 +338,7 @@
     <ClInclude Include="src\core\features\skins\SkinPreview.h" />
     <ClInclude Include="src\core\features\skins\SkinPreviewTable.h" />
     <ClInclude Include="src\core\features\skins\Skins.h" />
-    <ClInclude Include="src\core\features\combat\legit\aim\Aim.h" />
-    <ClInclude Include="src\core\features\combat\legit\rcs\Rcs.h" />
-    <ClInclude Include="src\core\features\combat\legit\triggerbot\Triggerbot.h" />
+    <ClInclude Include="src\core\features\combat\legit\Legit.h" />
     <ClInclude Include="src\core\features\combat\legit\triggerbot\UsercmdLayout.h" />
     <ClInclude Include="src\core\features\visuals\chams\Chams.h" />
     <ClInclude Include="src\core\features\visuals\chams\Materials.h" />

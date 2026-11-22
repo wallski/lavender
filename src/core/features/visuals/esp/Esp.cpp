@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "Esp.h"
 #include "../../combat/CombatShared.h"
-#include "../../combat/legit/aim/Aim.h"
+#include "../../combat/legit/Legit.h"
 #include "../../../../config/OffsetConfig.h"
 #include "../../../../render/Renderer.h"
 #include "imgui.h"
@@ -807,7 +807,7 @@ namespace Esp {
     static void DrawFovCircle(ImDrawList* dl) {
         if (g_fovCircleEnabled == 0) return;
 
-        const float fovDeg = Aim::GetFov();
+        const float fovDeg = Legit::GetActiveFov();
         if (fovDeg < 0.1f || fovDeg > 90.0f) return;
 
         ImGuiIO& io = ImGui::GetIO();
