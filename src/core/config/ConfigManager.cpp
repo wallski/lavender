@@ -135,10 +135,6 @@ namespace ConfigManager {
         bool slowwalk = false;
         int slowwalkKey = 'P';
         int slowwalkSpeed = 33;
-        bool jumpbug = false;
-        bool fastladder = false;
-        bool edgejump = false;
-        int edgejumpKey = 'E';
         bool edgestop = false;
         int edgestopKey = 'N';
         bool duckpeek = false;
@@ -876,10 +872,6 @@ namespace ConfigManager {
         else if (key == "movement.slowwalk") d.slowwalk = ParseBool(val);
         else if (key == "movement.slowwalk_key") d.slowwalkKey = ParseInt(val, d.slowwalkKey);
         else if (key == "movement.slowwalk_speed") d.slowwalkSpeed = ParseInt(val, d.slowwalkSpeed);
-        else if (key == "movement.jumpbug") d.jumpbug = ParseBool(val);
-        else if (key == "movement.fastladder") d.fastladder = ParseBool(val);
-        else if (key == "movement.edgejump") d.edgejump = ParseBool(val);
-        else if (key == "movement.edgejump_key") d.edgejumpKey = ParseInt(val, d.edgejumpKey);
         else if (key == "movement.edgestop") d.edgestop = ParseBool(val);
         else if (key == "movement.edgestop_key") d.edgestopKey = ParseInt(val, d.edgestopKey);
         else if (key == "movement.duckpeek") d.duckpeek = ParseBool(val);
@@ -1536,10 +1528,6 @@ namespace ConfigManager {
             f << "movement.slowwalk=" << (mx->slowwalk ? 1 : 0) << "\n";
             f << "movement.slowwalk_key=" << mx->slowwalkKey << "\n";
             f << "movement.slowwalk_speed=" << mx->slowwalkSpeed << "\n";
-            f << "movement.jumpbug=" << (mx->jumpbug ? 1 : 0) << "\n";
-            f << "movement.fastladder=" << (mx->fastladder ? 1 : 0) << "\n";
-            f << "movement.edgejump=" << (mx->edgejump ? 1 : 0) << "\n";
-            f << "movement.edgejump_key=" << mx->edgejumpKey << "\n";
             f << "movement.edgestop=" << (mx->edgestop ? 1 : 0) << "\n";
             f << "movement.edgestop_key=" << mx->edgestopKey << "\n";
             f << "movement.duckpeek=" << (mx->duckpeek ? 1 : 0) << "\n";
@@ -1964,10 +1952,6 @@ namespace ConfigManager {
             mx->slowwalk = movement.slowwalk;
             mx->slowwalkKey = movement.slowwalkKey;
             mx->slowwalkSpeed = movement.slowwalkSpeed;
-            mx->jumpbug = movement.jumpbug;
-            mx->fastladder = movement.fastladder;
-            mx->edgejump = movement.edgejump;
-            mx->edgejumpKey = movement.edgejumpKey;
             mx->edgestop = movement.edgestop;
             mx->edgestopKey = movement.edgestopKey;
             mx->duckpeek = movement.duckpeek;
@@ -2183,9 +2167,6 @@ namespace ConfigManager {
         Movement::SetQuickPeek(false);
         Movement::SetQuickPeekMode(0);
         MovementExtras::SetSlowwalk(false);
-        MovementExtras::SetJumpbug(false);
-        MovementExtras::SetFastladder(false);
-        MovementExtras::SetEdgejump(false);
         MovementExtras::SetEdgestop(false);
         MovementExtras::SetDuckpeek(false);
         Doli::settings().master = false;

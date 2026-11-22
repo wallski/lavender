@@ -113,6 +113,7 @@ namespace Grenade {
         static uint32_t  g_pendingDefIndex = 0;
         static ULONGLONG g_pendingMs = 0;
         static Vec3      g_pendingEndPos{};
+        static uintptr_t g_thrownWeapon = 0;
         static ULONGLONG g_lastProjectileScan = 0;
         static ULONGLONG g_lastWorldScan = 0;
 
@@ -1139,6 +1140,7 @@ namespace Grenade {
         g_pendingThrow = false;
         g_pendingDefIndex = 0;
         g_pendingMs = 0;
+        g_thrownWeapon = 0;
         g_lastProjectileScan = 0;
         g_lastWorldScan = 0;
         for (Flight& flight : g_flights) flight = Flight{};
@@ -1149,6 +1151,7 @@ namespace Grenade {
         if (!g_enabled) {
             g_previewValid = false;
             g_pendingThrow = false;
+            g_thrownWeapon = 0;
             for (Flight& flight : g_flights) flight = Flight{};
             for (Aura& aura : g_auras) aura = Aura{};
             return;
@@ -1157,6 +1160,7 @@ namespace Grenade {
         const uintptr_t pawn = CombatShared::GetLocalPawn();
         if (!pawn) {
             g_previewValid = false;
+            g_thrownWeapon = 0;
             return;
         }
 
@@ -1164,18 +1168,30 @@ namespace Grenade {
         const uint32_t defIndex = weapon ? ReadDefIndex(weapon) : 0;
         const ULONGLONG now = GetTickCount64();
 
-        if (weapon && IsGrenade(defIndex) && ReadThrowTime(weapon) <= 0.0f) {
-            g_pendingThrow = false;
+        if (g_thrownWeapon && weapon != g_thrownWeapon) {
+            g_thrownWeapon = 0;
+        }
 
-            if (!g_previewValid || g_previewDefIndex != defIndex ||
-                g_previewWeapon != weapon || (now - g_lastPreviewMs) >= kSimIntervalMs) {
-                BuildPreview(pawn, weapon, defIndex);
+        if (weapon && IsGrenade(defIndex) && ReadThrowTime(weapon) <= 0.0f) {
+            if (weapon == g_thrownWeapon) {
+                if ((now - g_pendingMs) >= 1000) g_thrownWeapon = 0;
+                g_previewValid = false;
+                g_previewWeapon = 0;
+            }
+            else {
+                g_pendingThrow = false;
+
+                if (!g_previewValid || g_previewDefIndex != defIndex ||
+                    g_previewWeapon != weapon || (now - g_lastPreviewMs) >= kSimIntervalMs) {
+                    BuildPreview(pawn, weapon, defIndex);
+                }
             }
         }
         else if (g_previewValid) {
             const bool thrown = g_previewWeapon && ReadThrowTime(g_previewWeapon) > 0.0f;
 
             if (thrown) {
+                g_thrownWeapon = g_previewWeapon;
                 g_pendingThrow = true;
                 g_pendingDefIndex = g_previewDefIndex;
                 g_pendingMs = now;

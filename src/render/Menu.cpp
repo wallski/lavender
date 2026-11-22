@@ -1591,57 +1591,89 @@ namespace Menu {
         return false;
     }
 
-    static void DrawMovementExtrasCards() {
+    static void DrawSlowwalkCard() {
         auto* mx = MovementExtras::Get();
         if (!mx) return;
 
-        Widgets::BeginCard("MOVEMENT EXTRAS", 10);
-        Widgets::Toggle("Slow walk", &mx->slowwalk);
-        Widgets::Keybind("Slow walk key", &mx->slowwalkKey);
-        Widgets::SliderInt("Slow walk speed", &mx->slowwalkSpeed, 1, 100);
-        Widgets::Toggle("Jump bug", &mx->jumpbug);
-        Widgets::Toggle("Fast ladder", &mx->fastladder);
-        Widgets::Toggle("Edge jump", &mx->edgejump);
-        Widgets::Keybind("Edge jump key", &mx->edgejumpKey);
-        Widgets::Toggle("Edge stop", &mx->edgestop);
-        Widgets::Keybind("Edge stop key", &mx->edgestopKey);
-        Widgets::Toggle("Duck peek", &mx->duckpeek);
+        Widgets::BeginCard("SLOW WALK", 3);
+        Widgets::Toggle("Enabled", &mx->slowwalk);
+        Widgets::Keybind("Key", &mx->slowwalkKey);
+        Widgets::SliderInt("Speed", &mx->slowwalkSpeed, 1, 100);
         Widgets::EndCard();
     }
 
-    static void DrawDoliCoreCards() {
+    static void DrawEdgeStopCard() {
+        auto* mx = MovementExtras::Get();
+        if (!mx) return;
+
+        Widgets::BeginCard("EDGE STOP", 2);
+        Widgets::Toggle("Enabled", &mx->edgestop);
+        Widgets::Keybind("Key", &mx->edgestopKey);
+        Widgets::EndCard();
+    }
+
+    static void DrawDuckPeekCard() {
+        auto* mx = MovementExtras::Get();
+        if (!mx) return;
+
+        Widgets::BeginCard("DUCK PEEK", 1);
+        Widgets::Toggle("Always crouch", &mx->duckpeek);
+        Widgets::EndCard();
+    }
+
+    static void DrawMovementCoreCard() {
         Doli::Settings& s = Doli::settings();
 
-        Widgets::BeginCard("MOVEMENT (DOLI)", 7);
+        Widgets::BeginCard("MOVEMENT", 7);
         Widgets::Toggle("Master switch", &s.master);
         Widgets::Toggle("Bunny hop", &s.bhop);
         DrawDoliBindRows("Bhop key", "Bhop mode", s.bhopBind);
         Widgets::Toggle("Auto strafe", &s.autostrafe);
         DrawDoliBindRows("Strafe key", "Strafe mode", s.strafeBind);
         Widgets::EndCard();
+    }
+
+    static void DrawQuickStopCard() {
+        Doli::Settings& s = Doli::settings();
 
         Widgets::BeginCard("QUICK STOP", 3);
-        Widgets::Toggle("Quick stop", &s.quickstop);
+        Widgets::Toggle("Enabled", &s.quickstop);
         DrawDoliBindRows("Key", "Mode", s.quickstopBind);
         Widgets::EndCard();
+    }
+
+    static void DrawMoonwalkCard() {
+        Doli::Settings& s = Doli::settings();
 
         Widgets::BeginCard("MOONWALK", 3);
-        Widgets::Toggle("Moonwalk", &s.moonwalk);
+        Widgets::Toggle("Enabled", &s.moonwalk);
         DrawDoliBindRows("Key", "Mode", s.moonwalkBind);
         Widgets::EndCard();
+    }
+
+    static void DrawFastLadderCard() {
+        Doli::Settings& s = Doli::settings();
 
         Widgets::BeginCard("FAST LADDER", 3);
-        Widgets::Toggle("Fast ladder", &s.fastladder);
+        Widgets::Toggle("Enabled", &s.fastladder);
         DrawDoliBindRows("Key", "Mode", s.fastladderBind);
         Widgets::EndCard();
+    }
 
-        Widgets::BeginCard("JUMP BUG (DOLI)", 3);
-        Widgets::Toggle("Jump bug", &s.jumpbug);
+    static void DrawJumpbugCard() {
+        Doli::Settings& s = Doli::settings();
+
+        Widgets::BeginCard("JUMP BUG", 3);
+        Widgets::Toggle("Enabled", &s.jumpbug);
         DrawDoliBindRows("Key", "Mode", s.jumpbugBind);
         Widgets::EndCard();
+    }
 
-        Widgets::BeginCard("EDGE JUMP (DOLI)", 4);
-        Widgets::Toggle("Edge jump", &s.edgejump);
+    static void DrawEdgejumpCard() {
+        Doli::Settings& s = Doli::settings();
+
+        Widgets::BeginCard("EDGE JUMP", 4);
+        Widgets::Toggle("Enabled", &s.edgejump);
         Widgets::Toggle("Safety", &s.edgejump_safety);
         DrawDoliBindRows("Key", "Mode", s.edgejumpBind);
         Widgets::EndCard();
@@ -1776,9 +1808,19 @@ namespace Menu {
         ImGui::BeginChild("##move_col_left", ImVec2(colW, 0), false,
             ImGuiWindowFlags_NoScrollWithMouse);
         Widgets::SmoothScroll();
+        Widgets::SectionHeader("ESSENTIALS");
+        DrawMovementCoreCard();
+        DrawQuickStopCard();
+        DrawSlowwalkCard();
+        Widgets::SectionHeader("POSITIONING");
+        DrawMoonwalkCard();
+        DrawFastLadderCard();
+        DrawEdgeStopCard();
+        Widgets::SectionHeader("PEEK");
         DrawQuickPeekCard();
-        DrawMovementExtrasCards();
-        DrawDoliCoreCards();
+        DrawDuckPeekCard();
+        Widgets::SectionHeader("OVERLAYS");
+        DrawDoliOverlayCards();
         ImGui::EndChild();
 
         ImGui::SameLine(0, gap);
@@ -1786,11 +1828,15 @@ namespace Menu {
         ImGui::BeginChild("##move_col_right", ImVec2(colW, 0), false,
             ImGuiWindowFlags_NoScrollWithMouse);
         Widgets::SmoothScroll();
+        Widgets::SectionHeader("JUMPING");
+        DrawJumpbugCard();
+        DrawEdgejumpCard();
+        DrawDoliJumpStylesCard();
+        Widgets::SectionHeader("PRECISION");
         DrawDoliPixelSurfCard();
         DrawDoliEdgeBugCard();
-        DrawDoliJumpStylesCard();
+        Widgets::SectionHeader("ASSISTS");
         DrawDoliBlockbotCard();
-        DrawDoliOverlayCards();
         ImGui::EndChild();
     }
 

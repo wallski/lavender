@@ -252,6 +252,7 @@ namespace Skins {
         uint32_t myWeapons;
         uint32_t activeWeapon;
         uint32_t subclassId;
+        uint32_t originalOwnerXuidLow;
         bool     ready;
     };
 
@@ -274,6 +275,7 @@ namespace Skins {
     static int g_vecPtrOffset = -1;
     static int g_vecSizeOffset = -1;
     static uintptr_t g_trackedPawn = 0;
+    static uintptr_t g_lastActiveWeapon = 0;
     static uint32_t g_accountId = 1;
 
     static uintptr_t FindFirst(const char* const* patterns, int count) {
@@ -304,6 +306,7 @@ namespace Skins {
         g_off.myWeapons = SCHEMA("CPlayer_WeaponServices", "m_hMyWeapons"_hash);
         g_off.activeWeapon = SCHEMA("CPlayer_WeaponServices", "m_hActiveWeapon"_hash);
         g_off.subclassId = SCHEMA("C_BaseEntity", "m_nSubclassID"_hash);
+        g_off.originalOwnerXuidLow = SCHEMA("C_EconEntity", "m_OriginalOwnerXuidLow"_hash);
 
         g_off.ready = g_off.attrManager && g_off.item && g_off.defIndex &&
             g_off.itemIdHigh && g_off.fallbackPaintKit && g_off.myWeapons;
@@ -372,8 +375,9 @@ namespace Skins {
                 g_off.itemIdLow, g_off.accountId, g_off.initialized, g_off.quality,
                 g_off.fallbackPaintKit, g_off.fallbackSeed, g_off.fallbackWear,
                 g_off.myWeapons, g_off.activeWeapon);
-            Log("[skins] econ offsets 2: attrList=0x%X attributes=0x%X reloadId=0x%X subclass=0x%X\n",
-                g_off.attrList, g_off.attributes, g_off.econReloadId, g_off.subclassId);
+            Log("[skins] econ offsets 2: attrList=0x%X attributes=0x%X reloadId=0x%X subclass=0x%X xuidLow=0x%X\n",
+                g_off.attrList, g_off.attributes, g_off.econReloadId, g_off.subclassId,
+                g_off.originalOwnerXuidLow);
         }
 
         if (!g_loggedPatterns) {
@@ -498,6 +502,29 @@ namespace Skins {
     }
 
     static const DWORD kReapplyMs = 750;
+
+    static bool OwnedByLocal(uintptr_t weapon) {
+        if (!g_off.originalOwnerXuidLow) return true;
+        if (g_accountId <= 1) return true;
+        uint32_t xuid = 0;
+        if (!ReadU32(weapon + g_off.originalOwnerXuidLow, &xuid)) return true;
+        if (xuid == 0) return true;
+        return xuid == g_accountId;
+    }
+
+    static void LogForeignOnce(uintptr_t weapon, int def) {
+        static uintptr_t logged[16] = {};
+        static int loggedCount = 0;
+        for (int i = 0; i < loggedCount; i++) {
+            if (logged[i] == weapon) return;
+        }
+        if (loggedCount < 16) logged[loggedCount++] = weapon;
+
+        uint32_t xuid = 0;
+        if (g_off.originalOwnerXuidLow) ReadU32(weapon + g_off.originalOwnerXuidLow, &xuid);
+        Log("[skins] skip not-owned def=%d (%s) ent=0x%llX xuid=%u local=%u\n",
+            def, NameForDef(def), (unsigned long long)weapon, xuid, g_accountId);
+    }
 
     static bool MatchesEntry(uintptr_t weapon, const Entry& entry) {
         uint32_t kit = 0;
@@ -1055,6 +1082,7 @@ namespace Skins {
             memset(g_applied, 0, sizeof(g_applied));
             g_vecPtrOffset = -1;
             g_vecSizeOffset = -1;
+            g_lastActiveWeapon = 0;
 
             const uintptr_t controller = CombatShared::GetLocalController();
             uint32_t steamId = 0;
@@ -1120,22 +1148,41 @@ namespace Skins {
             const int catalogTeam = SkinCatalog::WeaponAt(index).team;
             const bool teamOk = catalogTeam == 0 || catalogTeam == team;
             const bool hasContent = entry.kit > 0 || entry.model > 0;
-            if (enabled && teamOk && hasContent) {
+            const bool owned = OwnedByLocal(weapon);
+            if (enabled && teamOk && hasContent && owned) {
                 if (ApplyEntry(weapon, (int)def, index, entry, activeWeapon, pawn)) changed = true;
             } else {
-                if (RevertEntry(weapon, (int)def, index, activeWeapon, pawn)) changed = true;
+                if (!owned && hasContent) LogForeignOnce(weapon, (int)def);
+                if (FindApplied(weapon) &&
+                    RevertEntry(weapon, (int)def, index, activeWeapon, pawn)) changed = true;
             }
         }
 
-        if (enabled && IsUserPtr(activeWeapon)) {
-            const int activeIndex = IndexForDefIndex((int)ReadDefIndex(activeWeapon));
+        const bool activeChanged = activeWeapon != g_lastActiveWeapon;
+        g_lastActiveWeapon = activeWeapon;
+
+        if (enabled && IsUserPtr(activeWeapon) && OwnedByLocal(activeWeapon)) {
+            const int activeDef = (int)ReadDefIndex(activeWeapon);
+            const int activeIndex = IndexForDefIndex(activeDef);
             if (activeIndex >= 0) {
                 const Entry activeEntry = GetEntry(activeIndex, team);
-                if (activeEntry.kit > 0) {
+                if (activeEntry.kit > 0 || activeEntry.model > 0) {
                     const uintptr_t hud = FindHudModelWeapon(activeWeapon, pawn);
                     if (IsUserPtr(hud)) {
-                        SyncHudWeapon(hud, activeWeapon, (int)ReadDefIndex(activeWeapon),
-                            LegacyForKit(activeIndex, activeEntry.kit) ? 2 : 1, false);
+                        const bool isKnife = activeIndex == SkinCatalog::FindWeapon(500);
+                        if (isKnife && activeEntry.model > 0) {
+                            uint32_t hudToken = 0;
+                            const bool tokenKnown =
+                                g_off.subclassId && ReadU32(hud + g_off.subclassId, &hudToken);
+                            if (!tokenKnown || hudToken != MakeSubclassToken(activeEntry.model)) {
+                                ApplyKnifeModel(activeWeapon,
+                                    activeWeapon + g_off.attrManager + g_off.item,
+                                    activeEntry.model, hud);
+                            }
+                        }
+                        SyncHudWeapon(hud, activeWeapon, activeDef,
+                            LegacyForKit(activeIndex, activeEntry.kit) ? 2 : 1, activeChanged);
+                        if (activeChanged) changed = true;
                     }
                 }
             }
