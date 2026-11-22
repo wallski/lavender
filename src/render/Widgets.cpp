@@ -20,10 +20,12 @@ namespace Widgets {
 
     static void DrawRowHover(ImVec2 pos, float width, float height, float hoverAnim) {
         if (hoverAnim < 0.005f) return;
+        ImVec4 h = Style::ControlHover;
         ImGui::GetWindowDrawList()->AddRectFilled(
             ImVec2(pos.x, pos.y),
             ImVec2(pos.x + width, pos.y + height),
-            ImGui::GetColorU32(ImVec4(1, 1, 1, 0.030f * hoverAnim)), 4.0f);
+            ImGui::GetColorU32(ImVec4(h.x, h.y, h.z, h.w * hoverAnim)),
+            Style::RoundingControl);
     }
 
     static void DrawRowLabel(ImVec2 pos, float rowH, const char* label) {
@@ -57,8 +59,8 @@ namespace Widgets {
         DrawRowHover(pos, avail, rowH, g_hoverAnim[hid]);
         DrawRowLabel(pos, rowH, label);
 
-        const float trackW = 32.0f;
-        const float trackH = 17.0f;
+        const float trackW = 40.0f;
+        const float trackH = 22.0f;
         ImVec2 trackPos(pos.x + avail - trackW - Style::RowInnerPad,
             pos.y + rowH * 0.5f - trackH * 0.5f);
 
@@ -69,25 +71,26 @@ namespace Widgets {
         anim += (target - anim) * ImMin(1.0f, dt * 22.0f);
         if (fabsf(anim - target) < 0.002f) anim = target;
 
-        ImVec4 offCol(0.180f, 0.180f, 0.210f, 1.0f);
+        ImVec4 offCol = Style::SwitchOff;
         ImVec4 onCol = Style::Accent;
         ImVec4 trackCol(
             offCol.x + (onCol.x - offCol.x) * anim,
             offCol.y + (onCol.y - offCol.y) * anim,
             offCol.z + (onCol.z - offCol.z) * anim,
-            1.0f);
+            offCol.w + (onCol.w - offCol.w) * anim);
 
         ImDrawList* d = ImGui::GetWindowDrawList();
         d->AddRectFilled(trackPos,
             ImVec2(trackPos.x + trackW, trackPos.y + trackH),
             ImGui::GetColorU32(trackCol), trackH * 0.5f);
 
-        float knobR = 5.75f;
-        float knobPad = 2.75f;
+        float knobR = 8.5f;
+        float knobPad = 2.5f;
         float knobX = trackPos.x + knobR + knobPad
             + (trackW - (knobR + knobPad) * 2.0f) * anim;
         float knobY = trackPos.y + trackH * 0.5f;
         d->AddCircleFilled(ImVec2(knobX, knobY), knobR, IM_COL32(255, 255, 255, 255));
+        d->AddCircle(ImVec2(knobX, knobY), knobR, ImGui::GetColorU32(ImVec4(0, 0, 0, 0.10f)), 0, 1.0f);
 
         ImGui::PopID();
         return clicked;
@@ -207,11 +210,12 @@ namespace Widgets {
         ImDrawList* d = ImGui::GetWindowDrawList();
         bool active = (s_capturing == myId);
         ImU32 bg = active ? ImGui::GetColorU32(Style::Accent)
-            : ImGui::GetColorU32(ImVec4(0.130f, 0.130f, 0.155f, 1.0f));
-        d->AddRectFilled(boxPos, boxEnd, bg, 4.0f);
+            : ImGui::GetColorU32(Style::ControlBg);
+        ImVec4 textCol = active ? ImVec4(1, 1, 1, 1) : Style::Text;
+        d->AddRectFilled(boxPos, boxEnd, bg, Style::RoundingControl);
         d->AddText(ImVec2(boxPos.x + (boxW - txtSize.x) * 0.5f,
             boxPos.y + (boxH - txtSize.y) * 0.5f),
-            ImGui::GetColorU32(Style::Text), keyName);
+            ImGui::GetColorU32(textCol), keyName);
 
         ImGui::PopID();
         return changed;
@@ -246,7 +250,7 @@ namespace Widgets {
 
         ImDrawList* d = ImGui::GetWindowDrawList();
         d->AddRectFilled(boxPos, boxEnd,
-            ImGui::GetColorU32(ImVec4(0.130f, 0.130f, 0.155f, 1.0f)), 4.0f);
+            ImGui::GetColorU32(Style::ControlBg), Style::RoundingControl);
         d->AddText(ImVec2(boxPos.x + 10.0f, boxPos.y + (boxH - ts.y) * 0.5f),
             ImGui::GetColorU32(Style::Text), value);
 
@@ -301,8 +305,8 @@ namespace Widgets {
         ImVec2 swEnd(swPos.x + swW, swPos.y + swH);
 
         ImDrawList* d = ImGui::GetWindowDrawList();
-        d->AddRectFilled(swPos, swEnd, ImGui::GetColorU32(ImVec4(col[0], col[1], col[2], col[3])), 4.0f);
-        d->AddRect(swPos, swEnd, ImGui::GetColorU32(Style::Border), 4.0f);
+        d->AddRectFilled(swPos, swEnd, ImGui::GetColorU32(ImVec4(col[0], col[1], col[2], col[3])), Style::RoundingControl);
+        d->AddRect(swPos, swEnd, ImGui::GetColorU32(Style::Border), Style::RoundingControl);
 
         bool changed = false;
         if (clicked) ImGui::OpenPopup("##pick");
@@ -360,7 +364,7 @@ namespace Widgets {
         ImDrawList* d = ImGui::GetWindowDrawList();
         if (trackW > 0.0f) {
             d->AddRectFilled(trackPos, ImVec2(trackPos.x + trackW, trackPos.y + trackH),
-                ImGui::GetColorU32(ImVec4(0.18f, 0.18f, 0.21f, 1.0f)), trackH * 0.5f);
+                ImGui::GetColorU32(Style::SwitchOff), trackH * 0.5f);
             d->AddRectFilled(trackPos, ImVec2(trackPos.x + fillW, trackPos.y + trackH),
                 ImGui::GetColorU32(Style::Accent), trackH * 0.5f);
 
@@ -370,7 +374,7 @@ namespace Widgets {
         }
 
         d->AddRectFilled(boxPos, boxEnd,
-            ImGui::GetColorU32(ImVec4(0.0f, 0.0f, 0.0f, 0.32f)), 4.0f);
+            ImGui::GetColorU32(Style::ControlBg), Style::RoundingControl);
 
         bool changed = false;
         const bool overBox = ImGui::IsMouseHoveringRect(boxPos, boxEnd);
@@ -389,8 +393,8 @@ namespace Widgets {
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4.0f, 1.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
         ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-        ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(1.0f, 1.0f, 1.0f, 0.06f));
-        ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(1.0f, 1.0f, 1.0f, 0.09f));
+        ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, Style::ControlHover);
+        ImGui::PushStyleColor(ImGuiCol_FrameBgActive, Style::ControlHover);
 
         float typed = *v;
         ImGui::InputFloat("##val", &typed, 0.0f, 0.0f, fmt, ImGuiInputTextFlags_CharsDecimal);
@@ -435,7 +439,7 @@ namespace Widgets {
 
         DrawRowLabel(pos, rowH, label);
         ImGui::GetWindowDrawList()->AddRectFilled(boxPos, boxEnd,
-            ImGui::GetColorU32(ImVec4(0.0f, 0.0f, 0.0f, 0.32f)), 4.0f);
+            ImGui::GetColorU32(Style::ControlBg), Style::RoundingControl);
 
         if (*v < min) *v = min;
         if (*v > max) *v = max;
@@ -446,8 +450,8 @@ namespace Widgets {
         ImGui::SetNextItemWidth(boxW);
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
         ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-        ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(1.0f, 1.0f, 1.0f, 0.06f));
-        ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(1.0f, 1.0f, 1.0f, 0.09f));
+        ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, Style::ControlHover);
+        ImGui::PushStyleColor(ImGuiCol_FrameBgActive, Style::ControlHover);
 
         ImGui::InputScalar("##val", ImGuiDataType_S32, &typed, nullptr, nullptr, "%d",
             ImGuiInputTextFlags_CharsDecimal);
@@ -472,11 +476,15 @@ namespace Widgets {
         return changed;
     }
 
-    bool SidebarItem(const char* title, const char* subtitle, int* current, int index) {
+    bool SidebarItem(const char* title, const char* subtitle, int* current, int index, float anim) {
+        (void)subtitle;
+        if (anim < 0.01f) return false;
+
         ImGui::PushID(index);
         ImVec2 pos = ImGui::GetCursorScreenPos();
         float avail = ImGui::GetContentRegionAvail().x;
-        float rowH = 52.0f;
+        float rowH = 30.0f * anim;
+        float alpha = ImClamp(anim, 0.0f, 1.0f);
 
         ImGui::InvisibleButton("##item", ImVec2(avail, rowH));
         bool clicked = ImGui::IsItemClicked();
@@ -489,31 +497,62 @@ namespace Widgets {
 
         if (active) {
             d->AddRectFilled(
-                ImVec2(pos.x, pos.y + 2),
-                ImVec2(pos.x + avail, pos.y + rowH - 2),
-                ImGui::GetColorU32(ImVec4(1, 1, 1, 0.055f)), 6.0f);
-            d->AddRectFilled(
-                ImVec2(pos.x, pos.y + 12),
-                ImVec2(pos.x + 2, pos.y + rowH - 12),
-                ImGui::GetColorU32(Style::Accent), 1.0f);
+                ImVec2(pos.x, pos.y + 1),
+                ImVec2(pos.x + avail, pos.y + rowH - 1),
+                ImGui::GetColorU32(Style::ControlHover), Style::RoundingControl);
         }
-        else if (hovered) {
+        else if (hovered && alpha > 0.9f) {
             d->AddRectFilled(
-                ImVec2(pos.x, pos.y + 2),
-                ImVec2(pos.x + avail, pos.y + rowH - 2),
-                ImGui::GetColorU32(ImVec4(1, 1, 1, 0.025f)), 6.0f);
+                ImVec2(pos.x, pos.y + 1),
+                ImVec2(pos.x + avail, pos.y + rowH - 1),
+                ImGui::GetColorU32(Style::ControlBg), Style::RoundingControl);
         }
 
-        ImVec4 titleCol = active ? Style::Text : ImVec4(Style::Text.x, Style::Text.y, Style::Text.z, 0.88f);
-        ImVec4 subCol = active ? Style::Accent : Style::TextDim;
+        ImVec4 titleCol = active ? Style::Text : Style::TextMuted;
+        titleCol.w *= alpha;
 
-        d->AddText(ImVec2(pos.x + 14, pos.y + 10),
+        ImVec2 ts = ImGui::CalcTextSize(title);
+        d->AddText(ImVec2(pos.x + 30.0f, pos.y + rowH * 0.5f - ts.y * 0.5f),
             ImGui::GetColorU32(titleCol), title);
 
-        if (Style::Regular()) {
-            d->AddText(Style::Regular(), 12.0f,
-                ImVec2(pos.x + 14, pos.y + 30),
-                ImGui::GetColorU32(subCol), subtitle);
+        ImGui::PopID();
+        return clicked;
+    }
+
+    bool SidebarMain(const char* label, bool active, bool hasChildren, float openAnim) {
+        ImGui::PushID(label);
+        ImVec2 pos = ImGui::GetCursorScreenPos();
+        float avail = ImGui::GetContentRegionAvail().x;
+        float rowH = 32.0f;
+
+        ImGui::InvisibleButton("##main", ImVec2(avail, rowH));
+        bool clicked = ImGui::IsItemClicked();
+        bool hovered = ImGui::IsItemHovered();
+
+        ImDrawList* d = ImGui::GetWindowDrawList();
+        if (hovered) {
+            d->AddRectFilled(pos, ImVec2(pos.x + avail, pos.y + rowH),
+                ImGui::GetColorU32(Style::ControlBg), Style::RoundingControl);
+        }
+
+        ImVec4 col = active ? Style::Text : Style::TextMuted;
+        ImVec2 ts = ImGui::CalcTextSize(label);
+        d->AddText(ImVec2(pos.x + 12.0f, pos.y + rowH * 0.5f - ts.y * 0.5f),
+            ImGui::GetColorU32(col), label);
+
+        if (hasChildren) {
+            const float cx = pos.x + avail - 15.0f;
+            const float cy = pos.y + rowH * 0.5f;
+            const float ang = openAnim * 1.5707963f;
+            const float ca = cosf(ang), sa = sinf(ang);
+            ImVec2 pts[3];
+            const float rx[3] = { -4.0f, 0.5f, -4.0f };
+            const float ry[3] = { -4.0f, 0.0f, 4.0f };
+            for (int i = 0; i < 3; ++i) {
+                pts[i] = ImVec2(cx + rx[i] * ca - ry[i] * sa,
+                                cy + rx[i] * sa + ry[i] * ca);
+            }
+            d->AddPolyline(pts, 3, ImGui::GetColorU32(active ? Style::Text : Style::TextDim), 0, 1.6f);
         }
 
         ImGui::PopID();
@@ -531,7 +570,7 @@ namespace Widgets {
 
         float padX = 14.0f;
         float btnW = textSize.x + padX * 2.0f;
-        float btnH = 26.0f;
+        float btnH = 28.0f;
 
         ImGui::InvisibleButton("##tab", ImVec2(btnW, btnH));
         bool clicked = ImGui::IsItemClicked();
@@ -540,22 +579,22 @@ namespace Widgets {
 
         if (clicked) *current = index;
 
-        ImVec4 col = active ? Style::Accent :
-            (hovered ? Style::Text : Style::TextMuted);
-
-        ImGui::GetWindowDrawList()->AddText(
-            ImVec2(pos.x + padX, pos.y + btnH * 0.5f - textSize.y * 0.5f),
-            ImGui::GetColorU32(col), label);
-
+        ImDrawList* d = ImGui::GetWindowDrawList();
         if (active) {
-            ImGui::GetWindowDrawList()->AddRectFilled(
-                ImVec2(pos.x + padX, pos.y + btnH - 2),
-                ImVec2(pos.x + btnW - padX, pos.y + btnH),
-                ImGui::GetColorU32(Style::Accent), 1.0f);
+            d->AddRectFilled(pos, ImVec2(pos.x + btnW, pos.y + btnH),
+                ImGui::GetColorU32(Style::ControlHover), Style::RoundingControl);
+        }
+        else if (hovered) {
+            d->AddRectFilled(pos, ImVec2(pos.x + btnW, pos.y + btnH),
+                ImGui::GetColorU32(Style::ControlBg), Style::RoundingControl);
         }
 
+        ImVec4 col = active ? Style::Text : (hovered ? Style::Text : Style::TextMuted);
+        d->AddText(ImVec2(pos.x + padX, pos.y + btnH * 0.5f - textSize.y * 0.5f),
+            ImGui::GetColorU32(col), label);
+
         ImGui::PopID();
-        ImGui::SameLine(0, 2.0f);
+        ImGui::SameLine(0, 4.0f);
         return clicked;
     }
 
@@ -611,16 +650,13 @@ namespace Widgets {
         ImVec2 pos = ImGui::GetCursorScreenPos();
         float avail = ImGui::GetContentRegionAvail().x;
 
-        const float headerH = 28.0f;
-        const float padY = 5.0f;
+        const float headerH = 30.0f;
+        const float padY = 6.0f;
         float cardH = headerH + padY * 2 + rows * Style::RowHeight;
         ImVec2 cardEnd(pos.x + avail, pos.y + cardH);
 
-        d->AddRectFilled(pos, cardEnd,
-            ImGui::GetColorU32(ImVec4(1, 1, 1, 0.028f)), Style::RoundingSm);
-        d->AddRect(pos, cardEnd,
-            ImGui::GetColorU32(ImVec4(Style::Border.x, Style::Border.y, Style::Border.z, 0.55f)),
-            Style::RoundingSm);
+        d->AddRectFilled(pos, cardEnd, ImGui::GetColorU32(Style::CardBg), Style::RoundingSm);
+        d->AddRect(pos, cardEnd, ImGui::GetColorU32(Style::CardBorder), Style::RoundingSm);
 
         ImGui::PushFont(Style::Medium());
         ImVec2 ts = ImGui::CalcTextSize(title);
@@ -631,7 +667,7 @@ namespace Widgets {
         d->AddLine(
             ImVec2(pos.x + Style::RowInnerPad, pos.y + headerH),
             ImVec2(cardEnd.x - Style::RowInnerPad, pos.y + headerH),
-            ImGui::GetColorU32(ImVec4(Style::Border.x, Style::Border.y, Style::Border.z, 0.38f)),
+            ImGui::GetColorU32(Style::Separator),
             1.0f);
 
         s_cardStack.push_back({ pos, avail, cardH });

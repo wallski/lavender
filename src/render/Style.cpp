@@ -2,15 +2,24 @@
 #include "Style.h"
 
 namespace Style {
-    ImVec4 Bg = ImVec4(0.055f, 0.055f, 0.065f, 0.96f);
-    ImVec4 Panel = ImVec4(0.075f, 0.075f, 0.088f, 0.72f);
-    ImVec4 PanelHover = ImVec4(0.105f, 0.105f, 0.122f, 0.85f);
-    ImVec4 Border = ImVec4(0.140f, 0.140f, 0.165f, 0.55f);
-    ImVec4 Text = ImVec4(0.925f, 0.925f, 0.945f, 1.00f);
-    ImVec4 TextMuted = ImVec4(0.545f, 0.545f, 0.600f, 0.95f);
-    ImVec4 TextDim = ImVec4(0.380f, 0.380f, 0.430f, 0.90f);
-    ImVec4 Accent = ImVec4(0.659f, 0.333f, 0.969f, 1.00f);
-    ImVec4 AccentDim = ImVec4(0.514f, 0.260f, 0.756f, 1.00f);
+
+    ImVec4 Bg = ImVec4(0.110f, 0.110f, 0.118f, 0.72f);
+    ImVec4 WindowTint = ImVec4(0.110f, 0.110f, 0.118f, 0.72f);
+    ImVec4 SidebarTint = ImVec4(0.118f, 0.118f, 0.125f, 0.55f);
+    ImVec4 Panel = ImVec4(0.110f, 0.110f, 0.118f, 0.62f);
+    ImVec4 PanelHover = ImVec4(0.180f, 0.180f, 0.190f, 0.85f);
+    ImVec4 CardBg = ImVec4(0.173f, 0.173f, 0.180f, 0.70f);
+    ImVec4 CardBorder = ImVec4(1.0f, 1.0f, 1.0f, 0.08f);
+    ImVec4 ControlBg = ImVec4(1.0f, 1.0f, 1.0f, 0.06f);
+    ImVec4 ControlHover = ImVec4(1.0f, 1.0f, 1.0f, 0.11f);
+    ImVec4 Border = ImVec4(1.0f, 1.0f, 1.0f, 0.10f);
+    ImVec4 Separator = ImVec4(1.0f, 1.0f, 1.0f, 0.08f);
+    ImVec4 Text = ImVec4(0.961f, 0.961f, 0.969f, 1.0f);
+    ImVec4 TextMuted = ImVec4(0.596f, 0.596f, 0.616f, 1.0f);
+    ImVec4 TextDim = ImVec4(0.388f, 0.388f, 0.400f, 1.0f);
+    ImVec4 SwitchOff = ImVec4(1.0f, 1.0f, 1.0f, 0.18f);
+    ImVec4 Accent = ImVec4(0.039f, 0.518f, 1.0f, 1.0f);
+    ImVec4 AccentDim = ImVec4(0.030f, 0.404f, 0.780f, 1.0f);
 
     static ImFont* g_fontRegular = nullptr;
     static ImFont* g_fontMedium = nullptr;
@@ -64,7 +73,7 @@ namespace Style {
         }
         if (!mediumPath.empty()) {
             g_fontMedium = io.Fonts->AddFontFromFileTTF(mediumPath.c_str(), 15.0f, &cfg);
-            g_fontTitle = io.Fonts->AddFontFromFileTTF(mediumPath.c_str(), 18.0f, &cfg);
+            g_fontTitle = io.Fonts->AddFontFromFileTTF(mediumPath.c_str(), 19.0f, &cfg);
         }
 
         if (!g_fontRegular) {
@@ -72,7 +81,7 @@ namespace Style {
             std::ifstream test(segoe);
             if (test.is_open()) {
                 g_fontRegular = io.Fonts->AddFontFromFileTTF(segoe, 15.0f, &cfg);
-                if (!g_fontTitle) g_fontTitle = io.Fonts->AddFontFromFileTTF(segoe, 18.0f, &cfg);
+                if (!g_fontTitle) g_fontTitle = io.Fonts->AddFontFromFileTTF(segoe, 19.0f, &cfg);
             }
         }
         if (!g_fontRegular) {
@@ -86,10 +95,10 @@ namespace Style {
         ImGuiStyle& s = ImGui::GetStyle();
 
         s.WindowPadding = ImVec2(Padding, Padding);
-        s.FramePadding = ImVec2(10, 5);
+        s.FramePadding = ImVec2(10, 6);
         s.ItemSpacing = ImVec2(8, 4);
         s.ItemInnerSpacing = ImVec2(6, 5);
-        s.ScrollbarSize = 6.0f;
+        s.ScrollbarSize = 7.0f;
         s.GrabMinSize = 8.0f;
 
         s.WindowBorderSize = 0.0f;
@@ -99,40 +108,40 @@ namespace Style {
 
         s.WindowRounding = Rounding;
         s.ChildRounding = RoundingSm;
-        s.FrameRounding = RoundingSm;
+        s.FrameRounding = RoundingControl;
         s.PopupRounding = RoundingSm;
         s.ScrollbarRounding = RoundingSm;
-        s.GrabRounding = RoundingSm;
-        s.TabRounding = RoundingSm;
+        s.GrabRounding = RoundingControl;
+        s.TabRounding = RoundingControl;
 
         ImVec4* c = s.Colors;
         c[ImGuiCol_Text] = Text;
-        c[ImGuiCol_TextDisabled] = TextMuted;
-        c[ImGuiCol_WindowBg] = Bg;
+        c[ImGuiCol_TextDisabled] = TextDim;
+        c[ImGuiCol_WindowBg] = ImVec4(0, 0, 0, 0);
         c[ImGuiCol_ChildBg] = ImVec4(0, 0, 0, 0);
-        c[ImGuiCol_PopupBg] = ImVec4(0.085f, 0.085f, 0.100f, 0.98f);
+        c[ImGuiCol_PopupBg] = ImVec4(CardBg.x, CardBg.y, CardBg.z, 0.98f);
         c[ImGuiCol_Border] = Border;
         c[ImGuiCol_BorderShadow] = ImVec4(0, 0, 0, 0);
-        c[ImGuiCol_FrameBg] = ImVec4(0.110f, 0.110f, 0.130f, 1.0f);
-        c[ImGuiCol_FrameBgHovered] = ImVec4(0.140f, 0.140f, 0.165f, 1.0f);
-        c[ImGuiCol_FrameBgActive] = ImVec4(0.165f, 0.165f, 0.195f, 1.0f);
-        c[ImGuiCol_TitleBg] = Bg;
-        c[ImGuiCol_TitleBgActive] = Bg;
-        c[ImGuiCol_MenuBarBg] = Panel;
+        c[ImGuiCol_FrameBg] = ControlBg;
+        c[ImGuiCol_FrameBgHovered] = ControlHover;
+        c[ImGuiCol_FrameBgActive] = ControlHover;
+        c[ImGuiCol_TitleBg] = ImVec4(0, 0, 0, 0);
+        c[ImGuiCol_TitleBgActive] = ImVec4(0, 0, 0, 0);
+        c[ImGuiCol_MenuBarBg] = ImVec4(0, 0, 0, 0);
         c[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0);
         c[ImGuiCol_ScrollbarGrab] = Border;
-        c[ImGuiCol_ScrollbarGrabHovered] = PanelHover;
+        c[ImGuiCol_ScrollbarGrabHovered] = ControlHover;
         c[ImGuiCol_ScrollbarGrabActive] = Accent;
         c[ImGuiCol_CheckMark] = Accent;
         c[ImGuiCol_SliderGrab] = Accent;
         c[ImGuiCol_SliderGrabActive] = AccentDim;
-        c[ImGuiCol_Button] = ImVec4(0.110f, 0.110f, 0.130f, 1.0f);
-        c[ImGuiCol_ButtonHovered] = ImVec4(0.150f, 0.150f, 0.180f, 1.0f);
+        c[ImGuiCol_Button] = ControlBg;
+        c[ImGuiCol_ButtonHovered] = ControlHover;
         c[ImGuiCol_ButtonActive] = Accent;
-        c[ImGuiCol_Header] = PanelHover;
-        c[ImGuiCol_HeaderHovered] = ImVec4(0.150f, 0.150f, 0.180f, 1.0f);
+        c[ImGuiCol_Header] = ControlBg;
+        c[ImGuiCol_HeaderHovered] = ControlHover;
         c[ImGuiCol_HeaderActive] = Accent;
-        c[ImGuiCol_Separator] = Border;
+        c[ImGuiCol_Separator] = Separator;
         c[ImGuiCol_ResizeGrip] = ImVec4(0, 0, 0, 0);
         c[ImGuiCol_ResizeGripHovered] = ImVec4(0, 0, 0, 0);
         c[ImGuiCol_ResizeGripActive] = ImVec4(0, 0, 0, 0);

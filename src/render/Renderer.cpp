@@ -2,6 +2,7 @@
 #include "Renderer.h"
 #include "Menu.h"
 #include "Style.h"
+#include "Blur.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "imgui_impl_dx11.h"
@@ -308,6 +309,7 @@ namespace Renderer {
 
         ImGui_ImplWin32_Init(g_window);
         ImGui_ImplDX11_Init(g_device, g_context);
+        Blur::Initialize(g_device);
 
         g_originalWndProc = (WNDPROC)SetWindowLongPtrA(g_window, GWLP_WNDPROC, (LONG_PTR)hkWndProc);
 
@@ -386,6 +388,10 @@ namespace Renderer {
 
         if (!g_renderTarget) return;
 
+        if (g_menuOpen && !g_unloadRequested) {
+            Blur::Capture(g_device, g_context, g_swapChain);
+        }
+
         {
             Perf::Scope scopeImGui(Perf::Slot::ImGui);
 
@@ -456,6 +462,7 @@ namespace Renderer {
 
         ImGui_ImplDX11_Shutdown();
         ImGui_ImplWin32_Shutdown();
+        Blur::Shutdown();
         ImGui::DestroyContext();
 
         DestroyRenderTarget();

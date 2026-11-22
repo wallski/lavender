@@ -201,7 +201,6 @@
     <ClCompile Include="src\core\features\combat\Penetration.cpp" />
     <ClCompile Include="src\core\features\combat\Accuracy.cpp" />
     <ClCompile Include="src\core\features\combat\Spread.cpp" />
-    <ClCompile Include="src\core\features\fun\Minigames.cpp" />
     <ClCompile Include="src\core\features\movement\Movement.cpp" />
     <ClCompile Include="src\core\features\movement\MovementExtras.cpp" />
     <ClCompile Include="src\core\features\movement\doli\doli_ctx.cpp" />
@@ -275,6 +274,7 @@
       <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|x64'">pch.h</PrecompiledHeaderFile>
     </ClCompile>
     <ClCompile Include="src\render\Menu.cpp" />
+    <ClCompile Include="src\render\Blur.cpp" />
     <ClCompile Include="src\render\Renderer.cpp" />
     <ClCompile Include="src\render\Style.cpp" />
     <ClCompile Include="src\render\Widgets.cpp" />
@@ -339,7 +339,7 @@
     <ClInclude Include="src\core\diagnostics\Log.h" />
     <ClInclude Include="src\core\diagnostics\Crash.h" />
     <ClInclude Include="src\core\diagnostics\Perf.h" />
-    <ClInclude Include="src\core\features\fun\Minigames.h" />
+
     <ClInclude Include="src\core\features\movement\Movement.h" />
     <ClInclude Include="src\core\features\movement\MovementExtras.h" />
     <ClInclude Include="src\core\features\movement\doli\doli_ctx.h" />
@@ -405,6 +405,7 @@
     <ClInclude Include="src\core\systems\view\View.h" />
     <ClInclude Include="src\pch.h" />
     <ClInclude Include="src\render\Menu.h" />
+    <ClInclude Include="src\render\Blur.h" />
     <ClInclude Include="src\render\Renderer.h" />
     <ClInclude Include="src\render\Style.h" />
     <ClInclude Include="src\render\Widgets.h" />

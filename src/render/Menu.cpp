@@ -39,26 +39,74 @@
 #include "../core/features/skins/Agents.h"
 #include "../core/features/skins/SkinPreview.h"
 #include "../core/features/combat/Lagcomp.h"
-#include "../core/features/fun/Minigames.h"
 #include "../core/config/ConfigManager.h"
+#include "Renderer.h"
+#include "Blur.h"
 
 namespace Menu {
 
-    static int g_activeTab = 0;
-    static int g_legitSubTab = 0;
+    enum Page {
+        PAGE_AIM = 0, PAGE_TRIGGER,
+        PAGE_CHAMS, PAGE_GLOW, PAGE_ESP, PAGE_INFO, PAGE_BACKTRACK, PAGE_ITEMS, PAGE_MISC,
+        PAGE_WORLD, PAGE_GRENADES,
+        PAGE_MOVEMENT,
+        PAGE_SKINS,
+        PAGE_MENU, PAGE_CONFIG,
+        PAGE_COUNT
+    };
+
+    static int g_page = PAGE_AIM;
     static int g_legitGroup = 0;
-    static int g_visualsSubTab = 0;
-    static int g_worldSubTab = 0;
-    static int g_miscSubTab = 0;
     static int g_menuKey = VK_INSERT;
     static int g_unloadKey = VK_END;
     static char g_configNameBuf[64] = "default";
     static std::string g_pendingDelete;
 
-    static const char* kLegitSubTabs[] = { "Aim", "Trigger" };
-    static const char* kVisualsSubTabs[] = { "Chams", "Glow", "ESP", "Info", "Backtrack", "Items" };
-    static const char* kWorldSubTabs[] = { "Effects", "Grenades" };
-    static const char* kMiscSubTabs[] = { "Misc", "Movement" };
+    static const char* kPageTitles[] = {
+        "Aimbot", "Triggerbot",
+        "Chams", "Glow", "ESP", "Info", "Backtrack", "Items", "Misc",
+        "World", "Grenades",
+        "Movement",
+        "Skins",
+        "Menu", "Config"
+    };
+    static const char* kPageSubtitles[] = {
+        "legit aim assist", "auto fire",
+        "material rendering", "outline glow", "player overlay", "health & names",
+        "lag compensation", "weapon chams", "utility & HUD",
+        "map effects", "helper lines",
+        "movement & tricks",
+        "finishes & gloves",
+        "appearance", "profiles"
+    };
+    static_assert(IM_ARRAYSIZE(kPageTitles) == PAGE_COUNT, "page titles must match");
+    static_assert(IM_ARRAYSIZE(kPageSubtitles) == PAGE_COUNT, "page subtitles must match");
+
+    struct NavSection {
+        const char* name;
+        int first;
+        int last;
+    };
+    static const NavSection kSections[] = {
+        { "COMBAT",   PAGE_AIM,      PAGE_TRIGGER },
+        { "VISUALS",  PAGE_CHAMS,    PAGE_MISC },
+        { "WORLD",    PAGE_WORLD,    PAGE_GRENADES },
+        { "MOVEMENT", PAGE_MOVEMENT, PAGE_MOVEMENT },
+        { "SKINS",    PAGE_SKINS,    PAGE_SKINS },
+        { "SYSTEM",   PAGE_MENU,     PAGE_CONFIG },
+    };
+
+    static int g_openSection = -1;
+    static float g_sectionAnim[IM_ARRAYSIZE(kSections)] = {};
+    static bool g_navInit = false;
+
+    static int SectionOfPage(int page) {
+        for (int s = 0; s < IM_ARRAYSIZE(kSections); ++s) {
+            if (page >= kSections[s].first && page <= kSections[s].last) return s;
+        }
+        return -1;
+    }
+
     static const char* kDoliBindModes[] = { "Always", "Hold", "Toggle" };
     static const char* kPixelSurfMethods[] = { "Default", "Altitude" };
     static const char* kEdgeBugMethods[] = { "Default", "Strafe one" };
@@ -138,7 +186,7 @@ namespace Menu {
         ImDrawList* d = ImGui::GetWindowDrawList();
         if (hovered) {
             d->AddRectFilled(pos, ImVec2(pos.x + avail, pos.y + rowH),
-                ImGui::GetColorU32(ImVec4(1, 1, 1, 0.030f)), 4.0f);
+                ImGui::GetColorU32(Style::ControlHover), Style::RoundingControl);
         }
 
         ImVec2 labelSize = ImGui::CalcTextSize("Hitboxes");
@@ -189,7 +237,7 @@ namespace Menu {
         ImGui::GetWindowDrawList()->AddLine(
             ImVec2(p.x, p.y - 6.0f),
             ImVec2(p.x + w, p.y - 6.0f),
-            ImGui::GetColorU32(Style::Border), 1.0f);
+            ImGui::GetColorU32(Style::Separator), 1.0f);
 
         ImGui::Dummy(ImVec2(0, 8));
         ImGui::PopID();
@@ -408,15 +456,9 @@ namespace Menu {
         ImGui::EndChild();
     }
 
-    static void DrawLegitTab() {
+    static void DrawCombatHeader() {
         DrawLegitGroupBar();
         DrawLegitMasterCard();
-        DrawSubTabBar(kLegitSubTabs, IM_ARRAYSIZE(kLegitSubTabs), &g_legitSubTab);
-
-        switch (g_legitSubTab) {
-        case 0: DrawAimSubTab();     break;
-        case 1: DrawTriggerSubTab(); break;
-        }
     }
 
     static void DrawChamsEditor(const char* id, const char* const* names, int count, int base,
@@ -785,7 +827,7 @@ namespace Menu {
         ImDrawList* d = ImGui::GetWindowDrawList();
         if (hovered) {
             d->AddRectFilled(pos, ImVec2(pos.x + avail, pos.y + rowH),
-                ImGui::GetColorU32(ImVec4(1, 1, 1, 0.030f)), 4.0f);
+                ImGui::GetColorU32(Style::ControlHover), Style::RoundingControl);
         }
 
         ImVec2 labelSize = ImGui::CalcTextSize("Flags");
@@ -1108,19 +1150,6 @@ namespace Menu {
         ImGui::EndChild();
     }
 
-    static void DrawVisualsTab() {
-        DrawSubTabBar(kVisualsSubTabs, IM_ARRAYSIZE(kVisualsSubTabs), &g_visualsSubTab);
-
-        switch (g_visualsSubTab) {
-        case 0: DrawChamsCard();        break;
-        case 1: DrawGlowCard();         break;
-        case 2: DrawEspSubTab();        break;
-        case 3: DrawInfoSubTab();       break;
-        case 4: DrawBacktrackSubTab();  break;
-        case 5: DrawItemsTab();         break;
-        }
-    }
-
     static void DrawRemovalsCard() {
         bool flash = Removals::IsFlashEnabled();
         bool smoke = Removals::IsSmokeEnabled();
@@ -1374,15 +1403,6 @@ namespace Menu {
         DrawDeathEffectCard();
         DrawRemovalsCard();
         ImGui::EndChild();
-    }
-
-    static void DrawWorldTab() {
-        DrawSubTabBar(kWorldSubTabs, IM_ARRAYSIZE(kWorldSubTabs), &g_worldSubTab);
-
-        switch (g_worldSubTab) {
-        case 0: DrawWorldEffectsTab(); break;
-        case 1: GrenadeHelper::DrawMenu(); break;
-        }
     }
 
     static void DrawFovCircleCard() {
@@ -1771,12 +1791,6 @@ namespace Menu {
         DrawDoliBlockbotCard();
         DrawDoliOverlayCards();
         ImGui::EndChild();
-    }
-
-    static void DrawMiscTab() {
-        DrawSubTabBar(kMiscSubTabs, IM_ARRAYSIZE(kMiscSubTabs), &g_miscSubTab);
-        if (g_miscSubTab == 0) DrawMiscContent();
-        else                  DrawMovementTab();
     }
 
     static void PushCompactFieldStyle();
@@ -2806,15 +2820,21 @@ static void DrawPanelFrame() {
     static void DrawMenuCard() {
         int menuKey = GetMenuKey();
         int unloadKey = GetUnloadKey();
-        float accent[4] = { Style::Accent.x, Style::Accent.y, Style::Accent.z, 1.0f };
 
-        Widgets::BeginCard("MENU", 3);
+        Widgets::BeginCard("MENU", 2);
         if (Widgets::Keybind("Menu key", &menuKey)) {
             SetMenuKey(menuKey);
         }
         if (Widgets::Keybind("Unload key", &unloadKey)) {
             SetUnloadKey(unloadKey);
         }
+        Widgets::EndCard();
+    }
+
+    static void DrawThemeCard() {
+        float accent[4] = { Style::Accent.x, Style::Accent.y, Style::Accent.z, 1.0f };
+
+        Widgets::BeginCard("APPEARANCE", 1);
         if (Widgets::ColorPicker("Accent color", accent)) {
             Style::SetAccent(accent[0], accent[1], accent[2]);
             Style::Apply();
@@ -2979,7 +2999,7 @@ static void DrawPanelFrame() {
                 }
                 else if (hovered) {
                     d->AddRectFilled(pos, ImVec2(pos.x + avail, pos.y + rowH),
-                        ImGui::GetColorU32(ImVec4(1, 1, 1, 0.04f)), 4.0f);
+                        ImGui::GetColorU32(Style::ControlHover), Style::RoundingControl);
                 }
 
                 const ImVec2 textSize = ImGui::CalcTextSize(name.c_str());
@@ -2998,6 +3018,26 @@ static void DrawPanelFrame() {
         }
 
         Widgets::EndCard();
+    }
+
+    static void DrawSystemMenuPage() {
+        const float totalW = ImGui::GetContentRegionAvail().x;
+        const float gap = 10.0f;
+        const float colW = (totalW - gap) * 0.5f;
+
+        ImGui::BeginChild("##sys_left", ImVec2(colW, 0), false,
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
+        DrawMenuCard();
+        ImGui::EndChild();
+
+        ImGui::SameLine(0, gap);
+
+        ImGui::BeginChild("##sys_right", ImVec2(colW, 0), false,
+            ImGuiWindowFlags_NoScrollWithMouse);
+        Widgets::SmoothScroll();
+        DrawThemeCard();
+        ImGui::EndChild();
     }
 
     static void DrawConfigTab() {
@@ -3048,24 +3088,17 @@ static void DrawPanelFrame() {
         }
     }
 
-    static const char* kTabTitles[] = {
-        "Legit", "Visuals", "World", "Misc", "Skins", "Fun", "Config"
-    };
-    static const char* kTabSubtitles[] = {
-        "aim assist", "visual effects", "world effects",
-        "movement & utility", "weapon finishes", "cards & roulette", "settings"
-    };
-
     static ImGuiWindow* g_rootWindow = nullptr;
 
     static void DrawWindowShadow(ImVec2 pos, ImVec2 size) {
         ImDrawList* d = ImGui::GetBackgroundDrawList();
-        for (int i = 10; i >= 1; i--) {
+        for (int i = 18; i >= 1; i--) {
             const float pad = (float)i;
-            const float alpha = 0.045f * (1.0f - (float)i / 11.0f);
+            const float t = 1.0f - (float)i / 19.0f;
+            const float alpha = 0.02f * t;
             d->AddRectFilled(
-                ImVec2(pos.x - pad, pos.y - pad + 2.0f),
-                ImVec2(pos.x + size.x + pad, pos.y + size.y + pad + 2.0f),
+                ImVec2(pos.x - pad, pos.y - pad + 4.0f),
+                ImVec2(pos.x + size.x + pad, pos.y + size.y + pad + 4.0f),
                 ImGui::GetColorU32(ImVec4(0.0f, 0.0f, 0.0f, alpha)),
                 Style::Rounding + pad);
         }
@@ -3103,10 +3136,30 @@ static void DrawPanelFrame() {
 
         d->AddLine(ImVec2(pos.x, pos.y + headerH),
             ImVec2(pos.x + avail, pos.y + headerH),
-            ImGui::GetColorU32(Style::Border), 1.0f);
+            ImGui::GetColorU32(Style::Separator), 1.0f);
 
         ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + headerH + 6.0f));
         ImGui::PopID();
+    }
+
+    static void DrawPageContent(int page) {
+        switch (page) {
+        case PAGE_AIM:       DrawCombatHeader(); DrawAimSubTab();      break;
+        case PAGE_TRIGGER:   DrawCombatHeader(); DrawTriggerSubTab();  break;
+        case PAGE_CHAMS:     DrawChamsCard();                          break;
+        case PAGE_GLOW:      DrawGlowCard();                           break;
+        case PAGE_ESP:       DrawEspSubTab();                          break;
+        case PAGE_INFO:      DrawInfoSubTab();                         break;
+        case PAGE_BACKTRACK: DrawBacktrackSubTab();                    break;
+        case PAGE_ITEMS:     DrawItemsTab();                           break;
+        case PAGE_MISC:      DrawMiscContent();                        break;
+        case PAGE_WORLD:     DrawWorldEffectsTab();                    break;
+        case PAGE_GRENADES:  GrenadeHelper::DrawMenu();                break;
+        case PAGE_MOVEMENT:  DrawMovementTab();                        break;
+        case PAGE_SKINS:     DrawSkinsTab();                           break;
+        case PAGE_MENU:      DrawSystemMenuPage();                     break;
+        case PAGE_CONFIG:    DrawConfigTab();                          break;
+        }
     }
 
     void Draw(float alpha) {
@@ -3137,34 +3190,52 @@ static void DrawPanelFrame() {
         DrawWindowShadow(winPos, winSize);
 
         ImDrawList* rootDraw = ImGui::GetWindowDrawList();
+        const ImVec2 winEnd(winPos.x + winSize.x, winPos.y + winSize.y);
+
+        ID3D11ShaderResourceView* blurSrv = Blur::SRV();
+        if (Blur::Ready() && blurSrv &&
+            io.DisplaySize.x > 1.0f && io.DisplaySize.y > 1.0f) {
+            const ImVec2 uv0(winPos.x / io.DisplaySize.x, winPos.y / io.DisplaySize.y);
+            const ImVec2 uv1(winEnd.x / io.DisplaySize.x, winEnd.y / io.DisplaySize.y);
+            rootDraw->AddImageRounded((ImTextureID)(intptr_t)blurSrv, winPos, winEnd,
+                uv0, uv1, IM_COL32(255, 255, 255, 255), Style::Rounding);
+        }
+
+        rootDraw->AddRectFilled(winPos, winEnd,
+            ImGui::GetColorU32(Style::WindowTint), Style::Rounding);
+        rootDraw->AddRectFilled(winPos,
+            ImVec2(winPos.x + Style::SidebarWidth, winEnd.y),
+            ImGui::GetColorU32(Style::SidebarTint),
+            Style::Rounding, ImDrawFlags_RoundCornersLeft);
+        rootDraw->AddRectFilled(
+            ImVec2(winPos.x + Style::SidebarWidth, winPos.y), winEnd,
+            ImGui::GetColorU32(Style::Panel),
+            Style::Rounding, ImDrawFlags_RoundCornersRight);
+
         rootDraw->AddRect(
             ImVec2(winPos.x + 0.5f, winPos.y + 0.5f),
-            ImVec2(winPos.x + winSize.x - 0.5f, winPos.y + winSize.y - 0.5f),
-            ImGui::GetColorU32(ImVec4(Style::Border.x, Style::Border.y, Style::Border.z, 0.9f)),
+            ImVec2(winEnd.x - 0.5f, winEnd.y - 0.5f),
+            ImGui::GetColorU32(Style::Border),
             Style::Rounding, 0, 1.0f);
-
-        const ImVec4 accent = Style::Accent;
-        rootDraw->AddRectFilledMultiColor(
-            ImVec2(winPos.x + Style::Rounding, winPos.y + 1.0f),
-            ImVec2(winPos.x + winSize.x - Style::Rounding, winPos.y + 2.0f),
-            ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, 0.45f)),
-            ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, 0.04f)),
-            ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, 0.04f)),
-            ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, 0.45f)));
+        rootDraw->AddLine(
+            ImVec2(winPos.x + Style::Rounding, winPos.y + 0.5f),
+            ImVec2(winEnd.x - Style::Rounding, winPos.y + 0.5f),
+            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.22f)), 1.0f);
 
         ImGui::BeginChild("##sidebar", ImVec2(Style::SidebarWidth, 0), false);
         {
-            const float sidePad = 14.0f;
+            const float sidePad = 16.0f;
             ImDrawList* sd = ImGui::GetWindowDrawList();
             const float sideW = ImGui::GetContentRegionAvail().x;
+            const ImVec4 accent = Style::Accent;
 
-            ImGui::Dummy(ImVec2(0, 2));
+            ImGui::Dummy(ImVec2(0, 14));
 
             const ImVec2 logoStart = ImGui::GetCursorScreenPos();
-            ImGui::Dummy(ImVec2(0, 58));
+            ImGui::Dummy(ImVec2(0, 30));
 
             const float logoX = logoStart.x + sidePad + 6.0f;
-            const float logoY = logoStart.y + 22.0f;
+            const float logoY = logoStart.y + 16.0f;
 
             sd->AddQuadFilled(
                 ImVec2(logoX, logoY - 6.0f),
@@ -3173,29 +3244,56 @@ static void DrawPanelFrame() {
                 ImVec2(logoX - 6.0f, logoY),
                 ImGui::GetColorU32(accent));
 
-            ImGui::PushFont(Style::Title());
-            const ImVec2 brandSize = ImGui::CalcTextSize("LAVENDER");
-            sd->AddText(Style::Title(), 18.0f,
-                ImVec2(logoX + 15.0f, logoY - brandSize.y * 0.5f),
+            sd->AddText(Style::Title(), 19.0f,
+                ImVec2(logoX + 15.0f, logoY - 9.5f),
                 ImGui::GetColorU32(Style::Text), "LAVENDER");
-            ImGui::PopFont();
 
             if (Style::Regular()) {
                 sd->AddText(Style::Regular(), 11.0f,
-                    ImVec2(logoStart.x + sidePad, logoY + 16.0f),
+                    ImVec2(logoX + 15.0f, logoY + 6.0f),
                     ImGui::GetColorU32(Style::TextDim), "legit cheat");
             }
 
-            ImVec2 divPos = ImGui::GetCursorScreenPos();
-            sd->AddLine(
-                ImVec2(divPos.x + sidePad, divPos.y),
-                ImVec2(divPos.x + sideW - sidePad, divPos.y),
-                ImGui::GetColorU32(Style::Border), 1.0f);
+            if (!g_navInit) {
+                g_openSection = SectionOfPage(g_page);
+                g_navInit = true;
+            }
 
-            ImGui::Dummy(ImVec2(0, 12));
+            const float navDt = ImGui::GetIO().DeltaTime;
 
-            for (int i = 0; i < 7; i++) {
-                Widgets::SidebarItem(kTabTitles[i], kTabSubtitles[i], &g_activeTab, i);
+            for (int s = 0; s < IM_ARRAYSIZE(kSections); ++s) {
+                const NavSection& section = kSections[s];
+                const int childCount = section.last - section.first + 1;
+                const bool single = (childCount == 1);
+                const bool open = (g_openSection == s);
+                const bool activeSection = (g_page >= section.first && g_page <= section.last);
+
+                const float target = (single || open) ? 1.0f : 0.0f;
+                float& anim = g_sectionAnim[s];
+                anim += (target - anim) * ImMin(1.0f, navDt * 14.0f);
+                if (fabsf(anim - target) < 0.001f) anim = target;
+
+                ImGui::Dummy(ImVec2(0, 8));
+
+                if (Widgets::SidebarMain(section.name, activeSection, !single, anim)) {
+                    if (single) {
+                        g_page = section.first;
+                        g_openSection = -1;
+                    }
+                    else if (open) {
+                        g_openSection = -1;
+                    }
+                    else {
+                        g_openSection = s;
+                        if (!activeSection) g_page = section.first;
+                    }
+                }
+
+                if (!single) {
+                    for (int p = section.first; p <= section.last; ++p) {
+                        Widgets::SidebarItem(kPageTitles[p], "", &g_page, p, anim);
+                    }
+                }
             }
 
             const float footerH = 64.0f;
@@ -3209,7 +3307,7 @@ static void DrawPanelFrame() {
             sd->AddLine(
                 ImVec2(footerPos.x + sidePad, footerPos.y),
                 ImVec2(footerPos.x + sideW - sidePad, footerPos.y),
-                ImGui::GetColorU32(Style::Border), 1.0f);
+                ImGui::GetColorU32(Style::Separator), 1.0f);
 
             if (Style::Regular()) {
                 char cfgLabel[96];
@@ -3236,25 +3334,15 @@ static void DrawPanelFrame() {
 
         ImGui::SameLine();
 
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, Style::Panel);
         ImGui::BeginChild("##content", ImVec2(0, 0), false,
             ImGuiWindowFlags_NoScrollWithMouse);
         {
             Widgets::SmoothScroll();
             ImGui::Dummy(ImVec2(0, 4));
-            DrawContentHeader(kTabTitles[g_activeTab], kTabSubtitles[g_activeTab]);
-            switch (g_activeTab) {
-            case 0: DrawLegitTab();   break;
-            case 1: DrawVisualsTab(); break;
-            case 2: DrawWorldTab();   break;
-            case 3: DrawMiscTab();    break;
-            case 4: DrawSkinsTab();   break;
-            case 5: Minigames::DrawMenu(); break;
-            case 6: DrawConfigTab();  break;
-            }
+            DrawContentHeader(kPageTitles[g_page], kPageSubtitles[g_page]);
+            DrawPageContent(g_page);
         }
         ImGui::EndChild();
-        ImGui::PopStyleColor();
 
         ImGui::End();
         ImGui::PopStyleVar();
