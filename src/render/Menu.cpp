@@ -3322,17 +3322,19 @@ static void DrawPanelFrame() {
                 const float avatarY = footerPos.y + (footerH - avatarSize) * 0.5f - 2.0f;
                 const ImVec2 avatarCenter(avatarX + avatarSize * 0.5f, avatarY + avatarSize * 0.5f);
 
+                const ImVec2 avatarMin(avatarX, avatarY);
+                const ImVec2 avatarMax(avatarX + avatarSize, avatarY + avatarSize);
+                const float avatarRound = 9.0f;
+
                 void* avatar = SteamUser::AvatarTexture();
                 if (avatar) {
-                    sd->AddImageRounded((ImTextureID)(intptr_t)avatar,
-                        ImVec2(avatarX, avatarY),
-                        ImVec2(avatarX + avatarSize, avatarY + avatarSize),
+                    sd->AddImageRounded((ImTextureID)(intptr_t)avatar, avatarMin, avatarMax,
                         ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f),
-                        IM_COL32_WHITE, avatarSize * 0.5f);
+                        IM_COL32_WHITE, avatarRound);
                 }
                 else {
-                    sd->AddCircleFilled(avatarCenter, avatarSize * 0.5f,
-                        ImGui::GetColorU32(Style::ControlHover), 48);
+                    sd->AddRectFilled(avatarMin, avatarMax,
+                        ImGui::GetColorU32(Style::ControlHover), avatarRound);
 
                     const char* persona = SteamUser::PersonaName();
                     char letter[2] = { (persona && persona[0]) ? persona[0] : '?', 0 };
@@ -3345,8 +3347,8 @@ static void DrawPanelFrame() {
                         ImGui::GetColorU32(Style::Text), letter);
                 }
 
-                sd->AddCircle(avatarCenter, avatarSize * 0.5f,
-                    ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.14f)), 48, 1.2f);
+                sd->AddRect(avatarMin, avatarMax,
+                    ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.14f)), avatarRound, 0, 1.2f);
 
                 const float textX = avatarX + avatarSize + 12.0f;
                 const float textWidth = (footerPos.x + sideW - sidePad) - textX;
