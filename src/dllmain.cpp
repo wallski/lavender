@@ -2,6 +2,7 @@
 #include "config/OffsetConfig.h"
 #include "core/config/ConfigManager.h"
 #include "core/diagnostics/Log.h"
+#include "core/diagnostics/Crash.h"
 #include "core/hooks/PresentHook.h"
 #include "core/systems/systems.hpp"
 #include "core/systems/Tracing.h"
@@ -49,33 +50,81 @@
 static CRITICAL_SECTION g_logLock;
 static bool g_logLockReady = false;
 static bool g_consoleEnabled = false;
+static HANDLE g_instanceMutex = nullptr;
+
+static HANDLE g_logFile = INVALID_HANDLE_VALUE;
+static unsigned long long g_logBytes = 0;
+static constexpr unsigned long long kLogFileCap = 4ull * 1024ull * 1024ull;
 
 static void LogInit() {
     InitializeCriticalSection(&g_logLock);
     g_logLockReady = true;
+
+    wchar_t flag[8] = {};
+    if (GetEnvironmentVariableW(L"LAVENDER_LOG", flag, 8) == 0 || flag[0] == L'0') return;
+
+    wchar_t dir[MAX_PATH] = {};
+    const DWORD n = GetTempPathW(MAX_PATH, dir);
+    if (n > 0 && n < MAX_PATH) {
+        wchar_t path[MAX_PATH] = {};
+        wsprintfW(path, L"%slavender.log", dir);
+        g_logFile = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ,
+            nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    }
+}
+
+static void LogWrite(const char* text, size_t len) {
+    if (!g_logLockReady || !text || len == 0) return;
+
+    EnterCriticalSection(&g_logLock);
+
+    if (g_consoleEnabled) {
+        fwrite(text, 1, len, stdout);
+        fflush(stdout);
+    }
+
+    if (g_logFile != INVALID_HANDLE_VALUE && g_logBytes < kLogFileCap) {
+        DWORD written = 0;
+        WriteFile(g_logFile, text, static_cast<DWORD>(len), &written, nullptr);
+        g_logBytes += written;
+    }
+
+    LeaveCriticalSection(&g_logLock);
 }
 
 void Log(const char* fmt, ...) {
-    if (!g_consoleEnabled) return;
+    if (!g_consoleEnabled && g_logFile == INVALID_HANDLE_VALUE) return;
 
     char buf[4096];
     va_list args;
     va_start(args, fmt);
-    vsnprintf(buf, sizeof(buf), fmt, args);
+    const int len = vsnprintf(buf, sizeof(buf), fmt, args);
     va_end(args);
-
-    if (g_logLockReady) EnterCriticalSection(&g_logLock);
-    printf("%s", buf);
-    if (g_logLockReady) LeaveCriticalSection(&g_logLock);
+    if (len <= 0) return;
+    const size_t used = (static_cast<size_t>(len) < sizeof(buf)) ? static_cast<size_t>(len) : sizeof(buf) - 1;
+    LogWrite(buf, used);
 }
 
 void LogFile(const char* fmt, ...) {
-    (void)fmt;
+    if (g_logFile == INVALID_HANDLE_VALUE) return;
+
+    char buf[4096];
+    va_list args;
+    va_start(args, fmt);
+    const int len = vsnprintf(buf, sizeof(buf), fmt, args);
+    va_end(args);
+    if (len <= 0) return;
+    const size_t used = (static_cast<size_t>(len) < sizeof(buf)) ? static_cast<size_t>(len) : sizeof(buf) - 1;
+    LogWrite(buf, used);
 }
 
 static void LogClose() {
     if (!g_logLockReady) return;
     g_logLockReady = false;
+    if (g_logFile != INVALID_HANDLE_VALUE) {
+        CloseHandle(g_logFile);
+        g_logFile = INVALID_HANDLE_VALUE;
+    }
     DeleteCriticalSection(&g_logLock);
 }
 
@@ -165,6 +214,7 @@ static void RestoreSortHook() {
 
 void MainThread(HMODULE hModule) {
     LogInit();
+    Crash::Install();
     FILE* f = nullptr;
 
     if (g_consoleEnabled) {
@@ -173,6 +223,8 @@ void MainThread(HMODULE hModule) {
         SetForegroundWindow(GetConsoleWindow());
     }
 
+    LogFile("[Lavender] build %s %s pid=%lu\n", __DATE__, __TIME__,
+        static_cast<unsigned long>(GetCurrentProcessId()));
     Log("[Lavender] Initializing...\n");
 
     if (!OffsetConfig::Load()) {
@@ -295,6 +347,7 @@ void MainThread(HMODULE hModule) {
     ConfigManager::Shutdown();
     SkinPreview::Shutdown();
     PresentHook::Shutdown();
+    Crash::Shutdown();
     if (f) fclose(f);
     LogClose();
     if (g_consoleEnabled) FreeConsole();
@@ -310,10 +363,26 @@ BOOL WINAPI DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserved
             return FALSE;
         }
 
+        wchar_t guardName[64] = {};
+        wsprintfW(guardName, L"Local\\LavenderInjected_%lu",
+            static_cast<unsigned long>(GetCurrentProcessId()));
+        HANDLE guard = CreateMutexW(nullptr, FALSE, guardName);
+        if (guard && GetLastError() == ERROR_ALREADY_EXISTS) {
+            CloseHandle(guard);
+            return FALSE;
+        }
+        g_instanceMutex = guard;
+
         g_consoleEnabled = (params->flags & Lavender::LoaderFlagDebugConsole) != 0;
 
         DisableThreadLibraryCalls(hModule);
         std::thread(MainThread, hModule).detach();
+    }
+    else if (ul_reason_for_call == DLL_PROCESS_DETACH) {
+        if (g_instanceMutex) {
+            CloseHandle(g_instanceMutex);
+            g_instanceMutex = nullptr;
+        }
     }
     return TRUE;
 }

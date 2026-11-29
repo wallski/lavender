@@ -234,6 +234,19 @@ namespace {
             return;
         }
 
+        {
+            wchar_t guardName[64] = {};
+            wsprintfW(guardName, L"Local\\LavenderInjected_%lu",
+                static_cast<unsigned long>(cs2Pid));
+            HANDLE guard = OpenMutexW(SYNCHRONIZE, FALSE, guardName);
+            if (guard) {
+                CloseHandle(guard);
+                SetText("Injected", "Lavender is already running in the game");
+                g_busy = false;
+                return;
+            }
+        }
+
         SetText("Injecting", "Mapping the module into the game");
 
         std::vector<uint8_t> image;

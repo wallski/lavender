@@ -265,6 +265,7 @@
     <ClCompile Include="src\core\systems\schemas\Schemas.cpp" />
     <ClCompile Include="src\core\systems\Tracing.cpp" />
     <ClCompile Include="src\core\systems\GameEvents.cpp" />
+    <ClCompile Include="src\core\diagnostics\Crash.cpp" />
     <ClCompile Include="src\dllmain.cpp" />
     <ClCompile Include="src\pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>

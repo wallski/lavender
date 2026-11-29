@@ -3,6 +3,7 @@
 #include "../chams/Materials.h"
 #include "../particles/Particles.h"
 #include "../../../diagnostics/Log.h"
+#include "../../../diagnostics/Crash.h"
 #include "../../../../config/OffsetConfig.h"
 #include "../../../config/ConfigManager.h"
 #include "../../../../core/memory/PatternScan.h"
@@ -226,20 +227,51 @@ namespace Skybox {
         return true;
     }
 
+    static bool g_pendingLevelReset = false;
+    static ULONGLONG g_pendingLevelResetAt = 0;
+
+    static bool LevelResetReady() {
+        if (!g_pendingLevelReset) return false;
+        if (GetTickCount64() - g_pendingLevelResetAt < 3000) return false;
+        if (ReadGameRules() == 0) return false;
+        if (SafeReadLocalPawn() == 0) return false;
+        return true;
+    }
+
     extern "C" void SkyboxFSNHandler(uintptr_t, int stage) {
+        static int s_lastStage = -1;
+        if (stage != s_lastStage) {
+            s_lastStage = stage;
+            Crash::Beat("fsn", static_cast<unsigned long long>(static_cast<unsigned int>(stage)));
+        }
+
         if (IsLevelChange()) {
+            char map[64];
+            ReadMapName(map, sizeof(map));
+
             g_savedExistingMatAddr = 0;
             g_savedExistingMatInner = 0;
             Particles::ResetCache();
-
-            Materials::Reinitialize();
-            ConfigManager::RequestReapply();
+            Materials::Reset();
 
             for (auto& m : g_materials) m = 0;
             InterlockedExchange(&g_requested, -1);
             if (g_selected > 0) InterlockedExchange(&g_requested, g_selected);
 
-            Log("[Lavender] Level changed: caches reset\n");
+            g_pendingLevelReset = true;
+            g_pendingLevelResetAt = GetTickCount64();
+
+            Crash::Beat("level.detect");
+            LogFile("[Lavender] Level change detected map=\"%s\" rules=0x%llX\n",
+                map, static_cast<unsigned long long>(ReadGameRules()));
+        }
+
+        if (LevelResetReady()) {
+            g_pendingLevelReset = false;
+            Crash::Beat("level.reset");
+            Materials::Reinitialize();
+            ConfigManager::RequestReapply();
+            LogFile("[Lavender] Level change reset applied\n");
         }
 
         const LONG callbackCount = g_fsnCallbackCount;
