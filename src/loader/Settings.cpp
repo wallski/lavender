@@ -78,40 +78,4 @@ void Save() {
     for (const auto& kv : g_values) f << kv.first << "=" << kv.second << "\n";
 }
 
-std::string Obfuscate(const std::string& in) {
-    static const char* tbl =
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::vector<uint8_t> d(in.begin(), in.end());
-    for (size_t i = 0; i < d.size(); ++i)
-        d[i] ^= (uint8_t)(0x5Au + (uint8_t)(i * 31u));
-
-    std::string out;
-    int val = 0, bits = -6;
-    for (uint8_t c : d) {
-        val = (val << 8) + c; bits += 8;
-        while (bits >= 0) { out.push_back(tbl[(val >> bits) & 0x3F]); bits -= 6; }
-    }
-    if (bits > -6) out.push_back(tbl[((val << 8) >> (bits + 8)) & 0x3F]);
-    while (out.size() % 4) out.push_back('=');
-    return out;
-}
-
-std::string Deobfuscate(const std::string& in) {
-    static const char* tbl =
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::vector<int> T(256, -1);
-    for (int i = 0; i < 64; ++i) T[(unsigned char)tbl[i]] = i;
-
-    std::vector<uint8_t> out;
-    int val = 0, bits = -8;
-    for (unsigned char c : in) {
-        if (T[c] == -1) break;
-        val = (val << 6) + T[c]; bits += 6;
-        if (bits >= 0) { out.push_back((uint8_t)((val >> bits) & 0xFF)); bits -= 8; }
-    }
-    for (size_t i = 0; i < out.size(); ++i)
-        out[i] ^= (uint8_t)(0x5Au + (uint8_t)(i * 31u));
-    return std::string(out.begin(), out.end());
-}
-
 }

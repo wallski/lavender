@@ -2,7 +2,6 @@
 #include "loader/LoaderUI.h"
 #include "loader/LoaderApp.h"
 #include "loader/Backdrop.h"
-#include "loader/Auth.h"
 #include "loader/Flow.h"
 #include "render/Style.h"
 #include "imgui.h"
@@ -148,32 +147,6 @@ namespace LoaderUI {
         return clicked;
     }
 
-    static bool Field(const char* label, const char* id, const char* hint,
-        char* buf, size_t size, float x, float y, float w) {
-        ImGui::GetWindowDrawList()->AddText(Style::Regular(), 11.0f, ImVec2(x, y),
-            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.42f)), label);
-
-        ImGui::SetCursorScreenPos(ImVec2(x, y + 17.0f));
-        ImGui::SetNextItemWidth(w);
-
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12.0f, 9.0f));
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-        ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(1.0f, 1.0f, 1.0f, 0.07f));
-        ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(1.0f, 1.0f, 1.0f, 0.10f));
-        ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(1.0f, 1.0f, 1.0f, 0.12f));
-        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.0f, 1.0f, 1.0f, 0.12f));
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 0.95f));
-        ImGui::PushStyleColor(ImGuiCol_TextDisabled, ImVec4(1.0f, 1.0f, 1.0f, 0.35f));
-
-        const bool changed = ImGui::InputTextWithHint(id, hint ? hint : "", buf, size);
-        const bool submit = ImGui::IsItemFocused() && ImGui::IsKeyPressed(ImGuiKey_Enter, false);
-
-        ImGui::PopStyleColor(6);
-        ImGui::PopStyleVar(3);
-        return changed || submit;
-    }
-
     static bool ToggleRow(const char* id, float x, float y, float w, const char* label, bool* v) {
         const float rowH = 40.0f;
         ImGui::SetCursorScreenPos(ImVec2(x, y));
@@ -234,103 +207,6 @@ namespace LoaderUI {
             ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.52f)), value);
     }
 
-    static bool TextButton(const char* label, float x, float y, float h) {
-        ImFont* f = Style::Regular();
-        const float size = 12.5f;
-        const ImVec2 dim = f->CalcTextSizeA(size, FLT_MAX, 0.0f, label);
-
-        ImGui::SetCursorScreenPos(ImVec2(x, y));
-        ImGui::InvisibleButton(label, ImVec2(dim.x + 4.0f, h));
-        const bool hovered = ImGui::IsItemHovered();
-        const bool clicked = ImGui::IsItemClicked();
-
-        ImGui::GetWindowDrawList()->AddText(f, size, ImVec2(x, y + h * 0.5f - dim.y * 0.5f),
-            ImGui::GetColorU32(hovered ? ImVec4(1.0f, 1.0f, 1.0f, 0.85f) : ImVec4(1.0f, 1.0f, 1.0f, 0.50f)),
-            label);
-
-        return clicked;
-    }
-
-    static bool CheckRow(const char* id, float x, float y, float w, const char* label, bool* v) {
-        const float rowH = 22.0f;
-        ImGui::SetCursorScreenPos(ImVec2(x, y));
-        ImGui::InvisibleButton(id, ImVec2(w, rowH));
-        const bool hovered = ImGui::IsItemHovered();
-        const bool clicked = ImGui::IsItemClicked();
-        if (clicked) *v = !*v;
-
-        ImDrawList* d = ImGui::GetWindowDrawList();
-        const float box = 15.0f;
-        const float bx = x;
-        const float by = y + rowH * 0.5f - box * 0.5f;
-
-        const ImU32 fill = *v
-            ? ImGui::GetColorU32(Style::Accent)
-            : ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, hovered ? 0.14f : 0.08f));
-        const ImU32 border = *v
-            ? ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.0f))
-            : ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, hovered ? 0.26f : 0.18f));
-
-        d->AddRectFilled(ImVec2(bx, by), ImVec2(bx + box, by + box), fill, 4.0f);
-        d->AddRect(ImVec2(bx, by), ImVec2(bx + box, by + box), border, 4.0f, 0, 1.0f);
-
-        if (*v) {
-            const ImU32 glyph = ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
-            d->AddLine(ImVec2(bx + 3.4f, by + 7.7f), ImVec2(bx + 6.3f, by + 10.7f), glyph, 1.7f);
-            d->AddLine(ImVec2(bx + 6.3f, by + 10.7f), ImVec2(bx + 11.6f, by + 4.7f), glyph, 1.7f);
-        }
-
-        d->AddText(Style::Regular(), 12.5f, ImVec2(bx + box + 9.0f, y + rowH * 0.5f - 8.0f),
-            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, hovered ? 0.92f : 0.70f)), label);
-
-        return clicked;
-    }
-
-    static void DrawLogin(const ImVec2& winPos, const ImVec2& winEnd) {
-        ImDrawList* d = ImGui::GetWindowDrawList();
-        ImFont* regular = Style::Regular();
-        ImFont* title = Style::Title();
-
-        const float left = winPos.x + kMarginX;
-        const float right = winEnd.x - kMarginX;
-        const float rowW = right - left;
-
-        const Auth::State state = Auth::GetState();
-        const bool signingIn = state == Auth::State::SigningIn;
-
-        float y = winPos.y + kTitleH + 24.0f;
-
-        TextLeft(d, title, 20.0f, ImVec2(left, y),
-            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.96f)), "Sign in");
-        y += 30.0f;
-
-        TextLeft(d, regular, 12.5f, ImVec2(left, y),
-            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.50f)), "Enter your license key to continue");
-        y += 26.0f;
-
-        Field("LICENSE KEY", "##licensekey", "XXXX-XXXX-XXXX-XXXX",
-            Auth::KeyBuffer(), Auth::KeyBufferSize(), left, y, rowW);
-        y += 62.0f;
-
-        CheckRow("##remember", left, y, 140.0f, "Remember me", Auth::RememberPtr());
-        y += 30.0f;
-
-        if (state == Auth::State::Failed) {
-            const std::string msg = Auth::Message();
-            if (!msg.empty())
-                d->AddText(regular, 12.5f, ImVec2(left, y),
-                    ImGui::GetColorU32(ImVec4(1.0f, 0.45f, 0.42f, 1.0f)),
-                    msg.c_str(), nullptr, rowW);
-        }
-
-        const float buttonH = 44.0f;
-        const bool enabled = !signingIn;
-        if (AccentButton(signingIn ? "Signing in..." : "Sign in",
-                left, winEnd.y - kMarginX - buttonH, rowW, buttonH, enabled)) {
-            Auth::SignIn();
-        }
-    }
-
     static void DrawMain(const ImVec2& winPos, const ImVec2& winEnd) {
         ImDrawList* d = ImGui::GetWindowDrawList();
         ImFont* regular = Style::Regular();
@@ -372,14 +248,8 @@ namespace LoaderUI {
         }
 
         const float baseY = winEnd.y - kMarginX - 18.0f;
-        const std::string key = Auth::LicenseKey();
-        const std::string who = "key: \"" + key + "\"";
         TextLeft(d, regular, 11.5f, ImVec2(left, baseY),
-            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.40f)), who.c_str());
-
-        const float signOutW = regular->CalcTextSizeA(12.5f, FLT_MAX, 0.0f, "Sign out").x + 4.0f;
-        if (TextButton("Sign out", right - signOutW, baseY - 3.0f, 18.0f))
-            Auth::SignOut();
+            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.40f)), "Lavender");
     }
 
     void Initialize() {
@@ -434,11 +304,7 @@ namespace LoaderUI {
             ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.11f)), kRadius - 2.0f, 0, 1.0f);
 
         DrawTitleBar(winPos, winSize);
-
-        if (Auth::GetState() == Auth::State::SignedIn)
-            DrawMain(winPos, winEnd);
-        else
-            DrawLogin(winPos, winEnd);
+        DrawMain(winPos, winEnd);
 
         ImGui::End();
         ImGui::PopStyleVar();

@@ -7,7 +7,6 @@
 #include "loader/Backdrop.h"
 #include "loader/LoaderUI.h"
 #include "loader/LoaderApp.h"
-#include "loader/Auth.h"
 #include "loader/Flow.h"
 
 static ID3D11Device*           g_device = nullptr;
@@ -223,7 +222,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
     ImGui_ImplDX11_Init(g_device, g_context);
 
     LoaderUI::Initialize();
-    Auth::Initialize();
     Flow::Initialize();
 
     bool running = true;
@@ -265,7 +263,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
     }
 
     Flow::Shutdown();
-    Auth::Shutdown();
     LoaderUI::Shutdown();
     ImGui_ImplDX11_Shutdown();
     ImGui_ImplWin32_Shutdown();

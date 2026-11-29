@@ -17,7 +17,4 @@ namespace Settings {
 
     std::string FilePath();
 
-    std::string Obfuscate(const std::string& in);
-    std::string Deobfuscate(const std::string& in);
-
 }

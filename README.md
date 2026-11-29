@@ -6,7 +6,7 @@ A Counter-Strike 2 internal cheat focused on legit play. It is a Windows x64 DLL
 
 ### Loader
 
-- License key sign-in with an optional "remember me", so the key only has to be entered once. Credentials are stored obfuscated in `lavender_loader.ini` next to `loader.exe`.
+- No account, license or key check. The loader opens straight to the inject screen.
 - One-click inject that runs the whole flow automatically: find (or launch) Steam, find (or launch) CS2, wait for `client.dll` plus a short settle, then map the payload.
 - Manual mapping only, with the PE headers erased and the module hidden afterwards.
 - Single instance, and it refuses to inject a second copy into the same `cs2.exe`.
@@ -106,18 +106,17 @@ Output:
 ## Usage
 
 - Run `build/x64/Release/loader.exe`. The DLL expects the loader handshake and refuses to initialize otherwise.
-- Enter your license key and press Sign in.
 - Press Inject. The loader takes care of Steam, CS2, waiting for the game and mapping the module.
 - Press INSERT to open the menu. The key can be changed in the Config tab.
 - Close CS2 to remove the cheat from the game.
 
-To ship it to someone else, give them only `loader.exe`. The `lavender_loader.ini` next to it holds the remembered key and should not be shared.
+To ship it to someone else, give them only `loader.exe`. Nothing else is required.
 
 ## Configuration
 
 - Configs: `%USERPROFILE%\Documents\lavender\configs\<name>.lav`
 - Grenade helper spots: `%USERPROFILE%\Documents\lavender\nadeHelper\<map>.txt`
-- Loader settings (remembered key, console toggle): `lavender_loader.ini` next to `loader.exe`
+- Loader settings (console toggle): `lavender_loader.ini` next to `loader.exe`
 
 The grenade helper starts with no spots. The old built-in list was removed because it was outdated and did not match the current maps.
 
@@ -130,7 +129,6 @@ The grenade helper starts with no spots. The old built-in list was removed becau
 
 - Offsets are tied to the CS2 build the dump was taken from. Re-dump after a game update and rebuild.
 - Movement helpers are best-effort; some (such as bunny hop) are not fully reliable.
-- The loader uses a compact auth client for license checks and a periodic heartbeat.
 
 ## Repository layout
 
@@ -138,7 +136,7 @@ The grenade helper starts with no spots. The old built-in list was removed becau
 src/
   dllmain.cpp        DLL entry, handshake check, initialization, hooks
   config/            generated offsets and offset config
-  loader/            loader UI, auth client, manual mapper, payload embed
+  loader/            loader UI, manual mapper, payload embed
   core/
     config/          config save and load
     cvar/            console variable access

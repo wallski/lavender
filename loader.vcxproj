@@ -171,8 +171,6 @@
     <ClCompile Include="src\loader\Glass.cpp" />
     <ClCompile Include="src\loader\Backdrop.cpp" />
     <ClCompile Include="src\loader\Settings.cpp" />
-    <ClCompile Include="src\loader\PwfAuth.cpp" />
-    <ClCompile Include="src\loader\Auth.cpp" />
     <ClCompile Include="src\loader\Payload.cpp" />
     <ClCompile Include="src\loader\Injector.cpp" />
     <ClCompile Include="src\loader\Flow.cpp" />
@@ -190,8 +188,6 @@
     <ClInclude Include="src\loader\Glass.h" />
     <ClInclude Include="src\loader\Backdrop.h" />
     <ClInclude Include="src\loader\Settings.h" />
-    <ClInclude Include="src\loader\PwfAuth.h" />
-    <ClInclude Include="src\loader\Auth.h" />
     <ClInclude Include="src\loader\Payload.h" />
     <ClInclude Include="src\loader\Injector.h" />
     <ClInclude Include="src\loader\Flow.h" />
