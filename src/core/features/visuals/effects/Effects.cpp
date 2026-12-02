@@ -350,6 +350,17 @@ namespace Effects {
         InterlockedExchange(&g_pendingCount, 0);
     }
 
+    void OnLevelChange() {
+        g_lastPawn = 0;
+        g_lastShots = 0;
+        for (LiveTracer& live : g_liveTracers) {
+            live.effect = -1;
+            live.born = 0;
+        }
+        g_liveTracerNext = 0;
+        InterlockedExchange(&g_pendingCount, 0);
+    }
+
     bool  IsTracerEnabled() { return g_tracerEnabled != 0; }
     void  SetTracerEnabled(bool enabled) { InterlockedExchange(&g_tracerEnabled, enabled ? 1 : 0); }
 

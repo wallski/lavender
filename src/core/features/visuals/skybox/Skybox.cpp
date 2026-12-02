@@ -2,6 +2,8 @@
 #include "Skybox.h"
 #include "../chams/Materials.h"
 #include "../particles/Particles.h"
+#include "../world/World.h"
+#include "../effects/Effects.h"
 #include "../../../diagnostics/Log.h"
 #include "../../../diagnostics/Crash.h"
 #include "../../../../config/OffsetConfig.h"
@@ -203,6 +205,26 @@ namespace Skybox {
         }
     }
 
+    static bool HasLoadedLevel() {
+        if (ReadGameRules() == 0) return false;
+
+        static bool s_levelSeen = false;
+
+        if (SafeReadLocalPawn() != 0) {
+            s_levelSeen = true;
+            return true;
+        }
+
+        char map[64];
+        ReadMapName(map, sizeof(map));
+        if (map[0]) {
+            s_levelSeen = true;
+            return true;
+        }
+
+        return !s_levelSeen;
+    }
+
     static bool IsLevelChange() {
         static uintptr_t s_lastRules = 0;
         static char s_lastMap[64] = {};
@@ -245,6 +267,11 @@ namespace Skybox {
             Crash::Beat("fsn", static_cast<unsigned long long>(static_cast<unsigned int>(stage)));
         }
 
+        if (!HasLoadedLevel()) {
+            if (ReadGameRules() != 0) Crash::Beat("gate.off");
+            return;
+        }
+
         if (IsLevelChange()) {
             char map[64];
             ReadMapName(map, sizeof(map));
@@ -252,6 +279,8 @@ namespace Skybox {
             g_savedExistingMatAddr = 0;
             g_savedExistingMatInner = 0;
             Particles::ResetCache();
+            World::OnLevelChange();
+            Effects::OnLevelChange();
             Materials::Reset();
 
             for (auto& m : g_materials) m = 0;
@@ -261,9 +290,10 @@ namespace Skybox {
             g_pendingLevelReset = true;
             g_pendingLevelResetAt = GetTickCount64();
 
-            Crash::Beat("level.detect");
+            const uintptr_t rulesNow = ReadGameRules();
+            Crash::Beat(rulesNow == 0 ? "level.exit" : "level.detect", rulesNow);
             LogFile("[Lavender] Level change detected map=\"%s\" rules=0x%llX\n",
-                map, static_cast<unsigned long long>(ReadGameRules()));
+                map, static_cast<unsigned long long>(rulesNow));
         }
 
         if (LevelResetReady()) {
@@ -601,7 +631,7 @@ namespace Skybox {
     void OnSkyboxDraw(void* mesh_array, uint32_t count) {
         if (g_enabled == 0) return;
         if (!mesh_array || count == 0) return;
-        if (!InLiveMatch()) return;
+        if (!HasLoadedLevel()) return;
 
         const int sel = g_selected;
         if (sel <= 0 || sel >= (int)g_entries.size()) return;

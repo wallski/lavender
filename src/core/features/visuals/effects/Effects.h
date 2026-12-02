@@ -5,6 +5,7 @@ namespace Effects {
 
     bool Initialize();
     void Shutdown();
+    void OnLevelChange();
 
     bool  IsTracerEnabled();
     void  SetTracerEnabled(bool enabled);

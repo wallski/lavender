@@ -5,6 +5,7 @@ namespace World {
 
     bool Initialize();
     void Shutdown();
+    void OnLevelChange();
 
     bool  IsFogEnabled();
     void  SetFogEnabled(bool enabled);

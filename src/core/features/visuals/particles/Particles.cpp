@@ -4,6 +4,7 @@
 #include "../../../diagnostics/Log.h"
 #include "../../../interfaces/InterfaceManager.h"
 #include "../../../memory/PatternScan.h"
+#include "../../../../config/OffsetConfig.h"
 
 namespace Particles {
 
@@ -48,6 +49,31 @@ namespace Particles {
 
         static bool ValidPtr(uintptr_t p) {
             return p >= 0x10000 && p < 0x00007FFFFFFFFFFFULL;
+        }
+
+        static bool LevelPresent() {
+            static bool s_mapSeen = false;
+
+            if (!OffsetConfig::globals.dwGlobalVars) return !s_mapSeen;
+
+            const uintptr_t globalVars = ReadPtr(OffsetConfig::globals.dwGlobalVars);
+            if (!ValidPtr(globalVars)) return !s_mapSeen;
+
+            const uint32_t offsets[2] = { 0x188, 0x180 };
+            for (int i = 0; i < 2; ++i) {
+                const uintptr_t text = ReadPtr(globalVars + offsets[i]);
+                if (!ValidPtr(text)) continue;
+
+                char first = 0;
+                __try { first = *reinterpret_cast<const char*>(text); }
+                __except (EXCEPTION_EXECUTE_HANDLER) { first = 0; }
+                if (first >= 33 && first <= 126) {
+                    s_mapSeen = true;
+                    return true;
+                }
+            }
+
+            return !s_mapSeen;
         }
 
         static bool PreparePath(const char* path) {
@@ -151,6 +177,7 @@ namespace Particles {
 
     int Create(const char* path) {
         if (!IsReady() || !path) return -1;
+        if (!LevelPresent()) return -1;
 
         const uintptr_t manager = Manager();
         if (!ValidPtr(manager)) return -1;
@@ -171,6 +198,7 @@ namespace Particles {
 
     bool Exists(int effect) {
         if (!g_setControlPoint || effect < 0) return false;
+        if (!LevelPresent()) return false;
 
         const uintptr_t manager = Manager();
         if (!ValidPtr(manager)) return false;
@@ -181,6 +209,7 @@ namespace Particles {
 
     bool SetControlPoint(int effect, int controlPoint, const float value[3]) {
         if (!g_setControlPoint || effect < 0 || !value) return false;
+        if (!LevelPresent()) return false;
 
         const uintptr_t manager = Manager();
         if (!ValidPtr(manager)) return false;
@@ -189,6 +218,7 @@ namespace Particles {
 
     bool SetEntityBinding(int effect, int controlPoint, uintptr_t entity) {
         if (!g_setEntityBinding || effect < 0 || !ValidPtr(entity)) return false;
+        if (!LevelPresent()) return false;
 
         const uintptr_t manager = Manager();
         if (!ValidPtr(manager)) return false;
@@ -205,6 +235,7 @@ namespace Particles {
 
     void Destroy(int effect) {
         if (!g_destroyEffect || effect < 0) return;
+        if (!LevelPresent()) return;
 
         const uintptr_t manager = Manager();
         if (!ValidPtr(manager)) return;

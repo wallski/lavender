@@ -849,6 +849,11 @@ namespace World {
         return ok;
     }
 
+    void OnLevelChange() {
+        g_effectIndex = -1;
+        g_lastParticleType = -1;
+    }
+
     void Shutdown() {
         InterlockedExchange(&g_frameStageActive, 0);
         ReleaseParticles();

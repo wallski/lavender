@@ -1,5 +1,5 @@
 // Generated using https://github.com/a2x/cs2-dumper
-// 2026-11-25 18:59:48.037596500 UTC
+// 2026-12-01 19:44:10.757415100 UTC
 
 namespace CS2Dumper.Schemas {
     // Module: steamaudio.dll
