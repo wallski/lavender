@@ -1,5 +1,7 @@
 # lavender
 
+!AI slop WARNING!
+
 A Counter-Strike 2 internal cheat focused on legit play. It is a Windows x64 DLL with an ImGui menu, delivered by a small self-contained loader that manual-maps an embedded copy of the DLL into the game.
 
 ## Features
