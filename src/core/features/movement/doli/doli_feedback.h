@@ -42,9 +42,9 @@ namespace Doli::Feedback {
 
     struct FeedbackSettings {
         bool  soundEnabled = true;   // master switch for both sounds
-        bool  hitSound = true;       // play on a generic "hit"
-        bool  edgeSound = true;      // play on edge bug / pixel surf / jump bug hits
-        bool  chatEnabled = true;    // log the chat-style line (no in-game chat in Nova)
+        bool  hitSound = false;      // play on a generic "hit"
+        bool  edgeSound = false;     // play on edge bug / pixel surf / jump bug hits
+        bool  chatEnabled = false;   // log the chat-style line (no in-game chat in Nova)
         int   hitSoundType = 0;      // index into kSoundNames
         int   edgeSoundType = 0;
         float hitVolume = 25.f;      // 0..100

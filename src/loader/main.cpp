@@ -205,6 +205,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
     }
 
     Backdrop::Initialize(g_device);
+    Backdrop::Capture(g_hwnd, g_device, g_context);
 
     ShowWindow(g_hwnd, SW_SHOWDEFAULT);
     UpdateWindow(g_hwnd);
@@ -212,7 +213,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     io.IniFilename = nullptr;
 
     Style::LoadFonts();
@@ -238,8 +238,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
             Sleep(10);
             continue;
         }
-
-        Backdrop::Capture(g_hwnd, g_device, g_context);
 
         ImGui_ImplDX11_NewFrame();
         ImGui_ImplWin32_NewFrame();

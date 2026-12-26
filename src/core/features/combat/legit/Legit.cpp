@@ -543,11 +543,6 @@ namespace Legit {
 
         const int tick = WeaponState::GetTickBase(controller);
 
-        const auto baseRaw = reinterpret_cast<std::uintptr_t>(cmd->pb.base);
-        auto* base = baseRaw >= 0x10000
-            ? reinterpret_cast<proto::base_usercmd_pb*>(baseRaw + proto::message_impl_offset)
-            : nullptr;
-
         auto* history = reinterpret_cast<proto::repeated_ptr_field<proto::input_history_entry>*>(&cmd->pb.input_history);
         const int historySize = (history && history->m_rep) ? history->m_current_size : 0;
 
@@ -590,18 +585,6 @@ namespace Legit {
                     // Silent: the corrected angle travels on the history entry only.
                     // Writing the command angles here is what made the seeded trigger
                     // yank the camera onto the target.
-                    if (!silentRedirect) {
-                        if (base) {
-                            if (auto* angles = base->mutable_viewangles()) {
-                                angles->set_x(solve.angle.x);
-                                angles->set_y(solve.angle.y);
-                            }
-                        }
-                        if (OffsetConfig::globals.dwViewAngles) {
-                            __try { *reinterpret_cast<Vec3*>(OffsetConfig::globals.dwViewAngles) = Vec3{ solve.angle.x, solve.angle.y, view.z }; }
-                            __except (EXCEPTION_EXECUTE_HANDLER) {}
-                        }
-                    }
                 }
             }
         }

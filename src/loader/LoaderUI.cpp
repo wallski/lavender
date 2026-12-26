@@ -127,22 +127,25 @@ namespace LoaderUI {
         const bool active = ImGui::IsItemActive();
         const bool clicked = ImGui::IsItemClicked() && enabled;
 
-        ImVec4 col = Style::Accent;
-        if (!enabled) col = ImVec4(col.x * 0.55f, col.y * 0.55f, col.z * 0.55f, 0.75f);
-        else if (active) col = Style::AccentDim;
-        else if (hovered) col = ImVec4(ImMin(1.0f, col.x + 0.08f), ImMin(1.0f, col.y + 0.08f), ImMin(1.0f, col.z + 0.04f), 1.0f);
+        const ImVec4 base = Style::Accent;
+        float fillA = 0.16f;
+        float borderA = 0.42f;
+        if (!enabled) { fillA = 0.06f; borderA = 0.16f; }
+        else if (active) { fillA = 0.10f; borderA = 0.35f; }
+        else if (hovered) { fillA = 0.26f; borderA = 0.70f; }
 
         ImDrawList* d = ImGui::GetWindowDrawList();
-        d->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), ImGui::GetColorU32(col), 10.0f);
+        d->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h),
+            ImGui::GetColorU32(ImVec4(base.x, base.y, base.z, fillA)), 9.0f);
         d->AddRect(ImVec2(x, y), ImVec2(x + w, y + h),
-            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.14f)), 10.0f, 0, 1.0f);
+            ImGui::GetColorU32(ImVec4(base.x, base.y, base.z, borderA)), 9.0f, 0, 1.0f);
 
         ImFont* font = Style::Medium();
-        const float fs = 15.0f;
+        const float fs = 14.0f;
         const ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, label);
         d->AddText(font, fs,
             ImVec2(x + w * 0.5f - ts.x * 0.5f, y + h * 0.5f - ts.y * 0.5f),
-            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, enabled ? 1.0f : 0.6f)), label);
+            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, enabled ? 0.95f : 0.45f)), label);
 
         return clicked;
     }
@@ -216,22 +219,22 @@ namespace LoaderUI {
         const float right = winEnd.x - kMarginX;
         const float rowW = right - left;
 
-        float y = winPos.y + kTitleH + 20.0f;
+        float y = winPos.y + kTitleH + 18.0f;
 
-        TextLeft(d, regular, 11.0f, ImVec2(left, y),
-            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.42f)), "STATUS");
-        y += 17.0f;
+        TextLeft(d, regular, 10.5f, ImVec2(left, y),
+            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.40f)), "STATUS");
+        y += 16.0f;
 
-        TextLeft(d, title, 20.0f, ImVec2(left, y),
+        TextLeft(d, title, 21.0f, ImVec2(left, y),
             ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.96f)), Flow::Status().c_str());
-        y += 27.0f;
+        y += 28.0f;
 
         TextLeft(d, regular, 13.0f, ImVec2(left, y),
-            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.50f)), Flow::Hint().c_str());
-        y += 24.0f;
+            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.46f)), Flow::Hint().c_str());
+        y += 22.0f;
 
         Hairline(left, right, y);
-        y += 6.0f;
+        y += 8.0f;
 
         ValueRow(left, y, rowW, "Target", "Steam / CS2");
         y += 34.0f;
@@ -241,15 +244,11 @@ namespace LoaderUI {
             Flow::SetConsoleEnabled(console);
 
         const bool busy = Flow::Busy();
-        const float buttonH = 44.0f;
+        const float buttonH = 42.0f;
         if (AccentButton(busy ? "Working..." : "Inject",
-                left, winEnd.y - kMarginX - 24.0f - buttonH, rowW, buttonH, !busy)) {
+                left, winEnd.y - kMarginX - buttonH, rowW, buttonH, !busy)) {
             Flow::Start();
         }
-
-        const float baseY = winEnd.y - kMarginX - 18.0f;
-        TextLeft(d, regular, 11.5f, ImVec2(left, baseY),
-            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.40f)), "Lavender");
     }
 
     void Initialize() {
@@ -286,22 +285,20 @@ namespace LoaderUI {
 
         ID3D11ShaderResourceView* srv = Backdrop::SRV();
         if (Backdrop::Ready() && srv) {
-            d->AddImage((ImTextureID)(intptr_t)srv, winPos, winEnd);
+            d->AddImageRounded((ImTextureID)(intptr_t)srv, winPos, winEnd,
+                ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), IM_COL32(255, 255, 255, 255), kRadius);
         }
         else {
-            d->AddRectFilled(winPos, winEnd, ImGui::GetColorU32(ImVec4(0.08f, 0.08f, 0.10f, 1.0f)));
+            d->AddRectFilled(winPos, winEnd,
+                ImGui::GetColorU32(ImVec4(0.08f, 0.08f, 0.10f, 1.0f)), kRadius);
         }
 
-        d->AddRectFilled(winPos, winEnd, ImGui::GetColorU32(ImVec4(0.05f, 0.05f, 0.07f, 0.20f)));
-        d->AddRectFilledMultiColor(winPos, winEnd,
-            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.10f)),
-            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.10f)),
-            ImGui::GetColorU32(ImVec4(0.0f, 0.0f, 0.0f, 0.10f)),
-            ImGui::GetColorU32(ImVec4(0.0f, 0.0f, 0.0f, 0.10f)));
+        d->AddRectFilled(winPos, winEnd,
+            ImGui::GetColorU32(ImVec4(0.05f, 0.05f, 0.07f, 0.30f)), kRadius);
         d->AddRect(
             ImVec2(winPos.x + 0.5f, winPos.y + 0.5f),
             ImVec2(winEnd.x - 0.5f, winEnd.y - 0.5f),
-            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.11f)), kRadius - 2.0f, 0, 1.0f);
+            ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.10f)), kRadius, 0, 1.0f);
 
         DrawTitleBar(winPos, winSize);
         DrawMain(winPos, winEnd);

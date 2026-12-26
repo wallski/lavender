@@ -197,5 +197,7 @@ namespace Style {
         c[ImGuiCol_PlotHistogram] = Accent;
         c[ImGuiCol_TextSelectedBg] = ImVec4(Accent.x, Accent.y, Accent.z, 0.35f);
         c[ImGuiCol_ModalWindowDimBg] = ImVec4(0, 0, 0, 0.4f);
+        c[ImGuiCol_NavCursor] = ImVec4(0, 0, 0, 0);
+        c[ImGuiCol_NavWindowingHighlight] = ImVec4(0, 0, 0, 0);
     }
 }

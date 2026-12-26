@@ -984,19 +984,53 @@ namespace Grenade {
             }
         }
 
-        static void DrawFireCells(ImDrawList* drawList, const Aura& aura, const float color[4]) {
-            constexpr int kSegments = 14;
+        static float Cross2D(const ImVec2& o, const ImVec2& a, const ImVec2& b) {
+            return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+        }
 
-            const ImU32 fill = ColU32(color, 0.11f);
-            const ImU32 outline = ColU32(color, 0.85f);
+        static int BuildHull(ImVec2* pts, int count, ImVec2* hull) {
+            if (count < 3) return 0;
+
+            std::sort(pts, pts + count, [](const ImVec2& a, const ImVec2& b) {
+                if (a.x != b.x) return a.x < b.x;
+                return a.y < b.y;
+            });
+
+            int k = 0;
+            for (int i = 0; i < count; ++i) {
+                while (k >= 2 && Cross2D(hull[k - 2], hull[k - 1], pts[i]) <= 0.0f) k--;
+                hull[k++] = pts[i];
+            }
+            for (int i = count - 2, t = k + 1; i >= 0; --i) {
+                while (k >= t && Cross2D(hull[k - 2], hull[k - 1], pts[i]) <= 0.0f) k--;
+                hull[k++] = pts[i];
+            }
+            if (k > 1) k--;
+
+            float area2 = 0.0f;
+            for (int i = 0; i < k; ++i) {
+                const ImVec2& a = hull[i];
+                const ImVec2& b = hull[(i + 1) % k];
+                area2 += a.x * b.y - b.x * a.y;
+            }
+            if (area2 < 0.0f) std::reverse(hull, hull + k);
+
+            return k;
+        }
+
+        static void DrawFireCells(ImDrawList* drawList, const Aura& aura, const float color[4]) {
+            if (aura.fireCount <= 0) return;
+
+            constexpr int kSegments = 12;
+            constexpr int kMaxPts = kMaxFirePoints * kSegments;
+            static ImVec2 points[kMaxPts];
+            static ImVec2 hull[kMaxPts];
+
+            int count = 0;
             const float radius = kFireCellRadius;
 
             for (int cell = 0; cell < aura.fireCount; ++cell) {
                 const Vec3& center = aura.firePoints[cell];
-
-                ImVec2 points[kSegments];
-                bool onScreen[kSegments] = {};
-                int visible = 0;
 
                 for (int i = 0; i < kSegments; ++i) {
                     const float angle = (float)i / (float)kSegments * 2.0f * kPi;
@@ -1008,24 +1042,20 @@ namespace Grenade {
 
                     ImVec2 screen{};
                     if (!Project(world, screen)) continue;
-
-                    points[i] = screen;
-                    onScreen[i] = true;
-                    ++visible;
+                    if (count < kMaxPts) points[count++] = screen;
                 }
+            }
 
-                if (visible == 0) continue;
+            if (count < 3) return;
 
-                if (visible == kSegments) {
-                    drawList->AddConvexPolyFilled(points, kSegments, fill);
-                }
+            const int hn = BuildHull(points, count, hull);
+            if (hn < 3) return;
 
-                for (int i = 0; i < kSegments; ++i) {
-                    const int j = (i + 1) % kSegments;
-                    if (onScreen[i] && onScreen[j]) {
-                        drawList->AddLine(points[i], points[j], outline, 1.2f);
-                    }
-                }
+            drawList->AddConvexPolyFilled(hull, hn, ColU32(color, 0.16f));
+
+            const ImU32 outline = ColU32(color, 0.85f);
+            for (int i = 0; i < hn; ++i) {
+                drawList->AddLine(hull[i], hull[(i + 1) % hn], outline, 1.5f);
             }
         }
 

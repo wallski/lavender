@@ -70,8 +70,8 @@ float4 PSBlur(VSOut i) : SV_Target {
         c += tex.Sample(smp, i.uv - dir * (float)k) * w[k];
     }
     float lum = dot(c.rgb, float3(0.299, 0.587, 0.114));
-    c.rgb = lerp(c.rgb, float3(lum, lum, lum), 0.14);
-    c.rgb *= 0.94;
+    c.rgb = lerp(c.rgb, float3(lum, lum, lum), 0.20);
+    c.rgb *= 0.86;
     return float4(c.rgb, 1.0);
 }
 )";

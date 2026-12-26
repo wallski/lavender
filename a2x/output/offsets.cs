@@ -1,12 +1,12 @@
 // Generated using https://github.com/a2x/cs2-dumper
-// 2026-12-01 19:44:10.757415100 UTC
+// 2026-12-26 21:52:23.967664100 UTC
 
 namespace CS2Dumper.Offsets {
     // Module: client.dll
     public static class ClientDll {
         public const nint dwCSGOInput = 0x2574560;
-        public const nint dwEntityList = 0x27145B0;
-        public const nint dwGameEntitySystem = 0x27145B0;
+        public const nint dwEntityList = 0x2714590;
+        public const nint dwGameEntitySystem = 0x2714590;
         public const nint dwGameEntitySystem_highestEntityIndex = 0x2120;
         public const nint dwGameRules = 0x255E3F8;
         public const nint dwGlobalVars = 0x222AAD0;
@@ -21,7 +21,7 @@ namespace CS2Dumper.Offsets {
     }
     // Module: engine2.dll
     public static class Engine2Dll {
-        public const nint dwBuildNumber = 0x6B2D1C;
+        public const nint dwBuildNumber = 0x6B2D18;
         public const nint dwNetworkGameClient = 0x9AFB70;
         public const nint dwNetworkGameClient_clientTickCount = 0x398;
         public const nint dwNetworkGameClient_deltaTick = 0x24C;
@@ -30,8 +30,8 @@ namespace CS2Dumper.Offsets {
         public const nint dwNetworkGameClient_maxClients = 0x240;
         public const nint dwNetworkGameClient_serverTickCount = 0x24C;
         public const nint dwNetworkGameClient_signOnState = 0x230;
-        public const nint dwWindowHeight = 0x9B42D4;
-        public const nint dwWindowWidth = 0x9B42D0;
+        public const nint dwWindowHeight = 0x9B42DC;
+        public const nint dwWindowWidth = 0x9B42D8;
     }
     // Module: inputsystem.dll
     public static class InputsystemDll {
@@ -43,6 +43,6 @@ namespace CS2Dumper.Offsets {
     }
     // Module: soundsystem.dll
     public static class SoundsystemDll {
-        public const nint dwSoundSystem = 0x532470;
+        public const nint dwSoundSystem = 0x532440;
     }
 }

@@ -1935,7 +1935,10 @@ namespace ConfigManager {
         Legit::SetEnabled(legit.enabled);
         for (int gi = 0; gi < Legit::Count; gi++) {
             Legit::GroupSettings* dst = Legit::GetGroup(gi);
-            if (dst) *dst = legit.groups[gi];
+            if (dst) {
+                *dst = legit.groups[gi];
+                if (dst->silentAim) dst->aimbot = false;
+            }
         }
 
         PenCrosshair::SetEnabled(misc.penCrosshairEnabled);
@@ -2040,9 +2043,9 @@ namespace ConfigManager {
 
             auto& fb = Doli::Feedback::feedbackSettings();
             fb.soundEnabled = movement.fbSoundEnabled;
-            fb.hitSound = movement.fbHitSound;
-            fb.edgeSound = movement.fbEdgeSound;
-            fb.chatEnabled = movement.fbChatEnabled;
+            fb.hitSound = false;
+            fb.edgeSound = false;
+            fb.chatEnabled = false;
             fb.hitSoundType = movement.fbHitSoundType;
             fb.edgeSoundType = movement.fbEdgeSoundType;
             fb.hitVolume = movement.fbHitVolume;

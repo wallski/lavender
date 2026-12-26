@@ -52,7 +52,7 @@ namespace Menu {
         PAGE_WORLD, PAGE_GRENADES,
         PAGE_MOVEMENT,
         PAGE_SKINS,
-        PAGE_MENU, PAGE_CONFIG,
+        PAGE_CONFIG, PAGE_MENU,
         PAGE_COUNT
     };
 
@@ -69,7 +69,7 @@ namespace Menu {
         "World", "Grenades",
         "Movement",
         "Skins",
-        "Menu", "Config"
+        "Config", "Menu"
     };
     static_assert(IM_ARRAYSIZE(kPageTitles) == PAGE_COUNT, "page titles must match");
 
@@ -84,7 +84,7 @@ namespace Menu {
         { "WORLD",    PAGE_WORLD,    PAGE_GRENADES },
         { "MOVEMENT", PAGE_MOVEMENT, PAGE_MOVEMENT },
         { "SKINS",    PAGE_SKINS,    PAGE_SKINS },
-        { "SYSTEM",   PAGE_MENU,     PAGE_CONFIG },
+        { "SYSTEM",   PAGE_CONFIG,   PAGE_MENU },
     };
 
     static int g_openSection = -1;
@@ -272,7 +272,10 @@ namespace Menu {
         bool visibleOnly = cfg->visibleOnly;
 
         Widgets::BeginCard("AIMBOT", 7);
-        if (Widgets::Toggle("Enabled", &aimbot)) cfg->aimbot = aimbot;
+        if (Widgets::Toggle("Enabled", &aimbot)) {
+            cfg->aimbot = aimbot;
+            if (aimbot) cfg->silentAim = false;
+        }
         if (Widgets::Keybind("Aim key", &key)) cfg->aimbotKey = key;
         if (Widgets::Combo("Activation", &mode, kBindModeNames, IM_ARRAYSIZE(kBindModeNames))) cfg->aimbotMode = mode;
         if (Widgets::SliderFloat("FOV", &fov, 0.5f, 180.0f, "%.1f")) cfg->fov = fov;
@@ -307,7 +310,10 @@ namespace Menu {
         bool autoShoot = cfg->autoShoot;
 
         Widgets::BeginCard("SILENT AIM", 3);
-        if (Widgets::Toggle("Enabled", &silent)) cfg->silentAim = silent;
+        if (Widgets::Toggle("Enabled", &silent)) {
+            cfg->silentAim = silent;
+            if (silent) cfg->aimbot = false;
+        }
         if (Widgets::SliderFloat("FOV", &fov, 0.5f, 180.0f, "%.1f")) cfg->silentFov = fov;
         if (Widgets::Toggle("Auto shoot", &autoShoot)) cfg->autoShoot = autoShoot;
         Widgets::EndCard();
@@ -1776,18 +1782,6 @@ namespace Menu {
             }
         }
         Widgets::EndCard();
-
-        auto& fb = Doli::Feedback::feedbackSettings();
-        Widgets::BeginCard("HIT FEEDBACK", 8);
-        Widgets::Toggle("Sounds", &fb.soundEnabled);
-        Widgets::Toggle("Hit sound", &fb.hitSound);
-        Widgets::Toggle("Edge sound", &fb.edgeSound);
-        Widgets::Toggle("Chat lines", &fb.chatEnabled);
-        Widgets::Combo("Hit sound type", &fb.hitSoundType, Doli::Feedback::kSoundNames, Doli::Feedback::kSoundCount);
-        Widgets::Combo("Edge sound type", &fb.edgeSoundType, Doli::Feedback::kSoundNames, Doli::Feedback::kSoundCount);
-        Widgets::SliderFloat("Hit volume", &fb.hitVolume, 0.0f, 100.0f, "%.0f");
-        Widgets::SliderFloat("Edge volume", &fb.edgeVolume, 0.0f, 100.0f, "%.0f");
-        Widgets::EndCard();
     }
 
     static void DrawMovementTab() {
@@ -1904,6 +1898,38 @@ namespace Menu {
         draw->AddText(pos, color, buf);
     }
 
+    static void ClippedTextSized(ImDrawList* draw, ImVec2 pos, float maxWidth, ImU32 color,
+        const char* text, float size) {
+        if (!text || !text[0]) return;
+        ImFont* font = ImGui::GetFont();
+        if (!font) return;
+
+        const ImVec2 dim = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+        if (dim.x <= maxWidth) {
+            draw->AddText(font, size, pos, color, text);
+            return;
+        }
+
+        char buf[128];
+        size_t length = strlen(text);
+        if (length > sizeof(buf) - 4) length = sizeof(buf) - 4;
+        memcpy(buf, text, length);
+        buf[length] = 0;
+
+        while (length > 3) {
+            length--;
+            buf[length] = 0;
+            char probe[140];
+            snprintf(probe, sizeof(probe), "%s...", buf);
+            if (font->CalcTextSizeA(size, FLT_MAX, 0.0f, probe).x <= maxWidth) {
+                draw->AddText(font, size, pos, color, probe);
+                return;
+            }
+        }
+
+        draw->AddText(font, size, pos, color, buf);
+    }
+
     static bool ContainsNoCase(const char* haystack, const char* needle) {
         if (!needle || !needle[0]) return true;
         if (!haystack) return false;
@@ -1963,7 +1989,7 @@ namespace Menu {
         draw->AddRectFilledMultiColor(pos, ImVec2(pos.x + width, pos.y + height * 0.72f),
             top, top, bottom, bottom);
 
-        const float textBlock = 36.0f;
+        const float textBlock = 40.0f;
         const float regionH = height - textBlock;
 
         if (preview) {
@@ -1987,13 +2013,13 @@ namespace Menu {
             ImVec2(pos.x + width - 7.0f, pos.y + regionH + 2.0f), accent);
 
         const ImU32 titleColor = ImGui::GetColorU32(hovered ? Style::Text : Style::TextMuted);
-        ClippedText(draw, ImVec2(pos.x + 7.0f, pos.y + regionH + 6.0f),
-            width - 14.0f, titleColor, title);
+        ClippedTextSized(draw, ImVec2(pos.x + 7.0f, pos.y + regionH + 5.0f),
+            width - 14.0f, titleColor, title, 13.0f);
 
         if (subtitle && subtitle[0]) {
             const ImU32 subtitleColor = ImGui::GetColorU32(Style::TextDim);
-            ClippedText(draw, ImVec2(pos.x + 7.0f, pos.y + regionH + 19.0f),
-                width - 14.0f, subtitleColor, subtitle);
+            ClippedTextSized(draw, ImVec2(pos.x + 7.0f, pos.y + regionH + 22.0f),
+                width - 14.0f, subtitleColor, subtitle, 11.0f);
         }
 
         if (selected) {
@@ -2056,10 +2082,10 @@ static void DrawPanelFrame() {
 
         const float textX = thumbMin.x + thumb + 9.0f;
         const float textW = pos.x + width - textX - 8.0f;
-        draw->AddText(ImGui::GetFont(), 11.0f, ImVec2(textX, pos.y + 9.0f),
+        draw->AddText(ImGui::GetFont(), 10.5f, ImVec2(textX, pos.y + 9.0f),
             ImGui::GetColorU32(Style::TextDim), label);
-        ClippedText(draw, ImVec2(textX, pos.y + height * 0.5f - 3.0f), textW,
-            ImGui::GetColorU32(hovered ? Style::Text : Style::TextMuted), value);
+        ClippedTextSized(draw, ImVec2(textX, pos.y + height * 0.5f - 3.0f), textW,
+            ImGui::GetColorU32(hovered ? Style::Text : Style::TextMuted), value, 13.0f);
 
         ImGui::PopID();
         return clicked;
@@ -2925,7 +2951,6 @@ static void DrawPanelFrame() {
         const float saveW = 78.0f;
         const float deleteW = 66.0f;
         const float btnY = actionPos.y + (rowH - btnH) * 0.5f;
-        const ImVec4 accent = Style::Accent;
 
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 3));
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
@@ -2947,10 +2972,9 @@ static void DrawPanelFrame() {
 
         ImGui::SameLine(0, 6.0f);
 
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(accent.x, accent.y, accent.z, 0.72f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(accent.x, accent.y, accent.z, 0.92f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive,
-            ImVec4(accent.x * 0.85f, accent.y * 0.85f, accent.z * 0.85f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.13f, 0.13f, 0.15f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.21f, 0.11f, 0.11f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.31f, 0.13f, 0.14f, 1.0f));
         if (ImGui::Button("Save", ImVec2(saveW, btnH))) {
             if (g_configNameBuf[0]) ConfigManager::Save(g_configNameBuf);
         }

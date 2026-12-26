@@ -4,7 +4,7 @@
 namespace GeneratedOffsets {
 
     namespace Globals {
-        constexpr uintptr_t dwEntityList = 0x27145B0;
+        constexpr uintptr_t dwEntityList = 0x2714590;
         constexpr uintptr_t dwLocalPlayerController = 0x2536300;
         constexpr uintptr_t dwLocalPlayerPawn = 0x255EAB8;
         constexpr uintptr_t dwViewMatrix = 0x25643D0;

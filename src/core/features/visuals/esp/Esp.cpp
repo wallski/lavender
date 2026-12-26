@@ -83,6 +83,16 @@ namespace Esp {
     static bool g_spectatorDragging = false;
     static ImVec2 g_spectatorDragOffset(0.0f, 0.0f);
 
+    static float s_scale = 1.0f;
+    static constexpr float kEspFontBase = 13.0f;
+
+    static ImFont* EspFont() { return ImGui::GetFont(); }
+    static float EspFontSize() { return kEspFontBase * s_scale; }
+    static ImVec2 EspTextSize(const char* text) {
+        if (!text) return ImVec2(0.0f, 0.0f);
+        return EspFont()->CalcTextSizeA(EspFontSize(), FLT_MAX, 0.0f, text);
+    }
+
     enum InfoFlag : uint32_t {
         FlagMoney = 1 << 0,
         FlagArmor = 1 << 1,
@@ -240,28 +250,31 @@ namespace Esp {
 
         const ImU32 outlineCol = IM_COL32(0, 0, 0, 200);
         const bool outlined = (g_boxOutline != 0);
+        const float boxThick = (std::max)(1.0f, s_scale);
 
         if (g_boxStyle == 0) {
             if (outlined) {
                 dl->AddRect(
                     ImVec2(b.minX - 1.0f, b.minY - 1.0f),
                     ImVec2(b.maxX + 1.0f, b.maxY + 1.0f),
-                    outlineCol, 0.0f, 0, 3.0f);
+                    outlineCol, 0.0f, 0, 1.0f + boxThick * 2.0f);
             }
-            DrawFullBox(dl, b, color, 1.0f);
+            DrawFullBox(dl, b, color, boxThick);
         }
         else {
             DrawCornerBox(dl, b, color, outlineCol, outlined,
-                (float)g_boxCornerLength, 1.0f);
+                (std::max)(3.0f, (float)g_boxCornerLength * s_scale), boxThick);
         }
     }
 
     static void DrawOutlinedText(ImDrawList* dl, float x, float y, const char* text, ImU32 color) {
-        dl->AddText(ImVec2(x + 1.0f, y + 1.0f), IM_COL32(0, 0, 0, 220), text);
-        dl->AddText(ImVec2(x - 1.0f, y + 1.0f), IM_COL32(0, 0, 0, 220), text);
-        dl->AddText(ImVec2(x + 1.0f, y - 1.0f), IM_COL32(0, 0, 0, 220), text);
-        dl->AddText(ImVec2(x - 1.0f, y - 1.0f), IM_COL32(0, 0, 0, 220), text);
-        dl->AddText(ImVec2(x, y), color, text);
+        ImFont* font = EspFont();
+        const float size = EspFontSize();
+        dl->AddText(font, size, ImVec2(x + 1.0f, y + 1.0f), IM_COL32(0, 0, 0, 220), text);
+        dl->AddText(font, size, ImVec2(x - 1.0f, y + 1.0f), IM_COL32(0, 0, 0, 220), text);
+        dl->AddText(font, size, ImVec2(x + 1.0f, y - 1.0f), IM_COL32(0, 0, 0, 220), text);
+        dl->AddText(font, size, ImVec2(x - 1.0f, y - 1.0f), IM_COL32(0, 0, 0, 220), text);
+        dl->AddText(font, size, ImVec2(x, y), color, text);
     }
 
     static void DrawHealthBar(ImDrawList* dl, const Bounds& b,
@@ -270,8 +283,8 @@ namespace Esp {
         if (g_healthEnabled == 0) return;
         if (e.health <= 0) return;
 
-        const float thickness = (float)g_healthThickness;
-        const float padding = 4.0f;
+        const float thickness = (std::max)(1.0f, (float)g_healthThickness * s_scale);
+        const float padding = (std::max)(2.0f, 4.0f * s_scale);
         const int pos = (int)g_healthPosition;
 
         int hp = e.health;
@@ -337,7 +350,7 @@ namespace Esp {
         if (g_healthShowValue != 0) {
             char buf[8];
             snprintf(buf, sizeof(buf), "%d", hp);
-            const ImVec2 ts = ImGui::CalcTextSize(buf);
+            const ImVec2 ts = EspTextSize(buf);
             float tx, ty;
             if (pos == 0) {
                 const float fillH = barH * frac;
@@ -364,8 +377,8 @@ namespace Esp {
         if (g_ammoEnabled == 0) return;
         if (!e.hasWeapon || e.maxAmmo <= 0) return;
 
-        const float thickness = (float)g_ammoThickness;
-        const float padding = 4.0f;
+        const float thickness = (std::max)(1.0f, (float)g_ammoThickness * s_scale);
+        const float padding = (std::max)(2.0f, 4.0f * s_scale);
         const int pos = (int)g_ammoPosition;
 
         int clip = e.ammo;
@@ -415,7 +428,7 @@ namespace Esp {
         if (g_ammoShowValue != 0) {
             char buf[16];
             snprintf(buf, sizeof(buf), "%d", clip);
-            const ImVec2 ts = ImGui::CalcTextSize(buf);
+            const ImVec2 ts = EspTextSize(buf);
             float tx, ty;
             if (pos == 0) {
                 const float fillH = barH * frac;
@@ -444,7 +457,7 @@ namespace Esp {
 
         const int pos = (int)g_namePosition;
 
-        const ImVec2 ts = ImGui::CalcTextSize(e.name);
+        const ImVec2 ts = EspTextSize(e.name);
         const float x = b.minX + ((b.maxX - b.minX) * 0.5f) - (ts.x * 0.5f);
 
         float y;
@@ -496,12 +509,12 @@ namespace Esp {
             showName = true;
         }
 
-        constexpr float kIconWidth = 32.0f;
-        constexpr float kIconHeight = 24.0f;
+        const float kIconWidth = 32.0f * s_scale;
+        const float kIconHeight = 24.0f * s_scale;
 
-        const ImVec2 ts = showName ? ImGui::CalcTextSize(name) : ImVec2(0.0f, 0.0f);
+        const ImVec2 ts = showName ? EspTextSize(name) : ImVec2(0.0f, 0.0f);
         const float iconWidth = showIcon ? kIconWidth : 0.0f;
-        const float gap = (showIcon && showName) ? 4.0f : 0.0f;
+        const float gap = (showIcon && showName) ? 4.0f * s_scale : 0.0f;
         const float totalWidth = iconWidth + gap + ts.x;
         const float lineHeight = showIcon ? ((kIconHeight > ts.y) ? kIconHeight : ts.y) : ts.y;
 
@@ -529,13 +542,14 @@ namespace Esp {
         const LONG flags = g_flags;
         if (flags == 0) return;
 
-        const float x = b.maxX + 4.0f;
+        const float x = b.maxX + (std::max)(2.0f, 4.0f * s_scale);
         float y = b.minY;
         char buf[32];
+        const float lineH = EspTextSize("A").y + 1.0f;
 
         const auto drawFlag = [&](const char* text, ImU32 color) {
             DrawOutlinedText(dl, x, y, text, color);
-            y += ImGui::GetTextLineHeight();
+            y += lineH;
         };
 
         if (flags & FlagMoney) {
@@ -662,7 +676,7 @@ namespace Esp {
 
             char buf[8];
             snprintf(buf, sizeof(buf), "%d", i);
-            const ImVec2 ts = ImGui::CalcTextSize(buf);
+            const ImVec2 ts = EspTextSize(buf);
             const float tx = s.x + 6.0f;
             const float ty = s.y - ts.y * 0.5f;
 
@@ -705,7 +719,7 @@ namespace Esp {
         const ImU32 color = ToU32(skelCol);
         const ImU32 outline = IM_COL32(0, 0, 0, 200);
         constexpr int kPairCount = (int)(sizeof(kPairs) / sizeof(kPairs[0]));
-        const float thick = g_skeletonThickness;
+        const float thick = (std::max)(0.5f, g_skeletonThickness * s_scale);
 
         for (int i = 0; i < kPairCount; i++) {
             const int a = kPairs[i][0];
@@ -776,7 +790,7 @@ namespace Esp {
                 snprintf(label, sizeof(label), "[%.0fm]", item.distance);
             }
 
-            const ImVec2 size = ImGui::CalcTextSize(label);
+            const ImVec2 size = EspTextSize(label);
             DrawOutlinedText(dl, screen.x - size.x * 0.5f, screen.y, label, color);
         }
     }
@@ -880,6 +894,8 @@ namespace Esp {
         ImDrawList* dl = ImGui::GetBackgroundDrawList();
         if (!dl) return;
 
+        s_scale = 1.0f;
+
         DrawItemOverlay(dl);
         DrawSpectatorList(dl);
         DrawFovCircle(dl);
@@ -916,6 +932,11 @@ namespace Esp {
 
             Bounds b;
             if (!ComputeBounds(e.pawn, e.origin, b)) continue;
+
+            const float boxH = b.maxY - b.minY;
+            s_scale = boxH / 140.0f;
+            if (s_scale < 0.50f) s_scale = 0.50f;
+            if (s_scale > 1.0f) s_scale = 1.0f;
 
             if (g_skeletonDebug != 0) {
                 DrawBoneDebug(dl, shaded);
